@@ -9,8 +9,8 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#111110" media="(prefers-color-scheme: dark)" />
+    <!-- One tag, kept in step with the active theme (not with the OS). -->
+    <meta name="theme-color" content="#FFFFFF" />
 
     <link
       rel="preload"
@@ -21,19 +21,18 @@
     />
     <script>
       // Sets the theme before first paint, so there is no flash of the wrong one.
+      // The visitor's choice wins; otherwise light. The OS setting is not consulted.
       (function () {
+        var theme = "light";
         try {
           var stored = localStorage.getItem("theme");
-          var theme =
-            stored === "light" || stored === "dark"
-              ? stored
-              : window.matchMedia("(prefers-color-scheme: dark)").matches
-                ? "dark"
-                : "light";
-          document.documentElement.dataset.theme = theme;
+          if (stored === "light" || stored === "dark") theme = stored;
         } catch (e) {
-          document.documentElement.dataset.theme = "light";
+          /* storage blocked; light it is */
         }
+        document.documentElement.dataset.theme = theme;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", theme === "dark" ? "#111110" : "#FFFFFF");
       })();
     </script>
   </head>
