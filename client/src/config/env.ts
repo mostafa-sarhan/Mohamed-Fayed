@@ -6,7 +6,9 @@
  * repeated. Nothing else in src/ should read import.meta.env.
  */
 
-/** Set from VITE_COMING_SOON. See the define block in vite.config.ts. */
+/** Set from VITE_COMING_SOON. See the comingSoon() rule in vite.config.ts:
+ *  production serves the holding page unless the variable is explicitly
+ *  "false"; development serves the site unless it is "true". */
 declare const __COMING_SOON__: boolean;
 
 /** True when every route should serve the holding page. */

@@ -1,26 +1,35 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
-/** "true", "TRUE" and " true " all count as on; anything else is off. */
-function isOn(value: string | undefined): boolean {
-  return (value ?? "").trim().toLowerCase() === "true";
+/**
+ * Whether this build serves the holding page on every route.
+ *
+ * Production is on by default: a deploy with no environment variable set must
+ * not expose an unfinished site, so it takes an explicit "false" to launch.
+ * Development is off by default, so `npm run dev` gives you the real site.
+ *
+ * Values are trimmed and case-insensitive: "FALSE", " false " and "false" all
+ * launch the site.
+ */
+function comingSoon(command: "build" | "serve", raw: string | undefined): boolean {
+  const value = (raw ?? "").trim().toLowerCase();
+  return command === "serve" ? value === "true" : value !== "false";
 }
 
 // npm runs its scripts from the package root, so this is always client/.
 const ENV_DIR = process.cwd();
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, ENV_DIR, "VITE_");
 
   return {
     plugins: [react()],
 
-    // The flag is resolved here, once, and inlined as a boolean literal, so the
-    // routes the build does not use are dropped instead of shipped. Reading it
-    // in the app instead would leave both the site and the holding page in
-    // every bundle. src/config/env.ts is where the app picks it up.
+    // Resolved here, once, and inlined as a boolean literal, so the routes this
+    // build does not use are dropped instead of shipped. src/config/env.ts is
+    // where the app picks it up, and the only place that reads it.
     define: {
-      __COMING_SOON__: JSON.stringify(isOn(env.VITE_COMING_SOON)),
+      __COMING_SOON__: JSON.stringify(comingSoon(command, env.VITE_COMING_SOON)),
     },
 
     server: {

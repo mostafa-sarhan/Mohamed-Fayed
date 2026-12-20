@@ -21,33 +21,40 @@ first-party.
 
 ## Coming-soon switch
 
-One flag decides whether visitors see the site or the holding page.
+`VITE_COMING_SOON` decides whether visitors get the site or the holding page.
+The default differs by environment, on purpose:
 
-**To look at it without changing anything:** run `npm run dev` and open
+| Build | Variable | Result |
+| --- | --- | --- |
+| Production (`npm run build`, Vercel) | not set | **holding page** |
+| Production | `false` | the site |
+| Production | `true`, or anything else | holding page |
+| Development (`npm run dev`) | not set | **the site** |
+| Development | `true` | holding page |
+
+A production deploy with nothing configured shows the holding page, so an
+unfinished site is never exposed by forgetting a variable. Launching is the
+explicit act.
+
+Values are trimmed and case-insensitive: `FALSE`, ` false ` and `false` all
+launch the site.
+
+**To preview the holding page in development:** run `npm run dev` and open
 http://localhost:5173/coming-soon. That route exists only in development and is
 dropped from production builds.
 
-**To turn it on for every route locally:**
+**To turn it on for every route locally:** set `VITE_COMING_SOON=true` in
+`client/.env`, then stop the dev server and start it again (`Ctrl+C`,
+`npm run dev`). Vite inlines the value at startup, so a running server keeps
+serving the old one. If startup says port 5173 is in use, an older dev server
+is still running — stop that one rather than using the port it moved to.
 
-1. Open `client/.env` (copy `client/.env.example` if it does not exist).
-2. Set `VITE_COMING_SOON=true` for the holding page, or `false` for the site.
-3. Stop the dev server and start it again — `Ctrl+C`, then `npm run dev`.
+The flag is read in exactly one place, `src/config/env.ts`; the rule that
+decides it lives in `comingSoon()` in `vite.config.ts`.
 
-Step 3 is not optional: Vite replaces `import.meta.env.VITE_COMING_SOON` with
-its value when it starts, so a running server keeps serving the old one. The
-value is trimmed and case-insensitive, so `true`, `TRUE` and ` true ` all work;
-anything else, including an empty or missing value, serves the site.
-
-The flag is read in exactly one place, `src/config/env.ts`, and nothing else
-touches `import.meta.env`.
-
-| Variable | Meaning |
-| --- | --- |
-| `VITE_COMING_SOON` | `true` replaces every route with the holding page. Anything else (or missing) serves the site. |
-
-While it is on, the page sets the document title to "Mohamed Fayed — Coming
-soon" and adds `<meta name="robots" content="noindex">`, so the placeholder is
-not indexed.
+While the holding page is on, it sets the document title to "Mohamed Fayed —
+Coming soon" and adds `<meta name="robots" content="noindex">`, so the
+placeholder is not indexed.
 
 ## Deploying to Vercel
 
@@ -56,13 +63,15 @@ not indexed.
 | Root directory | `client` |
 | Build command | `npm run build` |
 | Output directory | `dist` |
-| Environment variable | `VITE_COMING_SOON` = `true` while the site is a placeholder, `false` after launch |
+| Environment variable | `VITE_COMING_SOON` — leave unset while the site is a placeholder |
 
-Change it under **Settings → Environment Variables**, then **redeploy**: the
-value is baked into the bundle at build time, so saving it alone changes
-nothing.
+**To launch: set `VITE_COMING_SOON=false` in Vercel → Settings → Environment
+Variables (Production), then Redeploy.** The value is baked into the bundle at
+build time, so saving the variable alone changes nothing — the redeploy is what
+applies it.
 
-`vercel.json` rewrites every path to `/index.html`, so client-side routes resolve
+`vercel.json` lives in `client/`, which is the project's root directory in
+Vercel, and rewrites every path to `/index.html` so client-side routes resolve
 on a hard refresh.
 
 ## Icons
