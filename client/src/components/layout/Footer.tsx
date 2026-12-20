@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { prefersReducedMotion } from "../../lib/theme";
+import { prefersReducedMotion } from "../../lib/motion";
 import { ThemeToggle } from "./ThemeToggle";
 import {
   BRAND_DESCRIPTION,
   BRAND_NAME,
-  COURSE_LINKS,
+  COURSE_COLUMN,
   FOOTER_COLUMNS,
-  HELP_LINKS,
-  LEGAL_LINKS,
+  HELP_COLUMN,
+  LEGAL_COLUMN,
   SOCIAL_LINKS,
   type NavLink,
   type SocialName,
@@ -89,7 +89,7 @@ function LinkColumn({
 }) {
   return (
     <div>
-      <p className={`${titleMargin} text-[13px] font-medium leading-[normal] text-muted`}>{title}</p>
+      <p className={`${titleMargin} text-[13px] font-medium text-muted`}>{title}</p>
       {links.map((link) => (
         <div key={link.href}>
           <Link to={link.href} className={`${DRAW_LINK} ${height}`}>
@@ -129,7 +129,7 @@ export function Footer() {
         </div>
 
         <div className="mt-[72px] flex items-center justify-between gap-6 border-t border-line pt-5">
-          <span className="text-[13px] leading-[normal] text-muted">
+          <span className="text-[13px] text-muted">
             © {year} {BRAND_NAME}. All rights reserved.
           </span>
           <div className="flex items-center gap-2">
@@ -180,12 +180,12 @@ export function Footer() {
         </div>
 
         <div className="mt-8 grid grid-cols-2 gap-4 border-t border-line pt-6">
-          <LinkColumn title="Course" links={COURSE_LINKS} height="h-10" titleMargin="mb-1" />
-          <LinkColumn title="Help" links={HELP_LINKS} height="h-10" titleMargin="mb-1" />
+          <LinkColumn title={COURSE_COLUMN.title} links={COURSE_COLUMN.links} height="h-10" titleMargin="mb-1" />
+          <LinkColumn title={HELP_COLUMN.title} links={HELP_COLUMN.links} height="h-10" titleMargin="mb-1" />
         </div>
 
         <div className="mt-6 flex flex-wrap gap-x-4 border-t border-line pt-3">
-          {LEGAL_LINKS.map((link) => (
+          {LEGAL_COLUMN.links.map((link) => (
             <Link
               key={link.href}
               to={link.href}
@@ -197,7 +197,7 @@ export function Footer() {
         </div>
 
         <div className="mt-3 flex items-center justify-between">
-          <span className="text-[13px] leading-[normal] text-muted">
+          <span className="text-[13px] text-muted">
             © {year} {BRAND_NAME}
           </span>
           <ThemeToggle />

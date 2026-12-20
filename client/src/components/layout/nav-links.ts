@@ -26,30 +26,38 @@ export const MAIN_LINKS: NavLink[] = [
 /** Pricing is not a real checkout yet. */
 export const ENROL_HREF = "/#pricing";
 
-export const COURSE_LINKS: NavLink[] = [
-  { label: "Program", href: "/#program" },
-  { label: "Showcase", href: "/#showcase" },
-  { label: "Mentor", href: "/#mentor" },
-  { label: "Pricing", href: "/#pricing" },
-];
+type FooterColumn = { title: string; links: NavLink[] };
 
-export const HELP_LINKS: NavLink[] = [
-  { label: "FAQ", href: "/#faq" },
-  { label: "Contact us", href: "/contact" },
-  { label: "Sign in", href: "/login" },
-];
+export const COURSE_COLUMN: FooterColumn = {
+  title: "Course",
+  links: [
+    { label: "Program", href: "/#program" },
+    { label: "Showcase", href: "/#showcase" },
+    { label: "Mentor", href: "/#mentor" },
+    { label: "Pricing", href: ENROL_HREF },
+  ],
+};
 
-export const LEGAL_LINKS: NavLink[] = [
-  { label: "Privacy policy", href: "/privacy" },
-  { label: "Terms of service", href: "/terms" },
-  { label: "Refund policy", href: "/refund" },
-];
+export const HELP_COLUMN: FooterColumn = {
+  title: "Help",
+  links: [
+    { label: "FAQ", href: "/#faq" },
+    { label: "Contact us", href: "/contact" },
+    { label: "Sign in", href: "/login" },
+  ],
+};
 
-export const FOOTER_COLUMNS: { title: string; links: NavLink[] }[] = [
-  { title: "Course", links: COURSE_LINKS },
-  { title: "Help", links: HELP_LINKS },
-  { title: "Legal", links: LEGAL_LINKS },
-];
+export const LEGAL_COLUMN: FooterColumn = {
+  title: "Legal",
+  links: [
+    { label: "Privacy policy", href: "/privacy" },
+    { label: "Terms of service", href: "/terms" },
+    { label: "Refund policy", href: "/refund" },
+  ],
+};
+
+/** The desktop footer shows all three; the phone footer splits legal off. */
+export const FOOTER_COLUMNS: FooterColumn[] = [COURSE_COLUMN, HELP_COLUMN, LEGAL_COLUMN];
 
 export type SocialName = "instagram" | "tiktok" | "youtube" | "whatsapp";
 

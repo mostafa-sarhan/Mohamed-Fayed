@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { applyTheme, getTheme, prefersReducedMotion, type Theme } from "../../lib/theme";
+import { prefersReducedMotion } from "../../lib/motion";
+import { applyTheme, getTheme, type Theme } from "./theme";
 import { ThemeContext, type ThemeContextValue } from "./useTheme";
 
 type DocumentWithViewTransition = Document & {

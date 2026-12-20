@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { Theme } from "../../lib/theme";
+import type { Theme } from "./theme";
 
 export type ThemeContextValue = {
   theme: Theme;
