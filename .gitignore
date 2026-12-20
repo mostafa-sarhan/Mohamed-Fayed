@@ -24,10 +24,6 @@ logs/
 npm-debug.log*
 yarn-error.log*
 
-# assistant / editor workspace files
-CLAUDE.md
-.claude/
-
 # editors / os
 .DS_Store
 .idea/
