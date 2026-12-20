@@ -24,7 +24,7 @@ export function ComingSoon() {
   }, []);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-bg">
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg">
       <header className="flex h-[68px] shrink-0 items-center justify-between px-5 nav:h-[76px] nav:px-[72px]">
         <span className="text-[18px] font-semibold tracking-[-0.025em] text-ink">{BRAND_NAME}</span>
         <ThemeToggle />
@@ -48,12 +48,12 @@ export function ComingSoon() {
           Coming soon
         </h1>
 
-        <p className={`mt-4 text-[15px] leading-[normal] text-muted [animation-delay:160ms] ${RISE}`}>
+        <p className={`mt-4 text-[15px] text-muted [animation-delay:160ms] ${RISE}`}>
           A course on AI visuals and AI video. Opening soon.
         </p>
       </main>
 
-      <footer className="shrink-0 pb-6 text-center text-[13px] leading-[normal] text-muted">
+      <footer className="shrink-0 pb-6 text-center text-[13px] text-muted">
         © {year} {BRAND_NAME}
       </footer>
     </div>

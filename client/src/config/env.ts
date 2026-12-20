@@ -1,0 +1,17 @@
+/**
+ * Environment flags, read in one place.
+ *
+ * The values are resolved by vite.config.ts and inlined at build time, so they
+ * are constants: changing .env needs the dev server restarted or the build
+ * repeated. Nothing else in src/ should read import.meta.env.
+ */
+
+/** Set from VITE_COMING_SOON. See the define block in vite.config.ts. */
+declare const __COMING_SOON__: boolean;
+
+/** True when every route should serve the holding page. */
+export const COMING_SOON: boolean = __COMING_SOON__;
+
+/** Vite's own mode flag: false in any production build, so dev-only routes are
+ *  dropped from the bundle rather than shipped. */
+export const IS_DEV: boolean = import.meta.env.DEV;

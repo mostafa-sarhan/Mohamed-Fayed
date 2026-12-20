@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
-import { prefersReducedMotion } from "../../lib/theme";
+import { prefersReducedMotion } from "../../lib/motion";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
 
@@ -22,7 +22,7 @@ export function SiteLayout() {
   }, [pathname, hash]);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-dvh flex-col">
       <Navbar />
       <main className="flex-1">
         <Outlet />

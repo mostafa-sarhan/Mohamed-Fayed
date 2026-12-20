@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ThemeToggle } from "./ThemeToggle";
 import { BRAND_NAME, ENROL_HREF, MAIN_LINKS, SECTION_IDS, type SectionId } from "./nav-links";
@@ -66,6 +66,7 @@ function useActiveSection(enabled: boolean): SectionId | null {
 export function Navbar() {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const activeSection = useActiveSection(location.pathname === "/");
 
   // Close on route change.
@@ -78,7 +79,11 @@ export function Navbar() {
     if (!menuOpen) return;
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      // The sheet becomes inert, so focus inside it would be dropped on the
+      // body. Hand it back to the button that opened it.
+      menuButtonRef.current?.focus();
     };
     document.addEventListener("keydown", onKeyDown);
 
@@ -152,6 +157,7 @@ export function Navbar() {
             <button
               type="button"
               id="menu-button"
+              ref={menuButtonRef}
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               aria-expanded={menuOpen}
               aria-controls="menu-sheet"
