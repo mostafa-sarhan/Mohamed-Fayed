@@ -1,0 +1,101 @@
+/* Fayed Course Platform — design tokens.
+   Colour names follow designs/Navbar&Footer/*.html; the status, inverse and
+   media tokens come from the design-system handoff (tokens.json).
+   Light values sit on :root so an unthemed document still renders correctly;
+   [data-theme="light"] repeats them so the attribute always wins. */
+
+:root,
+[data-theme="light"] {
+  --bg: #f3f1eb;
+  --surface: #ffffff;
+  --ink: #111110;
+  --muted: #565650;
+  --line: #e6e4dd;
+  --rule-strong: #111110;
+  --control: #111110;
+  --chip: #eceae4;
+  --frame: #e6e5e1;
+  --green: #006039;
+  --green-2: #004a2c;
+  --on-green: #f3f1eb;
+  --positive: #006039;
+  --danger: #a3261b;
+  --pending: #7a5a00;
+  --inverse: #111110;
+  --on-inverse: #f3f1eb;
+  --on-inverse-muted: #a9a8a2;
+  --rule-inverse: #454542;
+  --shadow: rgba(17, 17, 16, 0.14);
+  --scrim: rgba(243, 241, 235, 0.72);
+  --focus: var(--ink);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #111110;
+  --surface: #1a1a18;
+  --ink: #f3f1eb;
+  --muted: #a9a8a2;
+  --line: #2a2a27;
+  --rule-strong: #2e2e2b;
+  --control: #8c8b85;
+  --chip: #262624;
+  --frame: #1e1e1c;
+  --green: #17704a;
+  --green-2: #1f8458;
+  --on-green: #f3f1eb;
+  --positive: #4fb58a;
+  --danger: #f08a7a;
+  --pending: #e0b64e;
+  --inverse: #1a1a18;
+  --on-inverse: #f3f1eb;
+  --on-inverse-muted: #a9a8a2;
+  --rule-inverse: #3a3a37;
+  --shadow: rgba(0, 0, 0, 0.55);
+  --scrim: rgba(17, 17, 16, 0.72);
+  --focus: var(--ink);
+  color-scheme: dark;
+}
+
+:root {
+  /* Type ------------------------------------------------------------ */
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Spacing ---------------------------------------------------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 88px;
+  --space-10: 128px;
+
+  /* Radius — square everywhere except the frosted slider arrows ------- */
+  --radius-none: 0;
+  --radius-glass: 10px;
+
+  /* The only shadow in the system (slider arrows) -------------------- */
+  --shadow-glass: 0 8px 24px rgba(17, 17, 16, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+
+  /* Sizes ------------------------------------------------------------ */
+  --target-min: 44px;
+  --button-h: 52px;
+  --header-h: 72px;
+  --max-width: 1680px;
+  --measure: 58ch;
+
+  /* Motion ----------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* hover, press, reveals */
+  --ease-inout: cubic-bezier(0.65, 0, 0.35, 1); /* open/close, label roll, theme swap */
+  --ease-rise: cubic-bezier(0.36, 0, 0.16, 1); /* headline word rise */
+  --ease-fade: cubic-bezier(0.32, 0, 0.2, 1); /* intro fades */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-theme: 320ms;
+  --dur-open: 450ms;
+  --dur-rise: 1080ms;
+}
