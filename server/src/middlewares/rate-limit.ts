@@ -1,5 +1,6 @@
 import type { Request, RequestHandler } from "express";
 import { ipKeyGenerator, MemoryStore, rateLimit } from "express-rate-limit";
+import { hashEmailToken } from "../lib/email-tokens.js";
 import { AppError } from "../utils/app-error.js";
 import "../types/request-subject.js";
 
@@ -114,6 +115,52 @@ export const RATE_LIMITS = {
    * memory-exhaustion attack with no account involved at all.
    */
   passwordResetPerIp: { limit: 60, windowMs: HOUR },
+
+  /* -- the owner's two-step sign-in -------------------------------------- */
+
+  /**
+   * Per account. There is exactly one admin account, so "per account" and
+   * "per attacker" are the same bucket here, and five password tries a
+   * quarter-hour is the right number for a password nobody should be
+   * guessing.
+   *
+   * Note what this does *not* key on: the IP. Locking the dashboard to an
+   * address would be no protection (an attacker changes address) and real
+   * harm (the owner's mobile address changes under them mid-trip).
+   */
+  adminLoginPerAccount: { limit: 5, windowMs: QUARTER_HOUR },
+
+  /** Per IP. The flood guard, nothing more. */
+  adminLoginPerIp: { limit: 60, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per account, on top of the five attempts a single challenge allows.
+   *
+   * The per-challenge count stops one stolen password being used to guess at
+   * codes; this stops the same attacker starting a fresh challenge each time
+   * to get five more. Ten in a quarter-hour still leaves the owner room to
+   * fumble a code, start again, and fumble it once more.
+   */
+  adminVerifyPerAccount: { limit: 10, windowMs: QUARTER_HOUR },
+
+  /** Per IP, in front of the verify endpoint. A flood guard. */
+  adminVerifyPerIp: { limit: 60, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per setup token. The link is used several times legitimately — check,
+   * password, QR code, confirm, and a retyped code or two — so this is set
+   * well above a careful run and only catches something hammering it.
+   */
+  adminSetupPerToken: { limit: 30, windowMs: HOUR },
+
+  /** Per IP, in front of the setup endpoints. A flood guard. */
+  adminSetupPerIp: { limit: 60, windowMs: HOUR },
+
+  // One more limit belongs with these and is deliberately not here: the five
+  // wrong codes allowed across the signed-in account routes. It counts
+  // failures rather than requests, has to survive a restart, and locks rather
+  // than merely refusing, so it lives in the database — see
+  // ACCOUNT_CODE_ATTEMPTS in src/modules/admin/admin.service.ts.
 } as const;
 
 /** Kept so the test run can empty them between cases. */
@@ -237,6 +284,49 @@ export const resendVerificationLimiter = makeLimiter(
 );
 
 export const passwordResetIpLimiter = makeLimiter(RATE_LIMITS.passwordResetPerIp, ipKey);
+
+/* -- the owner's limiters ------------------------------------------------- */
+
+/**
+ * The setup token as the body carries it, hashed before it becomes a bucket
+ * key.
+ *
+ * Hashed because the in-memory store keeps its keys as plain strings: a raw
+ * setup link sitting in a map is a copy of a credential in a second place, and
+ * one that a heap dump or a debugger would hand over. The hash counts exactly
+ * as well.
+ */
+function setupTokenKey(req: Request): string | undefined {
+  const body: unknown = req.body;
+  if (typeof body !== "object" || body === null) return undefined;
+  const token = (body as Record<string, unknown>).token;
+  if (typeof token !== "string" || token.length === 0) return undefined;
+  return `setup:${hashEmailToken(token)}`;
+}
+
+export const adminSetupIpLimiter = makeLimiter(RATE_LIMITS.adminSetupPerIp, ipKey);
+export const adminSetupTokenLimiter = makeLimiter(RATE_LIMITS.adminSetupPerToken, setupTokenKey);
+
+export const adminLoginIpLimiter = makeLimiter(RATE_LIMITS.adminLoginPerIp, ipKey);
+
+/** Per account, by the address on the form — the only admin account there is. */
+export const adminLoginAccountLimiter = makeLimiter(RATE_LIMITS.adminLoginPerAccount, (req) => {
+  const email = emailOf(req);
+  return email === undefined ? undefined : `admin:${email}`;
+});
+
+export const adminVerifyIpLimiter = makeLimiter(RATE_LIMITS.adminVerifyPerIp, ipKey);
+
+/**
+ * Per account, from the challenge `identifyAdminChallenge` looked up.
+ *
+ * Keyed on the account rather than the challenge so that abandoning a
+ * challenge and starting another does not reset the count — which is the
+ * whole thing this limit is here to prevent.
+ */
+export const adminVerifyAccountLimiter = makeLimiter(RATE_LIMITS.adminVerifyPerAccount, (req) =>
+  req.rateSubject === undefined ? undefined : `admin:${req.rateSubject}`,
+);
 
 /**
  * Empties every bucket. For tests only — each case needs to start from a clean

@@ -1,4 +1,4 @@
-import { Prisma, Role, type Session, type User, UserStatus } from "@prisma/client";
+import { Prisma, Role, type Session, SessionKind, type User, UserStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { type RequestOrigin, writeAuditLog } from "../../lib/audit.js";
 import {
@@ -499,10 +499,10 @@ export async function login(input: LoginInput, context: AuthContext): Promise<Au
     return failed("wrong_password");
   }
 
-  // Only now that the password is proven. The owner signs in through the admin
-  // route with two-factor, which does not exist yet; until it does, this
-  // answers exactly as it would for a wrong password, so the owner's email
-  // cannot be found by trying it here.
+  // Only now that the password is proven. The owner signs in at
+  // /api/admin/auth with a code from their authenticator app, and never here.
+  // This answers exactly as it would for a wrong password, so the owner's
+  // email cannot be found by trying it on the student form.
   if (user.role === Role.OWNER) {
     return failed("owner_must_use_admin_login");
   }
@@ -574,19 +574,44 @@ async function loadSessionUser(session: Session): Promise<User> {
  * Rotation means a stolen token is only good until the real browser refreshes
  * — and the retired hash is what makes that visible afterwards.
  */
-export async function refresh(
+export type RotationResult = {
+  session: Session;
+  user: User;
+  /**
+   * Absent when a sibling request won the race inside the grace window: that
+   * browser already holds the current token, and sending another would undo
+   * the rotation it just did.
+   */
+  refreshToken?: string;
+};
+
+/**
+ * The rotation itself, for either kind of session.
+ *
+ * Both front doors share this because both need the same three hard parts —
+ * the compare-and-swap, the grace window, and the replay detection — and a
+ * second implementation of them is a second place for a subtle difference to
+ * hide. What the two doors do *not* share is what they hand back: a student
+ * gets a `PublicUser` and a student access token, the owner gets neither.
+ *
+ * `kind` is in the lookup, not just checked afterwards, so an admin refresh
+ * token presented at the student endpoint finds nothing at all rather than
+ * finding a session it then has to be stopped from rotating.
+ */
+export async function rotateRefreshToken(
   presentedToken: string,
+  kind: SessionKind,
   context: AuthContext,
-): Promise<RefreshResult> {
+): Promise<RotationResult> {
   const presentedHash = hashRefreshToken(presentedToken);
 
-  const session = await prisma.session.findUnique({
-    where: { refreshTokenHash: presentedHash },
+  const session = await prisma.session.findFirst({
+    where: { refreshTokenHash: presentedHash, kind },
   });
 
   // Not the current token. Either a sibling request just rotated it, or it is
   // a replay; handleRetiredToken decides which.
-  if (!session) return handleRetiredToken(presentedHash, context);
+  if (!session) return handleRetiredToken(presentedHash, kind, context);
 
   const user = await loadSessionUser(session);
 
@@ -604,18 +629,36 @@ export async function refresh(
       previousRefreshTokenHash: presentedHash,
       rotatedAt: now,
       lastSeenAt: now,
-      // A sliding window: a session in daily use stays alive, and one left
-      // alone for thirty days dies.
-      expiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS),
+      // A student's window slides: a session in daily use stays alive, and one
+      // left alone for thirty days dies. An admin session's does not — its
+      // expiry is counted from the sign-in that created it, so the dashboard
+      // asks for the password and a code again on a fixed schedule rather than
+      // never.
+      ...(kind === SessionKind.ADMIN
+        ? {}
+        : { expiresAt: new Date(now.getTime() + REFRESH_TOKEN_TTL_MS) }),
     },
   });
 
-  if (rotated.count === 0) return handleRetiredToken(presentedHash, context);
+  if (rotated.count === 0) return handleRetiredToken(presentedHash, kind, context);
+
+  return { session, user, refreshToken: next.token };
+}
+
+export async function refresh(
+  presentedToken: string,
+  context: AuthContext,
+): Promise<RefreshResult> {
+  const { session, user, refreshToken } = await rotateRefreshToken(
+    presentedToken,
+    SessionKind.STUDENT,
+    context,
+  );
 
   return {
     user: toPublicUser(user),
     accessToken: await signAccessToken({ sub: user.id, sid: session.id }),
-    refreshToken: next.token,
+    ...(refreshToken === undefined ? {} : { refreshToken }),
   };
 }
 
@@ -633,21 +676,19 @@ export async function refresh(
  */
 async function handleRetiredToken(
   presentedHash: string,
+  kind: SessionKind,
   context: AuthContext,
-): Promise<RefreshResult> {
-  const session = await prisma.session.findUnique({
-    where: { previousRefreshTokenHash: presentedHash },
+): Promise<RotationResult> {
+  const session = await prisma.session.findFirst({
+    where: { previousRefreshTokenHash: presentedHash, kind },
   });
   if (!session) throw sessionEnded();
 
   if (withinGraceWindow(session)) {
     const user = await loadSessionUser(session);
-    return {
-      user: toPublicUser(user),
-      accessToken: await signAccessToken({ sub: user.id, sid: session.id }),
-      // Deliberately none: the browser holds the current one already, and
-      // overwriting it here would undo the rotation that just happened.
-    };
+    // No refresh token comes back: the browser holds the current one already,
+    // and overwriting it here would undo the rotation that just happened.
+    return { session, user };
   }
 
   await revokeForReplay(session, context);
@@ -684,14 +725,16 @@ async function revokeForReplay(session: Session, context: AuthContext): Promise<
  * access token has already expired, which is exactly when someone reaches for
  * it. Nothing here depends on the access token at all.
  */
-export async function logout(
+export async function endSessionByRefreshToken(
   presentedToken: string | undefined,
+  kind: SessionKind,
+  action: string,
   context: AuthContext,
 ): Promise<void> {
   if (!presentedToken) return;
 
-  const session = await prisma.session.findUnique({
-    where: { refreshTokenHash: hashRefreshToken(presentedToken) },
+  const session = await prisma.session.findFirst({
+    where: { refreshTokenHash: hashRefreshToken(presentedToken), kind },
   });
   if (!session || session.revokedAt !== null) return;
 
@@ -701,12 +744,19 @@ export async function logout(
   });
 
   await writeAuditLog({
-    action: "auth.logout",
+    action,
     actorId: session.userId,
     targetType: "Session",
     targetId: session.id,
     origin: context.origin,
   });
+}
+
+export async function logout(
+  presentedToken: string | undefined,
+  context: AuthContext,
+): Promise<void> {
+  await endSessionByRefreshToken(presentedToken, SessionKind.STUDENT, "auth.logout", context);
 }
 
 /** The signed-in user, read fresh. */

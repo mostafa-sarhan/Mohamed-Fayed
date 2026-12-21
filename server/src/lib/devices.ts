@@ -1,4 +1,4 @@
-import { type DeviceAttemptOutcome, type Prisma, type Session } from "@prisma/client";
+import { type DeviceAttemptOutcome, type Prisma, type Session, SessionKind } from "@prisma/client";
 import { prisma } from "../config/prisma.js";
 import type { RequestOrigin } from "./audit.js";
 import type { Device } from "./device.js";
@@ -35,9 +35,21 @@ export function toDeviceSummary(session: Session): DeviceSummary {
   return { id: session.id, label: session.deviceLabel, lastSeenAt: session.lastSeenAt };
 }
 
-/** The filter for "signed in right now": not revoked, not expired. */
+/**
+ * The filter for "signed in right now": not revoked, not expired.
+ *
+ * Student sessions only. The owner's dashboard sessions live in the same
+ * table, and if they were counted here the owner would burn device slots on
+ * their own site by doing admin work — and would see dashboard sessions in a
+ * device list that is about watching lessons.
+ */
 export function activeSessions(userId: string): Prisma.SessionWhereInput {
-  return { userId, revokedAt: null, expiresAt: { gt: new Date() } };
+  return { userId, kind: SessionKind.STUDENT, revokedAt: null, expiresAt: { gt: new Date() } };
+}
+
+/** The same question asked of the dashboard's sessions. */
+export function activeAdminSessions(userId: string): Prisma.SessionWhereInput {
+  return { userId, kind: SessionKind.ADMIN, revokedAt: null, expiresAt: { gt: new Date() } };
 }
 
 /**

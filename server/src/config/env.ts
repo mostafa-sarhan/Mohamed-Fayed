@@ -78,6 +78,31 @@ const mailFrom = z
     { message: 'must be an email address, or the "Name <address>" form' },
   );
 
+/**
+ * The key the owner's TOTP secret is encrypted with, and the pepper the
+ * recovery-code hashes are keyed with.
+ *
+ * 32 raw bytes, base64. It is not a password and must not be a memorable
+ * string: generate one with `openssl rand -base64 32`. Losing it means the
+ * owner has to enrol their authenticator app again and take a new set of
+ * recovery codes; leaking it turns a database dump into a working second
+ * factor, which is the whole thing this is here to prevent.
+ */
+const totpEncKey = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(
+    (value) => {
+      try {
+        return Buffer.from(value, "base64").length === 32;
+      } catch {
+        return false;
+      }
+    },
+    { message: "must be 32 bytes, base64 — generate one with `openssl rand -base64 32`" },
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -91,6 +116,7 @@ const envSchema = z.object({
   JWT_SECRET: jwtSecret,
   TRUST_PROXY: trustProxy,
   GOOGLE_CLIENT_ID: googleClientId,
+  TOTP_ENC_KEY: totpEncKey,
 
   /** Shown in the emails: the brand line, and who the message is about. */
   APP_NAME: z.string().trim().min(1).max(80).default("Mohamed Fayed"),

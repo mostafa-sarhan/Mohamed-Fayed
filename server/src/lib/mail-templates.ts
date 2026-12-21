@@ -172,6 +172,146 @@ export function resetPasswordMessage(to: string, context: MailContext): MailMess
  * nothing in it that needs encoding — the rule is to encode what goes in a
  * query string, not to check each time whether this one happens to be safe.
  */
+/* -- the owner's notices --------------------------------------------------*/
+
+export const ADMIN_NEW_DEVICE_SUBJECT = "New sign-in to your dashboard";
+export const ADMIN_PASSWORD_CHANGED_SUBJECT = "Your dashboard password was changed";
+
+/**
+ * A timestamp the owner can check against their own memory.
+ *
+ * UTC, and labelled as such. The server does not know what time zone the
+ * owner is in — nothing in the environment says, and guessing from the
+ * browser would mean trusting the very request this email exists to question.
+ * A time that is unambiguous and occasionally needs mental arithmetic beats
+ * one that is friendly and might be wrong by hours.
+ */
+function stamp(when: Date): string {
+  return `${new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "long",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(when)} UTC`;
+}
+
+export type AdminNoticeContext = {
+  name: string;
+  /** "Chrome on macOS", from the user agent. */
+  device: string;
+  when: Date;
+};
+
+/**
+ * Sent when the dashboard is signed in to from a browser it has not seen.
+ *
+ * The whole value of this message is that it arrives when the owner did not
+ * do it, so it says what happened and what to do about it, and asks nothing.
+ * There is no "this was me" button: a link that dismisses a security warning
+ * is a link worth sending to the owner by someone else.
+ */
+export function adminNewDeviceMessage(to: string, context: AdminNoticeContext): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+
+  return {
+    to,
+    subject: ADMIN_NEW_DEVICE_SUBJECT,
+    html: layout({
+      preheader: `${context.device} signed in to the dashboard.`,
+      heading: ADMIN_NEW_DEVICE_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, someone signed in to the ${escapeHtml(brand)} dashboard from a device we had not seen before.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}`,
+      action: "Change your password",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "If this was you, there is nothing to do.",
+      footer: `If it wasn&rsquo;t you, change your dashboard password now and take a new set of recovery codes. Whoever signed in had both your password and a code.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `Someone signed in to the ${brand} dashboard from a device we had not seen before.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      "If this was you, there is nothing to do.",
+      "If it wasn't you, change your dashboard password now and take a new set of recovery codes. Whoever signed in had both your password and a code.",
+      `${env.CLIENT_ORIGIN}/admin/login`,
+    ]),
+  };
+}
+
+/** Sent after the dashboard password changes, to whoever owns the address. */
+export function adminPasswordChangedMessage(
+  to: string,
+  context: AdminNoticeContext,
+): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+
+  return {
+    to,
+    subject: ADMIN_PASSWORD_CHANGED_SUBJECT,
+    html: layout({
+      preheader: "The password for your dashboard was changed.",
+      heading: ADMIN_PASSWORD_CHANGED_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, the password for your ${escapeHtml(brand)} dashboard was changed.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}<br><br>Every other dashboard session has been signed out.`,
+      action: "Go to the dashboard",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "If this was you, there is nothing to do.",
+      footer: `If it wasn&rsquo;t you, whoever changed it had your old password and a code from your authenticator app. Use a recovery code to sign in and change it back.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `The password for your ${brand} dashboard was changed.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      "Every other dashboard session has been signed out.",
+      "If this was you, there is nothing to do.",
+      "If it wasn't you, whoever changed it had your old password and a code from your authenticator app. Use a recovery code to sign in and change it back.",
+      `${env.CLIENT_ORIGIN}/admin/login`,
+    ]),
+  };
+}
+
+export const ADMIN_CODE_LOCK_SUBJECT = "Too many wrong codes on your dashboard";
+
+/**
+ * Sent when the account actions lock themselves.
+ *
+ * Reaching this takes a working dashboard session *and* five wrong codes,
+ * which together is either the owner having a very bad day with their phone or
+ * somebody else sitting in their session. The message is written for the
+ * second case, because that is the one worth waking up for.
+ */
+export function adminCodeLockMessage(to: string, context: AdminNoticeContext): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+
+  return {
+    to,
+    subject: ADMIN_CODE_LOCK_SUBJECT,
+    html: layout({
+      preheader: "Five wrong codes in a row. That session has been signed out.",
+      heading: ADMIN_CODE_LOCK_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, someone signed in to the ${escapeHtml(brand)} dashboard got five codes wrong in a row while trying to change your account&rsquo;s security settings.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}<br><br>That session has been signed out, and those settings are locked for 15 minutes.`,
+      action: "Change your password",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "If this was you fumbling your phone, sign in again in 15 minutes.",
+      footer: `If it wasn&rsquo;t you, somebody had a signed-in dashboard session. Change your password, take a new set of recovery codes, and sign every other session out.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `Someone signed in to the ${brand} dashboard got five codes wrong in a row while trying to change your account's security settings.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      "That session has been signed out, and those settings are locked for 15 minutes.",
+      "If this was you fumbling your phone, sign in again in 15 minutes.",
+      "If it wasn't you, somebody had a signed-in dashboard session. Change your password, take a new set of recovery codes, and sign every other session out.",
+      `${env.CLIENT_ORIGIN}/admin/login`,
+    ]),
+  };
+}
+
 export function verifyEmailUrl(token: string): string {
   return `${env.CLIENT_ORIGIN}/verify-email?token=${encodeURIComponent(token)}`;
 }

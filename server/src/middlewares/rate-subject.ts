@@ -1,11 +1,12 @@
 import type { RequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
 import {
+  ADMIN_CHALLENGE_COOKIE,
   DEVICE_CHALLENGE_COOKIE,
   readCookie,
   REFRESH_COOKIE,
 } from "../lib/cookies.js";
-import { hashRefreshToken, verifyDeviceChallenge } from "../lib/tokens.js";
+import { hashOpaqueToken, hashRefreshToken, verifyDeviceChallenge } from "../lib/tokens.js";
 import { getAuth } from "../types/request-auth.js";
 import "../types/request-subject.js";
 
@@ -59,5 +60,27 @@ export const identifyChallengeUser: RequestHandler = async (req, _res, next) => 
  */
 export const identifyAuthUser: RequestHandler = (req, _res, next) => {
   req.rateSubject = getAuth(req).userId;
+  next();
+};
+
+/**
+ * Names the account behind an admin sign-in challenge, so the code-verify
+ * limit counts per owner rather than per challenge.
+ *
+ * Nothing is refused here. A missing or unrecognised challenge leaves the
+ * subject unset, the limiter skips, and the handler gives the one generic
+ * refusal — the limiter must not become a way to ask whether a challenge
+ * cookie is real.
+ */
+export const identifyAdminChallenge: RequestHandler = async (req, _res, next) => {
+  const token = readCookie(req.cookies, ADMIN_CHALLENGE_COOKIE);
+  if (!token) return next();
+
+  const challenge = await prisma.adminSignInChallenge.findUnique({
+    where: { tokenHash: hashOpaqueToken(token) },
+    select: { userId: true },
+  });
+
+  if (challenge) req.rateSubject = challenge.userId;
   next();
 };

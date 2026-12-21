@@ -48,6 +48,21 @@ enum DeviceAttemptOutcome {
 enum EmailTokenPurpose {
   VERIFY_EMAIL
   RESET_PASSWORD
+  /// The one-time link `npm run admin:setup` prints. Unlike the other two it
+  /// is presented several times — once per step of the setup flow — and is
+  /// only spent when the last step completes.
+  ADMIN_SETUP
+}
+
+/// Which front door a session came in through.
+///
+/// The two are the same row and the same rotation machinery, but they are not
+/// interchangeable: an admin session is minted only by the two-step admin
+/// login, it carries different cookies, and it is exempt from the student
+/// device limit (and invisible to it).
+enum SessionKind {
+  STUDENT
+  ADMIN
 }
 
 enum AssetKind {
@@ -110,6 +125,9 @@ model User {
   /// Google's stable subject claim; null until the account links Google.
   googleSub           String?    @unique
   emailVerifiedAt     DateTime?
+  /// When the password was last set, for the owner's security screen. Null for
+  /// an account that has never had one.
+  passwordChangedAt   DateTime?
   role                Role       @default(STUDENT)
   status              UserStatus @default(ACTIVE)
   suspendedAt         DateTime?
@@ -122,15 +140,17 @@ model User {
 
   twoFactor          AdminTwoFactor?
   recoveryCodes      RecoveryCode[]
+  signInChallenges   AdminSignInChallenge[]
+  knownAdminDevices  AdminKnownDevice[]
   sessions           Session[]
   deviceAttempts     DeviceAttempt[]
   emailTokens        EmailToken[]
   progress           LessonProgress[]
   uploadedAssets     Asset[]
-  payments           Payment[]        @relation("PaymentPayer")
-  recordedPayments   Payment[]        @relation("PaymentRecorder")
-  enrollments        Enrollment[]     @relation("EnrollmentStudent")
-  grantedEnrollments Enrollment[]     @relation("EnrollmentGranter")
+  payments           Payment[]              @relation("PaymentPayer")
+  recordedPayments   Payment[]              @relation("PaymentRecorder")
+  enrollments        Enrollment[]           @relation("EnrollmentStudent")
+  grantedEnrollments Enrollment[]           @relation("EnrollmentGranter")
   auditEntries       AuditLog[]
 
   // The admin student list: search by name, filter by role and status, sort by
@@ -141,18 +161,94 @@ model User {
 }
 
 /// The owner's TOTP secret. One row per user, and in practice only ever the
-/// owner has one. `secretEncrypted` holds ciphertext: the encryption itself
-/// lands with the auth stage.
+/// owner has one.
+///
+/// Both secrets are AES-256-GCM ciphertext under TOTP_ENC_KEY, never the
+/// base32 string an authenticator app would accept. A leaked database is not
+/// a second factor.
 model AdminTwoFactor {
-  id              String    @id @default(cuid())
-  userId          String    @unique
-  secretEncrypted String
+  id                     String    @id @default(cuid())
+  userId                 String    @unique
+  /// The secret codes are checked against. Null before the first enrolment,
+  /// and after `admin:setup --reset`.
+  secretEncrypted        String?
+  /// A secret that has been shown but not yet proved by a code from the app.
+  /// Moving to a new phone writes here first, so the old app keeps working
+  /// until the new one is confirmed.
+  pendingSecretEncrypted String?
+  pendingStartedAt       DateTime?
+  /// The RFC 6238 time step of the last accepted code. A code at this step or
+  /// an earlier one is refused, so one code works exactly once.
+  lastUsedStep           Int?
+  /// Attempts at a code on the account routes since the last one that worked.
+  ///
+  /// Counted when an attempt *starts*, not when it fails, and cleared by a
+  /// success. That is what makes a burst of simultaneous requests safe: a
+  /// counter that only moved on failure would let a hundred requests all read
+  /// zero before any of them wrote.
+  codeFailureCount       Int       @default(0)
+  /// When the current fifteen-minute window opened.
+  codeFailureFirstAt     DateTime?
+  /// Set when the allowance runs out. Until it passes, the account routes
+  /// that take a code refuse before checking anything.
+  codeLockedUntil        DateTime?
   /// Null while the owner has started enrolment but not confirmed a code.
-  enabledAt       DateTime?
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  enabledAt              DateTime?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// One attempt to sign in that has passed the password and is waiting for a
+/// code. It is not a session: it can read nothing and act as nobody.
+///
+/// A row rather than a signed token, because it has to carry a count that
+/// survives the request — five wrong codes end it — and a self-contained token
+/// cannot be made to remember anything.
+model AdminSignInChallenge {
+  id          String    @id @default(cuid())
+  userId      String
+  /// SHA-256 of the opaque value in the cookie. The value itself is never
+  /// stored.
+  tokenHash   String    @unique
+  attempts    Int       @default(0)
+  expiresAt   DateTime
+  /// Set when the challenge is spent, so a replay of the cookie finds a row
+  /// that is no longer usable rather than no row at all.
+  consumedAt  DateTime?
+  /// The device the password was proved on. The code has to come from the
+  /// same browser, so a stolen cookie is no use anywhere else.
+  deviceId    String
+  deviceLabel String
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([expiresAt])
+}
+
+/// A browser the owner has signed in from before.
+///
+/// Only a hash of the `did` cookie is kept: the point is to recognise a
+/// returning device, and recognising it does not require being able to name
+/// it. A miss is what triggers the "new sign-in" email.
+model AdminKnownDevice {
+  id           String   @id @default(cuid())
+  userId       String
+  deviceIdHash String
+  label        String
+  lastSeenAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceIdHash])
 }
 
 /// Single-use backup codes for the owner's two-factor login. Only the hash is
@@ -173,29 +269,33 @@ model RecoveryCode {
 /// One signed-in device. The refresh token is stored only as a hash; revoking a
 /// session is how "sign out this device" and the device limit are enforced.
 model Session {
-  id                       String    @id @default(cuid())
+  id                       String      @id @default(cuid())
   userId                   String
+  /// Which front door this came in through. A STUDENT session is subject to
+  /// the two-device limit; an ADMIN session is not, and is not counted by it.
+  kind                     SessionKind @default(STUDENT)
   /// Stable per-device identifier the client keeps, so a re-login reuses a row.
   deviceId                 String
   /// Human label for the device list, e.g. "Chrome on Windows".
   deviceLabel              String
-  refreshTokenHash         String    @unique
+  refreshTokenHash         String      @unique
   /// The hash this session used before the last rotation. Presenting it is
   /// either two tabs refreshing at once or a replay; rotatedAt tells them
   /// apart.
-  previousRefreshTokenHash String?   @unique
+  previousRefreshTokenHash String?     @unique
   /// When the refresh token was last rotated. Null until the first rotation.
   rotatedAt                DateTime?
-  lastSeenAt               DateTime  @default(now())
+  lastSeenAt               DateTime    @default(now())
   expiresAt                DateTime
   revokedAt                DateTime?
   revokeReason             String?
-  createdAt                DateTime  @default(now())
-  updatedAt                DateTime  @updatedAt
+  createdAt                DateTime    @default(now())
+  updatedAt                DateTime    @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  // "The devices signed in right now" is (userId, revokedAt IS NULL).
+  // "The devices signed in right now" is (userId, kind, revokedAt IS NULL).
+  @@index([userId, kind, revokedAt])
   @@index([userId, revokedAt])
   @@index([userId, deviceId])
   @@index([expiresAt])

@@ -2,6 +2,8 @@ import type { CookieOptions, Response } from "express";
 import { env } from "../config/env.js";
 import {
   ACCESS_TOKEN_TTL_MS,
+  ADMIN_CHALLENGE_TTL_MS,
+  ADMIN_SESSION_TTL_MS,
   DEVICE_CHALLENGE_TTL_MS,
   REFRESH_TOKEN_TTL_MS,
 } from "./tokens.js";
@@ -96,4 +98,74 @@ export function readCookie(cookies: unknown, name: string): string | undefined {
   if (typeof cookies !== "object" || cookies === null) return undefined;
   const value = (cookies as Record<string, unknown>)[name];
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+/* -- the owner's side -----------------------------------------------------*/
+
+/**
+ * Different names from the student cookies, not the same names on different
+ * paths.
+ *
+ * Paths do not isolate cookies: a browser happily holds two cookies called
+ * `at` on different paths and sends both, in an order nothing specifies.
+ * Separate names mean the owner can be signed in to the dashboard and signed
+ * out of the site, in one browser, with neither able to be mistaken for the
+ * other.
+ */
+export const ADMIN_ACCESS_COOKIE = "aat";
+export const ADMIN_REFRESH_COOKIE = "art";
+/** The proof that the password step passed, waiting on a code. */
+export const ADMIN_CHALLENGE_COOKIE = "asc";
+
+/** Nothing outside /api/admin has any business receiving these. */
+const ADMIN_ACCESS_PATH = "/api/admin";
+const ADMIN_AUTH_PATH = "/api/admin/auth";
+
+/**
+ * `sameSite: strict` here, where the student cookies use `lax`.
+ *
+ * Lax exists so a link from an email lands on a signed-in page; nothing links
+ * into the dashboard from outside, so there is nothing to lose. What it buys
+ * is that no cross-site navigation of any kind — not a link, not a redirect —
+ * carries an admin credential.
+ */
+function adminCookieDefaults(): CookieOptions {
+  return {
+    httpOnly: true,
+    sameSite: "strict",
+    secure: env.NODE_ENV === "production",
+  };
+}
+
+export function setAdminAccessCookie(res: Response, token: string): void {
+  res.cookie(ADMIN_ACCESS_COOKIE, token, {
+    ...adminCookieDefaults(),
+    path: ADMIN_ACCESS_PATH,
+    maxAge: ACCESS_TOKEN_TTL_MS,
+  });
+}
+
+export function setAdminRefreshCookie(res: Response, token: string): void {
+  res.cookie(ADMIN_REFRESH_COOKIE, token, {
+    ...adminCookieDefaults(),
+    path: ADMIN_AUTH_PATH,
+    maxAge: ADMIN_SESSION_TTL_MS,
+  });
+}
+
+export function setAdminChallengeCookie(res: Response, token: string): void {
+  res.cookie(ADMIN_CHALLENGE_COOKIE, token, {
+    ...adminCookieDefaults(),
+    path: ADMIN_AUTH_PATH,
+    maxAge: ADMIN_CHALLENGE_TTL_MS,
+  });
+}
+
+export function clearAdminChallengeCookie(res: Response): void {
+  res.clearCookie(ADMIN_CHALLENGE_COOKIE, { ...adminCookieDefaults(), path: ADMIN_AUTH_PATH });
+}
+
+export function clearAdminAuthCookies(res: Response): void {
+  res.clearCookie(ADMIN_ACCESS_COOKIE, { ...adminCookieDefaults(), path: ADMIN_ACCESS_PATH });
+  res.clearCookie(ADMIN_REFRESH_COOKIE, { ...adminCookieDefaults(), path: ADMIN_AUTH_PATH });
 }

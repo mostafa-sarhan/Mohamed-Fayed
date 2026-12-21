@@ -1,4 +1,4 @@
-import { UserStatus } from "@prisma/client";
+import { SessionKind, UserStatus } from "@prisma/client";
 import type { RequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
 import { ACCESS_COOKIE, readCookie } from "../lib/cookies.js";
@@ -35,9 +35,14 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
 
   // The session must be the one this token was minted for. Without the userId
   // check, a token naming someone else's session id would pass.
+  //
+  // And it must be a student session: the two kinds are different doors with
+  // different cookies and different rules, and an admin session must not be
+  // able to act as a signed-in site visitor on the strength of its session id.
   if (
     !session ||
     session.userId !== claims.sub ||
+    session.kind !== SessionKind.STUDENT ||
     session.revokedAt !== null ||
     session.expiresAt.getTime() <= Date.now()
   ) {

@@ -26,9 +26,18 @@ export const VERIFY_EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
  */
 export const RESET_PASSWORD_TTL_MS = 30 * 60 * 1000;
 
+/**
+ * Also short, and for a sharper version of the same reason: this link is the
+ * only way to become the owner, and it is printed on a terminal rather than
+ * sent anywhere. Half an hour is as long as a setup link should outlive the
+ * person who asked for it.
+ */
+export const ADMIN_SETUP_TTL_MS = 30 * 60 * 1000;
+
 const TTL_MS: Record<EmailTokenPurpose, number> = {
   [EmailTokenPurpose.VERIFY_EMAIL]: VERIFY_EMAIL_TTL_MS,
   [EmailTokenPurpose.RESET_PASSWORD]: RESET_PASSWORD_TTL_MS,
+  [EmailTokenPurpose.ADMIN_SETUP]: ADMIN_SETUP_TTL_MS,
 };
 
 export function hashEmailToken(token: string): string {
@@ -124,6 +133,51 @@ export async function consumeEmailToken(
   if (spent.count === 0) throw tokenInvalid();
 
   return { userId: row.userId };
+}
+
+/** A live token: its row id, so it can be spent later, and whose it is. */
+export type UsableToken = {
+  id: string;
+  userId: string;
+};
+
+/**
+ * Checks a token without spending it.
+ *
+ * Admin setup is several requests under one link — check, password, show a QR
+ * code, confirm a code — and the link has to survive all of them. So the
+ * checks are separated from the spending: this is the check, and
+ * `spendEmailToken` at the end of the last step is the spending.
+ *
+ * Every refusal is the same `tokenInvalid()` as a single-use link, so the
+ * split changes nothing a caller can observe.
+ */
+export async function findUsableEmailToken(
+  token: string,
+  purpose: EmailTokenPurpose,
+): Promise<UsableToken> {
+  const row = await prisma.emailToken.findUnique({
+    where: { tokenHash: hashEmailToken(token) },
+  });
+
+  if (!row || row.purpose !== purpose || row.usedAt !== null) throw tokenInvalid();
+  if (row.expiresAt.getTime() <= Date.now()) throw tokenInvalid();
+
+  return { id: row.id, userId: row.userId };
+}
+
+/**
+ * Spends a token that `findUsableEmailToken` has already approved.
+ *
+ * Still a compare-and-swap on `usedAt: null`, because the gap between the
+ * check and this call is exactly where a second request would slip in.
+ */
+export async function spendEmailToken(tx: Prisma.TransactionClient, id: string): Promise<void> {
+  const spent = await tx.emailToken.updateMany({
+    where: { id, usedAt: null },
+    data: { usedAt: new Date() },
+  });
+  if (spent.count === 0) throw tokenInvalid();
 }
 
 /** Clears an account's unused tokens of one purpose, without issuing one. */
