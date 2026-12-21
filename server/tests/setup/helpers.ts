@@ -1,4 +1,9 @@
-import { type Role, type User, UserStatus } from "@prisma/client";
+import { EmailTokenPurpose, Role, SessionKind, type User, UserStatus } from "@prisma/client";
+import request from "supertest";
+import { app } from "../../src/app.js";
+import { replaceRecoveryCodes } from "../../src/lib/recovery-codes.js";
+import { seal } from "../../src/lib/secret-box.js";
+import { createTotpSecret, currentTotpCode } from "../../src/lib/totp.js";
 import type { Response } from "supertest";
 import { prisma } from "../../src/config/prisma.js";
 import {
@@ -223,7 +228,24 @@ export async function createSession(
 /** How many devices this account is signed in on right now. */
 export function activeSessionCount(userId: string): Promise<number> {
   return prisma.session.count({
-    where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+    where: {
+      userId,
+      kind: SessionKind.STUDENT,
+      revokedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+  });
+}
+
+/** The same, for the dashboard. */
+export function activeAdminSessionCount(userId: string): Promise<number> {
+  return prisma.session.count({
+    where: {
+      userId,
+      kind: SessionKind.ADMIN,
+      revokedAt: null,
+      expiresAt: { gt: new Date() },
+    },
   });
 }
 
@@ -298,6 +320,132 @@ export async function settleEmail(): Promise<void> {
 }
 
 /** How many unused tokens of one purpose an account has. */
-export function liveTokenCount(userId: string, purpose: "VERIFY_EMAIL" | "RESET_PASSWORD") {
+export function liveTokenCount(userId: string, purpose: EmailTokenPurpose) {
   return prisma.emailToken.count({ where: { userId, purpose, usedAt: null } });
+}
+
+/* -- the owner ------------------------------------------------------------ */
+
+/** Long enough for the dashboard's twelve-character minimum. */
+export const ADMIN_PASSWORD = "a dashboard password worth keeping";
+
+/**
+ * An owner account set up exactly as the setup flow would leave it: a
+ * password, a confirmed authenticator app, and ten recovery codes.
+ *
+ * Written straight to the database rather than driven through the four setup
+ * endpoints, so that a test about signing in is not also a test about setting
+ * up. The setup tests drive the endpoints.
+ */
+export type OwnerAccount = {
+  user: User;
+  /** The base32 secret, for generating codes. */
+  secret: string;
+  recoveryCodes: string[];
+};
+
+export async function createOwner(
+  overrides: { email?: string; password?: string | null; status?: UserStatus } = {},
+): Promise<User> {
+  return createUser({
+    email: overrides.email ?? env.OWNER_EMAIL,
+    name: "Mohamed Fayed",
+    role: Role.OWNER,
+    emailVerified: true,
+    ...(overrides.password === undefined ? {} : { password: overrides.password }),
+    ...(overrides.status === undefined ? {} : { status: overrides.status }),
+  });
+}
+
+export async function setUpOwner(
+  overrides: { email?: string; password?: string } = {},
+): Promise<OwnerAccount> {
+  const user = await createOwner({
+    ...(overrides.email === undefined ? {} : { email: overrides.email }),
+    password: overrides.password ?? ADMIN_PASSWORD,
+  });
+
+  const secret = createTotpSecret();
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordChangedAt: new Date() },
+  });
+
+  await prisma.adminTwoFactor.create({
+    data: { userId: user.id, secretEncrypted: seal(secret), enabledAt: new Date() },
+  });
+
+  const recoveryCodes = await prisma.$transaction((tx) => replaceRecoveryCodes(tx, user.id));
+
+  return { user, secret, recoveryCodes };
+}
+
+/** The six digits the owner's app would be showing. */
+export function totpCode(secret: string, atMs?: number): string {
+  return atMs === undefined
+    ? currentTotpCode(secret)
+    : currentTotpCode(secret, Math.floor(atMs / 1000));
+}
+
+/* -- cookies between requests --------------------------------------------- */
+
+export type Jar = Record<string, string>;
+
+/**
+ * What a browser would be holding after a response.
+ *
+ * Supertest has no cookie jar, and the admin flow is two requests that have
+ * to share one: the challenge is set by the first and read by the second.
+ * A cookie set to an empty value is a deletion, and is dropped.
+ */
+export function updateJar(jar: Jar, res: Response): Jar {
+  const next = { ...jar };
+
+  for (const header of setCookieHeaders(res)) {
+    const [pair] = header.split(";");
+    const separator = pair?.indexOf("=") ?? -1;
+    if (!pair || separator < 0) continue;
+
+    const name = pair.slice(0, separator);
+    const value = pair.slice(separator + 1);
+    if (value.length > 0) next[name] = value;
+    else delete next[name];
+  }
+
+  return next;
+}
+
+export function jarHeader(jar: Jar): string {
+  return Object.entries(jar)
+    .map(([name, value]) => `${name}=${value}`)
+    .join("; ");
+}
+
+/**
+ * Both steps of the owner's sign-in, ending with a jar that holds the admin
+ * cookies.
+ */
+export async function signInAdmin(owner: OwnerAccount, options: { code?: string } = {}) {
+  const login = await request(app)
+    .post("/api/admin/auth/login")
+    .send({ email: owner.user.email, password: ADMIN_PASSWORD });
+
+  const afterLogin = updateJar({}, login);
+
+  const verify = await request(app)
+    .post("/api/admin/auth/verify")
+    .set("Cookie", jarHeader(afterLogin))
+    .send({ code: options.code ?? totpCode(owner.secret) });
+
+  return { login, verify, jar: updateJar(afterLogin, verify) };
+}
+
+/** A signed-in owner, as a Cookie header ready to send. */
+export async function adminCookies(owner: OwnerAccount): Promise<string> {
+  const { verify, jar } = await signInAdmin(owner);
+  if (verify.status !== 200) {
+    throw new Error(`Admin sign-in failed: ${verify.status} ${JSON.stringify(verify.body)}`);
+  }
+  return jarHeader(jar);
 }
