@@ -3,9 +3,18 @@
 An online course platform for a single instructor. The owner uploads recorded
 video lessons with optional files; students pay, then watch.
 
-This is the **foundation step**: the design system, an Express API with a health
-check, and a Postgres container. There is no auth, no payments, no video and no
-database models yet.
+## Where it is
+
+| Part | State |
+| --- | --- |
+| Design system and site chrome | navbar, footer, theme switch, holding page |
+| Express API | health check only |
+| Database | full schema and migration, seeded |
+| Auth, payments, video, dashboard | not started |
+
+The public site is behind a coming-soon flag, and a production deploy shows the
+holding page unless it is explicitly switched off. See
+[Coming-soon switch](#coming-soon-switch).
 
 ## Running it
 
@@ -17,57 +26,130 @@ docker compose up -d                 # Postgres on localhost:5433
 
 # 2. API
 cd server
-cp .env.example .env                 # defaults already match docker-compose
+cp .env.example .env                 # then set OWNER_EMAIL
 npm install
+npm run prisma:migrate               # create the tables
+npm run db:seed                      # site content, the course, the owner
 npm run dev                          # http://localhost:4000
 
 # 3. Client
 cd ../client
+cp .env.example .env
 npm install
-npm run dev                          # http://localhost:5173/design
+npm run dev                          # http://localhost:5173
 ```
 
 `GET http://localhost:4000/api/health` answers `{ "ok": true, "db": true }` once
-Postgres is up. In development the client calls `/api` on its own origin and Vite
-proxies it to the server, so cookies stay first-party.
+Postgres is up. In development the client calls `/api` on its own origin and
+Vite proxies it to the server, so cookies stay first-party.
 
-### Checks
+Both dev servers use `strictPort`: they fail rather than quietly move to another
+port. If one reports its port is in use, an older server is still running with
+the environment it started with — stop that one instead of using a new port.
+
+## Environment
+
+Every `.env` stays local; the `.env.example` files are committed and the server
+refuses to start if anything is missing or malformed.
+
+**`server/.env`**
+
+| Variable | Notes |
+| --- | --- |
+| `NODE_ENV` | `development`, `test` or `production` |
+| `PORT` | defaults to 4000 |
+| `DATABASE_URL` | the default already matches `docker-compose.yml` |
+| `CLIENT_ORIGIN` | the browser origin allowed to send credentialed requests |
+| `OWNER_EMAIL` | the account the seed makes `OWNER`. Required, stored lowercase |
+
+**`client/.env`**
+
+| Variable | Notes |
+| --- | --- |
+| `VITE_COMING_SOON` | see below. Inlined at build time, so restart after a change |
+
+## Database
+
+Postgres through Prisma: 19 models covering users and access, course content,
+payments and enrollments, the site content the owner edits, and an audit log.
+
+**[server/docs/database.md](server/docs/database.md) is the reference** — what
+each model is for, and the rules behind them: money as `Int` piastres,
+lowercase unique emails, ordering by a non-unique `position`, users suspended
+rather than deleted, and the two fixed-id singleton rows.
 
 ```bash
-cd server && npm run typecheck && npm run build
-cd client && npm run typecheck && npm run build
+cd server
+npm run prisma:migrate     # create and apply a migration after a schema change
+npm run prisma:generate    # regenerate the client
+npm run db:seed            # idempotent; safe against a live database
+npm run db:studio          # browse the data at http://localhost:5555
 ```
 
-### Not a git repository yet
+`prisma/schema.prisma` is the source of truth; the SQL under
+`prisma/migrations/` is generated from it and is never edited by hand.
+`prisma.config.ts` holds the CLI configuration, including where the seed lives.
 
-Run `git init && git add . && git commit -m "Foundation and design system"` in
-this folder when you are ready; `.gitignore` is already in place.
+## Coming-soon switch
+
+`VITE_COMING_SOON` decides whether visitors get the site or the holding page,
+and the default differs by environment on purpose:
+
+| Build | Variable | Result |
+| --- | --- | --- |
+| Production (`npm run build`, Vercel) | not set | **holding page** |
+| Production | `false` | the site |
+| Development (`npm run dev`) | not set | **the site** |
+| Development | `true` | holding page |
+
+A production deploy with nothing configured shows the holding page, so an
+unfinished site is never exposed by forgetting a variable: launching is the
+explicit act. To preview the holding page in development, open
+http://localhost:5173/coming-soon — that route exists only in development.
+
+[client/README.md](client/README.md) has the rest, including how to launch on
+Vercel.
+
+## Checks
+
+```bash
+cd server && npm run typecheck && npm run lint && npm run build
+cd client && npm run typecheck && npm run lint && npm run build
+```
 
 ## Folder structure
 
 ```
 course-platform/
 ├── docker-compose.yml        Postgres for local development, nothing else
+├── designs/                  static HTML handoff files, reference only
 ├── server/
-│   ├── prisma/               Prisma schema (generator and datasource only so far)
+│   ├── docs/database.md      what every model is for
+│   ├── prisma/
+│   │   ├── schema.prisma     the source of truth for the database
+│   │   └── migrations/       generated SQL, never edited by hand
+│   ├── prisma.config.ts      Prisma CLI config: schema path, seed command
 │   └── src/
 │       ├── config/           Zod-validated env, Prisma client
-│       ├── middlewares/      Request validation, error handler, 404
-│       ├── modules/          One folder per feature; health is the only one
+│       ├── db/seed.ts        idempotent seed
+│       ├── middlewares/      request validation, error handler, 404
+│       ├── modules/          one folder per feature; health is the only one
 │       │   └── health/       routes → controller → service
 │       ├── utils/            AppError
-│       ├── routes.ts         Mounts every module under /api
+│       ├── routes.ts         mounts every module under /api
 │       ├── app.ts            Express app: CORS, JSON, routes, error handling
-│       └── server.ts         Starts the server, handles shutdown
+│       └── server.ts         starts the server, handles shutdown
 └── client/
-    ├── public/fonts/         Instrument Sans variable fonts
+    ├── public/               favicon set, web manifest, Instrument Sans
     └── src/
-        ├── styles/           tokens.css (design tokens), globals.css (type, components)
-        ├── components/ui/    Button, TextLink, Accordion, Field, StatusBadge, ThemeToggle
-        ├── lib/              theme.ts (light/dark), api.ts (typed fetch wrapper)
-        ├── pages/            DesignPage — the /design style guide
-        ├── router.tsx        Routes
-        └── main.tsx          Entry point
+        ├── styles/           tokens.css (design tokens), globals.css (base)
+        ├── components/layout/ Navbar, Footer, ThemeToggle, SiteLayout
+        ├── config/           env.ts (environment flags)
+        ├── features/theme/   ThemeProvider, useTheme, theme.ts
+        ├── lib/              motion.ts (prefers-reduced-motion)
+        ├── pages/            HomePage, ComingSoon
+        ├── router.tsx        routes, including the coming-soon switch
+        └── main.tsx          entry point
 ```
 
 ## Conventions
@@ -77,8 +159,8 @@ course-platform/
 Every feature is `modules/<name>/` with `<name>.routes.ts`, `.controller.ts`,
 `.service.ts` and, once it takes input, `.schema.ts`.
 
-- **routes** — the URLs, with `validate({ body, params, query })` in front of any
-  handler that takes input.
+- **routes** — the URLs, with `validate({ body, params, query })` in front of
+  any handler that takes input.
 - **controller** — reads the request, calls the service, sends the response.
   Never touches Prisma.
 - **service** — business logic and Prisma. Never touches `req` or `res`.
@@ -88,18 +170,19 @@ Errors are thrown as `AppError(status, code, message)`. One error handler turns
 every failure into `{ "error": { "code", "message" } }`; a Zod failure answers
 422 and adds `issues`.
 
-### Design system
+### Colours and theme
 
-Colours live as CSS variables in `src/styles/tokens.css`: light on `:root` and
-`[data-theme="light"]`, dark on `[data-theme="dark"]`. `tailwind.config.ts` maps
-them to utilities (`bg-paper`, `text-ink`, `border-rule-strong`, `bg-green`…),
-so dark mode is one attribute on `<html>` and there are no `dark:` classes.
-Components use the `fy-` classes from `globals.css`.
+`client/src/styles/tokens.css` is the source of truth. `tailwind.config.ts`
+maps every colour key to a CSS variable from that file, so light and dark are
+one `data-theme` attribute on `<html>` and there are no `dark:` classes.
 
-Square corners everywhere. Green only on the primary action. No shadows, no
-gradients. Every animation stops under `prefers-reduced-motion`, tap targets are
-at least 44px, and focus is always visible.
+The accent is black (`--accent`), inverted to cream in dark mode so the primary
+button stays visible either way, with `--on-accent` for its label and
+`--accent-soft` for the wash inside it. The light background is pure white.
 
-Open `/design` to see every colour token, the type scale and every component in
-both themes.
-# Mohamed-Fayed
+The static files in `designs/` are the reference for structure, sizes, spacing
+and behaviour, but they still show the original cream background and a green
+accent. Where they disagree with `tokens.css`, `tokens.css` wins.
+
+Every animation stops under `prefers-reduced-motion`, tap targets are at least
+44px, and focus is always visible.

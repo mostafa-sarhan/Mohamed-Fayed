@@ -76,10 +76,10 @@ on a hard refresh.
 
 ## Icons
 
-`public/` holds `favicon.svg` (the master, the green circle with the F),
+`public/` holds `favicon.svg` (the master, a black circle with a white M),
 `favicon.ico` (16/32/48), `icon-192.png`, `icon-512.png`,
-`apple-touch-icon.png` (180×180 on a full green square, because iOS rounds the
-corners itself) and `site.webmanifest`. They are generated from
+`apple-touch-icon.png` (180×180 on a full `#111110` square, because iOS rounds
+the corners itself) and `site.webmanifest`. They are generated from
 `designs/Navbar&Footer/favicon.svg`; regenerate them with a one-off script
 rather than adding image tooling to this package.
 
