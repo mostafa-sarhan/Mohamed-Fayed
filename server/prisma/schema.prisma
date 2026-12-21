@@ -1,4 +1,16 @@
-// Course platform — schema. No models yet; they arrive with the data layer step.
+// Course platform — database schema.
+//
+// House rules, applied everywhere below:
+//   - ids are cuid strings; every table carries createdAt, and updatedAt unless
+//     the row is an append-only log.
+//   - money is an Int of piastres (1 EGP = 100) plus a currency code. Never Float.
+//   - emails are stored lowercase (the app lowercases before writing) and unique.
+//   - ordering is an Int `position`, indexed but NOT unique, so a reorder can
+//     rewrite a whole list inside one transaction without tripping a constraint.
+//   - users are suspended, never deleted: everything that records what a user
+//     did or paid is onDelete: Restrict. Course content cascades instead.
+//
+// See docs/database.md for what each model is for.
 
 generator client {
   provider = "prisma-client-js"
@@ -7,4 +19,506 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  STUDENT
+  OWNER
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum EmailTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+enum AssetKind {
+  VIDEO
+  FILE
+  IMAGE
+}
+
+enum AssetStatus {
+  UPLOADING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum PaymentProvider {
+  XPAY
+  INSTAPAY
+  MANUAL
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum EnrollmentSource {
+  CARD
+  INSTAPAY
+  MANUAL
+}
+
+enum SocialPlatform {
+  INSTAGRAM
+  TIKTOK
+  YOUTUBE
+  WHATSAPP
+  FACEBOOK
+  X
+  LINKEDIN
+}
+
+// ---------------------------------------------------------------------------
+// Users and access
+// ---------------------------------------------------------------------------
+
+/// Everyone with a login: the students and the single owner.
+/// Accounts are suspended rather than deleted, so payments, enrollments and
+/// audit entries always resolve to a real person.
+model User {
+  id                  String     @id @default(cuid())
+  email               String     @unique
+  name                String
+  avatarUrl           String?
+  /// Null for an account that only ever signed in with Google.
+  passwordHash        String?
+  /// Google's stable subject claim; null until the account links Google.
+  googleSub           String?    @unique
+  emailVerifiedAt     DateTime?
+  role                Role       @default(STUDENT)
+  status              UserStatus @default(ACTIVE)
+  suspendedAt         DateTime?
+  suspendReason       String?
+  /// When this user last removed a device, to rate-limit device swapping.
+  lastDeviceRemovalAt DateTime?
+  lastLoginAt         DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
+
+  twoFactor          AdminTwoFactor?
+  recoveryCodes      RecoveryCode[]
+  sessions           Session[]
+  emailTokens        EmailToken[]
+  progress           LessonProgress[]
+  uploadedAssets     Asset[]
+  payments           Payment[]        @relation("PaymentPayer")
+  recordedPayments   Payment[]        @relation("PaymentRecorder")
+  enrollments        Enrollment[]     @relation("EnrollmentStudent")
+  grantedEnrollments Enrollment[]     @relation("EnrollmentGranter")
+  auditEntries       AuditLog[]
+
+  // The admin student list: search by name, filter by role and status, sort by
+  // join date. Searching by email needs no index of its own — @unique is one.
+  @@index([name])
+  @@index([role, status])
+  @@index([createdAt])
+}
+
+/// The owner's TOTP secret. One row per user, and in practice only ever the
+/// owner has one. `secretEncrypted` holds ciphertext: the encryption itself
+/// lands with the auth stage.
+model AdminTwoFactor {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  secretEncrypted String
+  /// Null while the owner has started enrolment but not confirmed a code.
+  enabledAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Single-use backup codes for the owner's two-factor login. Only the hash is
+/// stored, so a leaked database cannot be used to sign in.
+model RecoveryCode {
+  id        String    @id @default(cuid())
+  userId    String
+  codeHash  String    @unique
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, usedAt])
+}
+
+/// One signed-in device. The refresh token is stored only as a hash; revoking a
+/// session is how "sign out this device" and the device limit are enforced.
+model Session {
+  id               String    @id @default(cuid())
+  userId           String
+  /// Stable per-device identifier the client keeps, so a re-login reuses a row.
+  deviceId         String
+  /// Human label for the device list, e.g. "Chrome on Windows".
+  deviceLabel      String
+  refreshTokenHash String    @unique
+  lastSeenAt       DateTime  @default(now())
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  revokeReason     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // "The devices signed in right now" is (userId, revokedAt IS NULL).
+  @@index([userId, revokedAt])
+  @@index([userId, deviceId])
+  @@index([expiresAt])
+}
+
+/// A one-time link sent by email. Only the hash is stored; the plain token
+/// exists just long enough to go in the message.
+model EmailToken {
+  id        String            @id @default(cuid())
+  userId    String
+  purpose   EmailTokenPurpose
+  tokenHash String            @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+// ---------------------------------------------------------------------------
+// Course content
+// ---------------------------------------------------------------------------
+
+/// A course. The platform is built around one, but nothing here assumes that.
+model Course {
+  id               String   @id @default(cuid())
+  slug             String   @unique
+  title            String
+  subtitle         String?
+  description      String?
+  /// Piastres. 0 means the price is not set yet, not that it is free.
+  priceCents       Int
+  currency         String   @default("EGP")
+  isPublished      Boolean  @default(false)
+  /// Lets the owner close enrolment without unpublishing the course.
+  isEnrollmentOpen Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  modules     Module[]
+  payments    Payment[]
+  enrollments Enrollment[]
+
+  @@index([isPublished])
+}
+
+/// A section of a course, holding lessons in `position` order.
+model Module {
+  id          String   @id @default(cuid())
+  courseId    String
+  title       String
+  description String?
+  position    Int
+  isPublished Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course  Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons Lesson[]
+
+  @@index([courseId, position])
+}
+
+/// A single video lesson, optionally with files attached.
+model Lesson {
+  id           String   @id @default(cuid())
+  moduleId     String
+  title        String
+  description  String?
+  position     Int
+  durationSec  Int?
+  /// Watchable without an enrollment, for the public course page.
+  isPreview    Boolean  @default(false)
+  isPublished  Boolean  @default(true)
+  /// The main video. Detaching the asset must not delete the lesson, so this
+  /// one is SetNull rather than part of the cascading content chain.
+  videoAssetId String?  @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  module      Module             @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  videoAsset  Asset?             @relation("LessonVideo", fields: [videoAssetId], references: [id], onDelete: SetNull)
+  attachments LessonAttachment[]
+  progress    LessonProgress[]
+
+  @@index([moduleId, position])
+}
+
+/// An uploaded file: a lesson video, a downloadable file, or an image used in
+/// the site content. `storageKey` is the path in object storage and is the
+/// identity of the bytes, so it is unique.
+model Asset {
+  id           String      @id @default(cuid())
+  kind         AssetKind
+  storageKey   String      @unique
+  originalName String
+  mimeType     String
+  /// BigInt: a long 4K lesson video passes the 2 GB Int ceiling.
+  sizeBytes    BigInt
+  status       AssetStatus @default(UPLOADING)
+  durationSec  Int?
+  width        Int?
+  height       Int?
+  uploadedById String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  uploadedBy        User               @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  lessonVideo       Lesson?            @relation("LessonVideo")
+  lessonAttachments LessonAttachment[]
+  showcaseItems     ShowcaseItem[]
+  heroOf            HomeContent?       @relation("HomeHeroMedia")
+  mentorPhotoOf     HomeContent?       @relation("HomeMentorPhoto")
+
+  // The media library: filter by kind and status, newest first.
+  @@index([kind, status])
+  @@index([uploadedById])
+  @@index([createdAt])
+}
+
+/// A file offered alongside a lesson. Deleting the lesson removes the row;
+/// the asset itself is Restrict, so bytes in use cannot be deleted by accident.
+model LessonAttachment {
+  id        String   @id @default(cuid())
+  lessonId  String
+  assetId   String
+  title     String
+  position  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  asset  Asset  @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([lessonId, position])
+  @@index([assetId])
+}
+
+/// How far a student has watched a lesson. Derived data: it follows the user
+/// and the lesson, so both sides cascade.
+model LessonProgress {
+  id              String    @id @default(cuid())
+  userId          String
+  lessonId        String
+  lastPositionSec Int       @default(0)
+  completedAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([lessonId])
+  @@index([userId, completedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Money
+// ---------------------------------------------------------------------------
+
+/// An attempt to pay for a course, by card or InstaPay or recorded by hand.
+/// Rows are kept whatever the outcome: a payment is the audit trail for access.
+model Payment {
+  id           String          @id @default(cuid())
+  userId       String
+  courseId     String
+  provider     PaymentProvider
+  /// The provider's own id for the transaction. Unique, so a replayed webhook
+  /// cannot create a second payment.
+  providerRef  String?         @unique
+  /// Piastres.
+  amountCents  Int
+  currency     String          @default("EGP")
+  status       PaymentStatus   @default(PENDING)
+  paidAt       DateTime?
+  /// Free text for a manual or InstaPay payment, e.g. the transfer reference.
+  note         String?
+  /// The untouched provider webhook or callback, for dispute resolution.
+  rawPayload   Json?
+  /// The admin who recorded a manual or InstaPay payment; null for card.
+  recordedById String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  user       User        @relation("PaymentPayer", fields: [userId], references: [id], onDelete: Restrict)
+  course     Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  recordedBy User?       @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  enrollment Enrollment?
+
+  // The payments screen: by status and date, one student's history, the queue
+  // of InstaPay transfers waiting on a course.
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([courseId, status])
+  @@index([recordedById])
+  @@index([paidAt])
+}
+
+/// Access to a course. One per student per course, revoked rather than deleted
+/// so the history of who had access when survives.
+model Enrollment {
+  id           String           @id @default(cuid())
+  userId       String
+  courseId     String
+  /// The payment that bought it; null when an admin granted access by hand.
+  paymentId    String?          @unique
+  source       EnrollmentSource
+  /// The admin who granted it, for a manual grant.
+  grantedById  String?
+  revokedAt    DateTime?
+  revokeReason String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  user      User     @relation("EnrollmentStudent", fields: [userId], references: [id], onDelete: Restrict)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  payment   Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  grantedBy User?    @relation("EnrollmentGranter", fields: [grantedById], references: [id], onDelete: Restrict)
+
+  @@unique([userId, courseId])
+  // "Who can watch this course right now" is (courseId, revokedAt IS NULL).
+  @@index([courseId, revokedAt])
+  @@index([grantedById])
+  @@index([createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Site content — everything the owner edits from the dashboard
+// ---------------------------------------------------------------------------
+
+/// Settings for the site as a whole. A single row with the fixed id "site";
+/// the seed creates it and the app always reads and writes that one id.
+model SiteSettings {
+  id                   String   @id @default("site")
+  brandName            String
+  whatsappNumber       String?
+  supportEmail         String?
+  instapayHandle       String?
+  /// What a student is told to do after transferring on InstaPay.
+  instapayInstructions String?
+  /// Closes sign-ups without taking the site down.
+  isRegistrationOpen   Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+/// One row per social account shown in the footer, in `position` order.
+model SocialLink {
+  id        String         @id @default(cuid())
+  platform  SocialPlatform
+  url       String
+  position  Int
+  isVisible Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([position])
+}
+
+/// The copy and media on the home page. A single row with the fixed id "home".
+model HomeContent {
+  id                 String   @id @default("home")
+  heroKicker         String
+  heroTitle          String
+  heroSubtitle       String?
+  heroCtaLabel       String
+  /// Unique because the row is a singleton, which makes this a 1-1 relation.
+  heroMediaAssetId   String?  @unique
+  mentorName         String
+  mentorRole         String?
+  mentorBio          String?
+  mentorPhotoAssetId String?  @unique
+  footerDescription  String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  heroMedia   Asset? @relation("HomeHeroMedia", fields: [heroMediaAssetId], references: [id], onDelete: SetNull)
+  mentorPhoto Asset? @relation("HomeMentorPhoto", fields: [mentorPhotoAssetId], references: [id], onDelete: SetNull)
+}
+
+/// A piece of work in the showcase strip.
+model ShowcaseItem {
+  id        String   @id @default(cuid())
+  title     String
+  caption   String?
+  assetId   String
+  position  Int
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([position])
+  @@index([assetId])
+}
+
+/// A question and answer in the FAQ accordion.
+model FaqItem {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String
+  position  Int
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([position])
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+/// Append-only record of anything an admin did that affects money or access.
+/// No updatedAt: a log line is written once and never edited.
+model AuditLog {
+  id         String   @id @default(cuid())
+  /// Null for something the system did on its own, e.g. an expiry sweep.
+  actorId    String?
+  /// Dotted verb, e.g. "enrollment.grant" or "payment.record".
+  action     String
+  /// The kind of thing acted on, e.g. "Enrollment", and its id when there is one.
+  targetType String
+  targetId   String?
+  meta       Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  // "Everything that happened to this record", and the newest-first feed.
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([action])
 }
