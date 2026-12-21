@@ -17,3 +17,16 @@ export const COMING_SOON: boolean = __COMING_SOON__;
 /** Vite's own mode flag: false in any production build, so dev-only routes are
  *  dropped from the bundle rather than shipped. */
 export const IS_DEV: boolean = import.meta.env.DEV;
+
+/**
+ * The Google OAuth client ID the sign-in button is issued against.
+ *
+ * Public by design — it identifies the app rather than authenticating it, and
+ * this flow has no client secret. It must match the server's GOOGLE_CLIENT_ID
+ * or every token the button mints is rejected.
+ *
+ * Null when unset, which is a supported state: the Google button and its
+ * divider are left out and the email form carries on alone.
+ */
+export const GOOGLE_CLIENT_ID: string | null =
+  import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || null;

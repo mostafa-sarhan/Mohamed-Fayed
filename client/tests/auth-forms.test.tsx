@@ -1,0 +1,325 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../src/features/auth/AuthProvider";
+import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { resetRefreshState } from "../src/lib/api";
+import { SignInPage } from "../src/pages/SignInPage";
+import { SignUpPage } from "../src/pages/SignUpPage";
+
+/**
+ * These drive the real pages against a mocked fetch, so they check what a
+ * person actually sees for each code the server can return — not just what the
+ * mapping function computes.
+ *
+ * Google is deliberately unavailable here, so these stay about the email form;
+ * the Google path has its own file. An unmocked loader would also try to fetch
+ * a script from accounts.google.com, which no test should do.
+ */
+vi.mock("../src/lib/google-identity", async () => {
+  const actual = await vi.importActual<typeof import("../src/lib/google-identity")>(
+    "../src/lib/google-identity",
+  );
+  return { ...actual, loadGoogleIdentity: () => Promise.reject(new Error("not in these tests")) };
+});
+
+type Responder = (url: string, init: RequestInit) => Response | Promise<Response>;
+
+/** fetch takes a string, a URL or a Request; all three have to become a path. */
+const urlOf = (input: RequestInfo | URL): string =>
+  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+const json = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const fail = (status: number, code: string, issues?: unknown): Response =>
+  json(status, { error: { code, message: "server wording", ...(issues ? { issues } : {}) } });
+
+const USER = { id: "u1", name: "Nadia", email: "nadia@example.com", avatarUrl: null, role: "STUDENT", emailVerified: false };
+
+let calls: string[] = [];
+
+/** Signed out to begin with: /me and /refresh both refuse, as they would. */
+function mockApi(responder: Responder) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = urlOf(input);
+      calls.push(`${init.method ?? "GET"} ${url}`);
+      if (url.endsWith("/auth/me") || url.endsWith("/auth/refresh")) {
+        return fail(401, "UNAUTHENTICATED");
+      }
+      return responder(url, init);
+    }),
+  );
+}
+
+function renderAuth(route: string) {
+  return render(
+    <MemoryRouter initialEntries={[route]}>
+      {/* The Google button reads the theme, so the pages need the provider
+          the real app wraps them in. */}
+      <ThemeProvider>
+        <AuthProvider>
+          <Routes>
+            <Route path="/login" element={<SignInPage />} />
+            <Route path="/register" element={<SignUpPage />} />
+            <Route path="/" element={<p>the site</p>} />
+          </Routes>
+        </AuthProvider>
+      </ThemeProvider>
+    </MemoryRouter>,
+  );
+}
+
+async function fillSignIn(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText("Email"), "nadia@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
+}
+
+async function fillSignUp(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByLabelText("Full name"), "Nadia Hassan");
+  await user.type(screen.getByLabelText("Email"), "nadia@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
+}
+
+beforeEach(() => {
+  calls = [];
+  resetRefreshState();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the sign-in form", () => {
+  it("shows the banner and marks both fields for a wrong password", async () => {
+    mockApi(() => fail(401, "INVALID_CREDENTIALS"));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    await fillSignIn(user);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Invalid email or password. Check them and try again.");
+    expect(alert).not.toHaveTextContent("server wording");
+
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("shows the rate-limit banner", async () => {
+    mockApi(() => fail(429, "RATE_LIMITED"));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    await fillSignIn(user);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Too many attempts. Try again in a few minutes.",
+    );
+  });
+
+  it("shows the generic banner for a server fault, with no detail", async () => {
+    mockApi(() => fail(500, "INTERNAL_ERROR"));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    await fillSignIn(user);
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong. Please try again.");
+    expect(alert).not.toHaveTextContent("INTERNAL_ERROR");
+  });
+
+  it("checks the fields itself before sending anything", async () => {
+    mockApi(() => json(200, USER));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Enter your email address.")).toBeInTheDocument();
+    expect(screen.getByText("Enter your password.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.includes("/auth/login"))).toHaveLength(0);
+  });
+
+  it("clears a field error as the field is corrected", async () => {
+    mockApi(() => json(200, USER));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByText("Enter your email address.")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Email"), "nadia@example.com");
+
+    await waitFor(() => {
+      expect(screen.queryByText("Enter your email address.")).not.toBeInTheDocument();
+    });
+  });
+
+  it("does not tell anyone their password is too short at sign-in", async () => {
+    mockApi(() => fail(401, "INVALID_CREDENTIALS"));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    await user.type(screen.getByLabelText("Email"), "nadia@example.com");
+    await user.type(screen.getByLabelText("Password"), "short");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    // It was sent, and answered 401 — not refused locally for its length.
+    await screen.findByRole("alert");
+    expect(calls.filter((c) => c.includes("/auth/login"))).toHaveLength(1);
+    expect(screen.queryByText(/at least 8 characters/i)).not.toBeInTheDocument();
+  });
+
+  it("disables the button while submitting and does not send twice", async () => {
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    mockApi(async () => {
+      await held;
+      return json(200, USER);
+    });
+
+    const user = userEvent.setup();
+    renderAuth("/login");
+    await fillSignIn(user);
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    const pending = await screen.findByRole("button", { name: /Signing in/ });
+    expect(pending).toBeDisabled();
+    // The inputs stay usable: nothing the person typed becomes unreachable.
+    expect(screen.getByLabelText("Email")).toBeEnabled();
+    expect(screen.getByLabelText("Password")).toBeEnabled();
+
+    await user.click(pending);
+    expect(calls.filter((c) => c.includes("/auth/login"))).toHaveLength(1);
+
+    release();
+    await waitFor(() => expect(screen.getByText("the site")).toBeInTheDocument());
+  });
+
+  it("toggles the password between hidden and shown", async () => {
+    mockApi(() => json(200, USER));
+    const user = userEvent.setup();
+    renderAuth("/login");
+
+    const field = screen.getByLabelText("Password");
+    const toggle = screen.getByRole("button", { name: "Show" });
+
+    expect(field).toHaveAttribute("type", "password");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(toggle).toHaveAttribute("aria-controls", "password");
+
+    await user.click(toggle);
+
+    expect(screen.getByLabelText("Password")).toHaveAttribute("type", "text");
+    expect(screen.getByRole("button", { name: "Hide" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("prefills the email it was sent with", () => {
+    mockApi(() => json(200, USER));
+    renderAuth("/login?email=nadia%40example.com");
+
+    expect(screen.getByLabelText("Email")).toHaveValue("nadia@example.com");
+  });
+});
+
+describe("the sign-up form", () => {
+  it("puts an existing email under the field, with a way to sign in", async () => {
+    mockApi(() => fail(409, "EMAIL_TAKEN"));
+    const user = userEvent.setup();
+    renderAuth("/register");
+
+    await fillSignUp(user);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    const message = await screen.findByText(/An account with this email already exists/);
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    // No banner: the problem belongs to one field.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    const link = within(message).getByRole("link", { name: "Sign in instead" });
+    expect(link).toHaveAttribute("href", "/login?email=nadia%40example.com");
+  });
+
+  it("shows the closed-for-sign-up banner", async () => {
+    mockApi(() => fail(403, "REGISTRATION_CLOSED"));
+    const user = userEvent.setup();
+    renderAuth("/register");
+
+    await fillSignUp(user);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Sign-up is closed right now.");
+  });
+
+  it("shows the suspended banner", async () => {
+    mockApi(() => fail(403, "ACCOUNT_SUSPENDED"));
+    const user = userEvent.setup();
+    renderAuth("/register");
+
+    await fillSignUp(user);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "This account is suspended. Contact us on WhatsApp.",
+    );
+  });
+
+  it("maps a 422 back onto the fields the server named", async () => {
+    mockApi(() =>
+      fail(422, "VALIDATION_FAILED", [
+        { path: "name", message: "String must contain at least 2 character(s)" },
+        { path: "password", message: "Too small" },
+      ]),
+    );
+    const user = userEvent.setup();
+    renderAuth("/register");
+
+    await fillSignUp(user);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Full name")).toHaveAttribute("aria-invalid", "true");
+    });
+    expect(screen.getByText("Use between 2 and 80 characters.")).toBeInTheDocument();
+    expect(screen.queryByText(/String must contain/)).not.toBeInTheDocument();
+  });
+
+  it("asks for eight characters before sending a short password", async () => {
+    mockApi(() => json(200, USER));
+    const user = userEvent.setup();
+    renderAuth("/register");
+
+    await user.type(screen.getByLabelText("Full name"), "Nadia Hassan");
+    await user.type(screen.getByLabelText("Email"), "nadia@example.com");
+    await user.type(screen.getByLabelText("Password"), "short");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByText("Use at least 8 characters.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.includes("/auth/register"))).toHaveLength(0);
+  });
+
+  it("does not render the parts that belong to later stages", async () => {
+    mockApi(() => json(200, USER));
+    renderAuth("/register");
+
+    // Resetting a password needs email delivery, which is a later stage.
+    expect(screen.queryByText(/Forgot password/)).not.toBeInTheDocument();
+
+    // And with Google unavailable, neither it nor its divider appears.
+    await waitFor(() => {
+      expect(screen.queryByText("or")).not.toBeInTheDocument();
+    });
+  });
+});

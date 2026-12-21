@@ -22,6 +22,12 @@ const config: Config = {
         // Reserved for input and control borders; the form components use it.
         control: "var(--control)",
         chip: "var(--chip)",
+        // Form fields: resting input border, focus ring, and error text with
+        // the tint its banner sits on.
+        field: "var(--field)",
+        ring: "var(--ring)",
+        danger: "var(--danger)",
+        "danger-bg": "var(--danger-bg)",
         accent: "var(--accent)",
         "accent-2": "var(--accent-2)",
         "on-accent": "var(--on-accent)",

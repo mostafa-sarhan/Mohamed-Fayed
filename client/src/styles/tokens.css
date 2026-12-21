@@ -15,6 +15,12 @@
   --rule-strong: #111110;
   --control: #111110;
   --chip: #f2f2f0;
+  /* Form fields: the resting input border, and the wash a focused one sits
+     in. A focused or invalid border uses --ink or --danger instead. */
+  --field: #8c8b85;
+  --ring: rgba(17, 17, 16, 0.08);
+  --danger: #b42318;
+  --danger-bg: #fef1f0;
   --accent: #111110;
   --accent-2: #2a2a27;
   --on-accent: #ffffff;
@@ -33,6 +39,10 @@
   --rule-strong: #2e2e2b;
   --control: #8c8b85;
   --chip: #262624;
+  --field: #6b6a65;
+  --ring: rgba(243, 241, 235, 0.1);
+  --danger: #f97066;
+  --danger-bg: rgba(249, 112, 102, 0.12);
   --accent: #f3f1eb;
   --accent-2: #ffffff;
   --on-accent: #111110;
