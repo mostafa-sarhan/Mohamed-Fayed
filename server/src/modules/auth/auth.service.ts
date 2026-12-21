@@ -23,6 +23,7 @@ import {
 } from "../../lib/google.js";
 import { AppError } from "../../utils/app-error.js";
 import type { GoogleInput, LoginInput, RegisterInput } from "./auth.schema.js";
+import { sendVerificationEmail } from "./email.service.js";
 
 /** What every authenticated endpoint returns about the signed-in person. */
 export type PublicUser = {
@@ -253,6 +254,12 @@ export async function register(input: RegisterInput, context: AuthContext): Prom
     meta: { email: user.email, deviceLabel: context.device.label },
     origin: context.origin,
   });
+
+  // After the answer is settled and never waited for: the account exists and
+  // the session is live whatever the mail server does next. Only this path
+  // sends one — an account created through Google arrives with the address
+  // already proven, so there is nothing to confirm.
+  sendVerificationEmail(user);
 
   return result;
 }

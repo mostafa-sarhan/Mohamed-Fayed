@@ -13,6 +13,7 @@ import { requireAuth } from "../../middlewares/require-auth.js";
 import { validate } from "../../middlewares/validate.js";
 import * as authController from "./auth.controller.js";
 import { deviceRoutes } from "./devices.routes.js";
+import { emailRoutes } from "./email.routes.js";
 import { googleSchema, loginSchema, registerSchema } from "./auth.schema.js";
 
 export const authRoutes = Router();
@@ -53,6 +54,10 @@ authRoutes.post(
 authRoutes.post("/logout", authController.logout);
 
 authRoutes.get("/me", requireAuth, authController.me);
+
+// Confirming an address and resetting a password: four fixed paths of their
+// own, in email.routes.ts.
+authRoutes.use(emailRoutes);
 
 // Mounted last so the fixed paths above are matched first.
 authRoutes.use("/devices", deviceRoutes);

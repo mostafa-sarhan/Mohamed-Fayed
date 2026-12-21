@@ -6,6 +6,7 @@ import {
   REFRESH_COOKIE,
 } from "../lib/cookies.js";
 import { hashRefreshToken, verifyDeviceChallenge } from "../lib/tokens.js";
+import { getAuth } from "../types/request-auth.js";
 import "../types/request-subject.js";
 
 /**
@@ -46,5 +47,17 @@ export const identifyChallengeUser: RequestHandler = async (req, _res, next) => 
 
   const claims = await verifyDeviceChallenge(challenge);
   if (claims) req.rateSubject = claims.sub;
+  next();
+};
+
+/**
+ * Hands the signed-in user's id to the limiter behind it.
+ *
+ * Mount it after `requireAuth`, which is where the id comes from — the
+ * database, not the token's word for it. Unlike the other two this one cannot
+ * fail: if it is reached at all, there is a session.
+ */
+export const identifyAuthUser: RequestHandler = (req, _res, next) => {
+  req.rateSubject = getAuth(req).userId;
   next();
 };

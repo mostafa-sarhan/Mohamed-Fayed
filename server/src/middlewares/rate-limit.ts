@@ -86,13 +86,34 @@ export const RATE_LIMITS = {
   deviceResolvePerIp: { limit: 60, windowMs: QUARTER_HOUR },
 
   /**
-   * Not wired up yet — password reset and "resend verification" arrive next
-   * stage. Keyed per email because that is what an attacker would flood
-   * someone's inbox with, and the per-IP number is generous for the same
-   * CGNAT reason as everything else here.
+   * Per email address, for "forgot password". Keyed on the address because
+   * that is whose inbox would be flooded — and because the endpoint answers
+   * the same whether or not an account exists, so there is nothing else about
+   * the request to key on.
+   *
+   * Five an hour is far more than anyone needs and well short of a nuisance.
    */
   emailSendPerEmail: { limit: 5, windowMs: HOUR },
+
+  /** Per IP. The flood guard behind it; shared addresses are the norm. */
   emailSendPerIp: { limit: 100, windowMs: HOUR },
+
+  /**
+   * Per user, for "resend confirmation link". Tighter than the reset limit
+   * because the person pressing it is signed in and can see the bar telling
+   * them one was already sent: three in an hour covers a message that landed
+   * in spam and one honest mistake.
+   */
+  resendVerificationPerUser: { limit: 3, windowMs: HOUR },
+
+  /**
+   * Per IP, for spending a reset token. Not about guessing — a token is 32
+   * random bytes and nobody is finding one — but about argon2: every attempt
+   * hashes a password, which costs 19 MiB and ~50 ms whatever the token turns
+   * out to be. Without this, a few hundred requests with made-up tokens is a
+   * memory-exhaustion attack with no account involved at all.
+   */
+  passwordResetPerIp: { limit: 60, windowMs: HOUR },
 } as const;
 
 /** Kept so the test run can empty them between cases. */
@@ -194,6 +215,28 @@ export const deviceResolveIpLimiter = makeLimiter(RATE_LIMITS.deviceResolvePerIp
 export const deviceResolveUserLimiter = makeLimiter(RATE_LIMITS.deviceResolvePerUser, (req) =>
   req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`,
 );
+
+/* -- the email limiters --------------------------------------------------- */
+
+/** Per IP, in front of every endpoint that can cause a message to be sent. */
+export const emailSendIpLimiter = makeLimiter(RATE_LIMITS.emailSendPerIp, ipKey);
+
+/**
+ * Per address, for "forgot password". The same normalisation as everywhere
+ * else, so "A@b.com" and "a@b.com " do not get two sets of attempts.
+ */
+export const emailSendEmailLimiter = makeLimiter(RATE_LIMITS.emailSendPerEmail, (req) => {
+  const email = emailOf(req);
+  return email === undefined ? undefined : `email:${email}`;
+});
+
+/** Counts per signed-in user, from `identifyAuthUser` behind `requireAuth`. */
+export const resendVerificationLimiter = makeLimiter(
+  RATE_LIMITS.resendVerificationPerUser,
+  (req) => (req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`),
+);
+
+export const passwordResetIpLimiter = makeLimiter(RATE_LIMITS.passwordResetPerIp, ipKey);
 
 /**
  * Empties every bucket. For tests only — each case needs to start from a clean
