@@ -81,6 +81,23 @@ function fakeGoogleApi() {
       });
       const node = document.createElement("div");
       node.dataset["googleButton"] = "true";
+      // jsdom does no layout, and the component waits for Google's button to
+      // have a height before it takes the placeholder away. Give the stand-in
+      // one, so the swap under test is the real one.
+      // Not a spread of DOMRect: its fields live on the prototype, so
+      // spreading one yields an empty object and the height reads undefined.
+      node.getBoundingClientRect = () =>
+        ({
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: options.width,
+          bottom: 44,
+          width: options.width,
+          height: 44,
+          toJSON: () => ({}),
+        });
       parent.append(node);
     },
     disableAutoSelect: () => undefined,

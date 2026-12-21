@@ -47,8 +47,33 @@ declare global {
 }
 
 export const GSI_SRC = "https://accounts.google.com/gsi/client";
+export const GSI_ORIGIN = "https://accounts.google.com";
 
 let pending: Promise<GoogleIdApi> | null = null;
+let preconnected = false;
+
+/**
+ * Opens the connection to Google before anything needs it.
+ *
+ * DNS, TCP and TLS to a new origin is most of what a cold load spends waiting,
+ * and none of it depends on knowing what we are going to ask for. Called from
+ * the two routes that have a button and from the moment someone looks like
+ * they are heading for one — never from the home page on its own, which has
+ * no business talking to Google.
+ *
+ * Deliberately no `crossorigin`: the script is fetched as an ordinary classic
+ * script, and an anonymous preconnect would warm a connection it cannot use.
+ */
+export function preconnectGoogle(): void {
+  if (preconnected || typeof document === "undefined") return;
+  preconnected = true;
+
+  const link = document.createElement("link");
+  link.rel = "preconnect";
+  link.href = GSI_ORIGIN;
+  link.dataset["gsiPreconnect"] = "true";
+  document.head.append(link);
+}
 
 /**
  * Resolves with Google's API, or rejects if the script cannot be had.
@@ -59,6 +84,10 @@ let pending: Promise<GoogleIdApi> | null = null;
  */
 export function loadGoogleIdentity(): Promise<GoogleIdApi> {
   pending ??= new Promise<GoogleIdApi>((resolve, reject) => {
+    // In the head before the script tag, so the connection is at least no
+    // later than the request that needs it.
+    preconnectGoogle();
+
     const ready = window.google?.accounts?.id;
     if (ready) {
       resolve(ready);
@@ -90,7 +119,22 @@ export function loadGoogleIdentity(): Promise<GoogleIdApi> {
   return pending;
 }
 
+/**
+ * Starts the load without caring about the answer.
+ *
+ * For the moment someone hovers a sign-in link: by the time the page mounts
+ * the script is usually already there, and if they never click, a request to
+ * an origin they were about to visit costs nothing.
+ */
+export function prefetchGoogleIdentity(): void {
+  void loadGoogleIdentity().catch(() => {
+    // The button's own load will fail the same way and handle it there.
+  });
+}
+
 /** Test seam: forget the cached load so the next call starts over. */
 export function resetGoogleIdentity(): void {
   pending = null;
+  preconnected = false;
+  for (const link of document.querySelectorAll("link[data-gsi-preconnect]")) link.remove();
 }

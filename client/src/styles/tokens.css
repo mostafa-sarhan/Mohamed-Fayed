@@ -17,6 +17,8 @@
   --chip: #f2f2f0;
   /* Form fields: the resting input border, and the wash a focused one sits
      in. A focused or invalid border uses --ink or --danger instead. */
+  /* The highlight that sweeps a loading placeholder. Light on light. */
+  --shimmer: rgba(255, 255, 255, 0.7);
   --field: #8c8b85;
   --ring: rgba(17, 17, 16, 0.08);
   --danger: #b42318;
@@ -39,6 +41,8 @@
   --rule-strong: #2e2e2b;
   --control: #8c8b85;
   --chip: #262624;
+  /* Barely there: on a dark surface a bright sweep reads as a flash. */
+  --shimmer: rgba(255, 255, 255, 0.06);
   --field: #6b6a65;
   --ring: rgba(243, 241, 235, 0.1);
   --danger: #f97066;

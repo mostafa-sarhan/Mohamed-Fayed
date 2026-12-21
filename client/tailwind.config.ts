@@ -25,6 +25,7 @@ const config: Config = {
         // Form fields: resting input border, focus ring, and error text with
         // the tint its banner sits on.
         field: "var(--field)",
+        shimmer: "var(--shimmer)",
         ring: "var(--ring)",
         danger: "var(--danger)",
         "danger-bg": "var(--danger-bg)",
@@ -54,11 +55,18 @@ const config: Config = {
           "0%, 100%": { opacity: "1" },
           "50%": { opacity: "0.35" },
         },
+        // A highlight crossing a loading placeholder, left to right.
+        shimmer: {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(100%)" },
+        },
       },
       animation: {
         rise: "rise .6s cubic-bezier(.22,1,.36,1) both",
         "spin-ring": "spin-ring .9s linear infinite",
         "pulse-soft": "pulse-soft 2.4s ease-in-out infinite",
+        // Slow enough to read as "working", not as something blinking.
+        shimmer: "shimmer 1.8s ease-in-out infinite",
       },
     },
   },

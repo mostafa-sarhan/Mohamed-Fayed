@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GOOGLE_CLIENT_ID } from "../../config/env";
 import { useTheme } from "../../features/theme/useTheme";
-import { loadGoogleIdentity, type GoogleIdApi } from "../../lib/google-identity";
+import {
+  loadGoogleIdentity,
+  preconnectGoogle,
+  type GoogleIdApi,
+} from "../../lib/google-identity";
+import { GoogleButtonPlaceholder } from "./GoogleButtonPlaceholder";
 import { OrDivider } from "./OrDivider";
 
 /**
@@ -10,20 +15,30 @@ import { OrDivider } from "./OrDivider";
  * The markup is Google's own: their script renders it into this container, so
  * the logo, the wording and the consent flow are theirs rather than a copy of
  * them. What is ours is the frame — the width it takes, the theme it is drawn
- * in, and the fact that it is simply absent when it cannot work.
+ * in, what stands in its place until it arrives, and the fact that it is
+ * simply absent when it cannot work.
  */
 
 /** The widest the design's column gets. */
 const MAX_WIDTH = 400;
 
 /**
- * Reserved while the script is in flight.
+ * The height of Google's large pill, held from the first paint.
  *
- * Google's large pill is 44px of button; the 24px below it is the gap the
- * divider sits in. Holding the space means the email fields do not jump down
- * the page a moment after it is painted.
+ * The placeholder fills it and the real button replaces it, so nothing below
+ * ever moves — the fields do not jump down the page when Google arrives.
  */
 const RESERVED_HEIGHT = 44;
+
+/**
+ * How long to wait before giving up.
+ *
+ * Long enough for a bad mobile connection, short enough that nobody sits
+ * looking at a shimmer wondering whether it is broken. After this the button
+ * and its divider go away and the email form is the whole page, which is a
+ * complete way to sign in rather than a degraded one.
+ */
+export const GSI_TIMEOUT_MS = 8000;
 
 type Props = {
   /** Called with Google's ID token once someone has signed in. */
@@ -32,8 +47,10 @@ type Props = {
 
 export function GoogleButton({ onCredential }: Props) {
   const { theme } = useTheme();
-  const container = useRef<HTMLDivElement>(null);
+  const wrapper = useRef<HTMLDivElement>(null);
+  const target = useRef<HTMLDivElement>(null);
   const [api, setApi] = useState<GoogleIdApi | null>(null);
+  const [painted, setPainted] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [width, setWidth] = useState(MAX_WIDTH);
 
@@ -49,6 +66,12 @@ export function GoogleButton({ onCredential }: Props) {
     // A response with no credential is a cancelled or failed sign-in. Google
     // has already closed its window; there is nothing to tell anyone.
     if (response.credential) latest.current(response.credential);
+  }, []);
+
+  /* Open the connection as soon as this page exists, not when the script is
+     asked for. Only ever reached from the two routes that have a button. */
+  useEffect(() => {
+    if (GOOGLE_CLIENT_ID) preconnectGoogle();
   }, []);
 
   /* Load the script and initialise, once. */
@@ -84,9 +107,24 @@ export function GoogleButton({ onCredential }: Props) {
     };
   }, [handle]);
 
-  /* Track the column width, so Google's button matches the fields above it. */
+  /* Give up after a while, however far it got. */
   useEffect(() => {
-    const element = container.current;
+    if (!GOOGLE_CLIENT_ID || painted) return;
+
+    const timer = setTimeout(() => setUnavailable(true), GSI_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [painted]);
+
+  /* Track the column width, so Google's button and the placeholder standing
+     in for it are both exactly as wide as the fields below.
+
+     Before paint, not after: measuring afterwards means the placeholder is
+     drawn once at its default width and then again at the real one, and on a
+     narrow screen that second draw slides its contents sideways. Small, but
+     it is a layout shift, and the whole point of the placeholder is that
+     nothing moves. */
+  useLayoutEffect(() => {
+    const element = wrapper.current;
     if (!element) return;
 
     const measure = (): void => {
@@ -101,15 +139,16 @@ export function GoogleButton({ onCredential }: Props) {
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [api]);
+  }, []);
 
   /* Draw it, and draw it again when the theme or the width changes. */
   useEffect(() => {
-    const element = container.current;
+    const element = target.current;
     if (!api || !element) return;
 
     // renderButton appends; without this a theme change would stack a second
-    // button under the first.
+    // button under the first. Both happen in one tick, so nothing is painted
+    // in between and the swap is invisible.
     element.replaceChildren();
 
     api.renderButton(element, {
@@ -126,20 +165,45 @@ export function GoogleButton({ onCredential }: Props) {
     });
   }, [api, theme, width]);
 
-  // No client id configured, or the script never arrived. Both mean the same
-  // thing to the person in front of it: there is no Google button, and the
-  // email form below is all there is. A button that cannot work is worse.
+  /* Wait for Google to actually draw something before taking the placeholder
+     away. renderButton returning is not the same as a button on the screen,
+     and swapping on the former is how a gap appears. */
+  useEffect(() => {
+    if (!api || painted) return;
+
+    let frame = 0;
+    const check = (): void => {
+      const drawn = target.current?.firstElementChild;
+      if (drawn && drawn.getBoundingClientRect().height > 0) {
+        setPainted(true);
+        return;
+      }
+      frame = requestAnimationFrame(check);
+    };
+
+    frame = requestAnimationFrame(check);
+    return () => cancelAnimationFrame(frame);
+  }, [api, painted]);
+
+  // No client id configured, or the script never arrived in time. Both mean
+  // the same thing to the person in front of it: there is no Google button,
+  // and the email form below is all there is. The divider goes with it — an
+  // "or" on its own separates nothing.
   if (!GOOGLE_CLIENT_ID || unavailable) return null;
 
   return (
     <>
       <div
-        ref={container}
-        // The height is held whether or not the button has arrived, so nothing
-        // below it moves when it does.
+        ref={wrapper}
+        data-gsi-slot=""
+        aria-busy={!painted}
+        // Height held from the first paint, so the swap below moves nothing.
         style={{ minHeight: RESERVED_HEIGHT }}
-        className="flex w-full justify-center"
-      />
+        className="relative flex w-full justify-center"
+      >
+        <div ref={target} />
+        {painted ? null : <GoogleButtonPlaceholder width={width} />}
+      </div>
       <OrDivider />
     </>
   );
