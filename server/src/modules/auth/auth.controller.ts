@@ -9,7 +9,7 @@ import {
 } from "../../lib/cookies.js";
 import { identifyDevice, rememberDevice } from "../../lib/device.js";
 import { getAuth } from "../../types/request-auth.js";
-import type { LoginInput, RegisterInput } from "./auth.schema.js";
+import type { GoogleInput, LoginInput, RegisterInput } from "./auth.schema.js";
 import * as authService from "./auth.service.js";
 
 /** The request's device and origin, which every service call here wants. */
@@ -44,6 +44,16 @@ export const register: RequestHandler = async (req, res) => {
 export const login: RequestHandler = async (req, res) => {
   const context = contextFrom(req);
   sendSession(res, context, await authService.login(req.body as LoginInput, context));
+};
+
+/**
+ * Google hands the browser an ID token; the browser hands it here. The
+ * response is the same as any other sign-in — cookies and the user — so the
+ * client has one success path, not two.
+ */
+export const google: RequestHandler = async (req, res) => {
+  const context = contextFrom(req);
+  sendSession(res, context, await authService.signInWithGoogle(req.body as GoogleInput, context));
 };
 
 export const refresh: RequestHandler = async (req, res, next) => {

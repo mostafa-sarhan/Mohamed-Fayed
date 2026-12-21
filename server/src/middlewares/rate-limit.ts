@@ -73,6 +73,13 @@ export const loginEmailLimiter = makeLimiter({
 export const loginIpLimiter = makeLimiter({ limit: 20, keyGenerator: ipKey });
 
 /**
+ * Google sign-in. Each attempt costs Google a token mint and us a verification
+ * against their keys, and nobody presses that button ten times in a quarter of
+ * an hour by accident.
+ */
+export const googleLimiter = makeLimiter({ limit: 10, keyGenerator: ipKey });
+
+/**
  * Looser: a legitimate tab refreshes every fifteen minutes, and several tabs
  * or a reconnecting client can bunch up.
  */

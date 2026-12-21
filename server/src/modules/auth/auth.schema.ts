@@ -32,7 +32,11 @@ const existingPassword = z.string().min(1).max(128);
  * and both are worth an honest answer.
  */
 export const registerSchema = z.strictObject({
-  name: z.string().trim().min(2, "Use at least 2 characters.").max(80, "Use at most 80 characters."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Use at least 2 characters.")
+    .max(80, "Use at most 80 characters."),
   email,
   password: newPassword,
 });
@@ -44,3 +48,17 @@ export const loginSchema = z.strictObject({
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/**
+ * The ID token the Google button hands back.
+ *
+ * Only a length check here: it is a JWT, and every claim inside it is checked
+ * against Google's signing keys rather than by this schema. A real one is one
+ * or two kilobytes; the ceiling keeps a megabyte of nonsense from reaching the
+ * verifier at all.
+ */
+export const googleSchema = z.strictObject({
+  credential: z.string().min(1, "A Google credential is required.").max(4096),
+});
+
+export type GoogleInput = z.infer<typeof googleSchema>;

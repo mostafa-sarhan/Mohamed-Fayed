@@ -1,6 +1,11 @@
 import { type Role, type User, UserStatus } from "@prisma/client";
 import type { Response } from "supertest";
 import { prisma } from "../../src/config/prisma.js";
+import {
+  type GoogleIdentity,
+  type GoogleVerifier,
+  googleTokenInvalid,
+} from "../../src/lib/google.js";
 import { hashPassword } from "../../src/lib/password.js";
 
 /**
@@ -30,6 +35,10 @@ type UserOverrides = {
   password?: string | null;
   role?: Role;
   status?: UserStatus;
+  googleSub?: string;
+  avatarUrl?: string;
+  /** Whether the address has been proven. Unverified is the pre-hijack shape. */
+  emailVerified?: boolean;
 };
 
 /** A user straight in the database, skipping the endpoints. */
@@ -43,8 +52,35 @@ export async function createUser(overrides: UserOverrides = {}): Promise<User> {
       ...(password === null ? {} : { passwordHash: await hashPassword(password) }),
       ...(overrides.role === undefined ? {} : { role: overrides.role }),
       status: overrides.status ?? UserStatus.ACTIVE,
+      ...(overrides.googleSub === undefined ? {} : { googleSub: overrides.googleSub }),
+      ...(overrides.avatarUrl === undefined ? {} : { avatarUrl: overrides.avatarUrl }),
+      ...(overrides.emailVerified ? { emailVerifiedAt: new Date() } : {}),
     },
   });
+}
+
+/**
+ * A stand-in for Google's verifier.
+ *
+ * The real one needs Google's live signing keys and a token signed by them,
+ * which no test can produce. Everything worth testing about this endpoint
+ * happens after verification, so the tests say what Google would have said and
+ * exercise the rest.
+ */
+export function fakeGoogleVerifier(
+  identity: Partial<GoogleIdentity> & { email: string; sub: string },
+): GoogleVerifier {
+  return {
+    verify: (credential) => {
+      // Lets a test make verification fail without mocking anything else.
+      if (credential === "invalid") return Promise.reject(googleTokenInvalid());
+      return Promise.resolve({
+        name: null,
+        picture: null,
+        ...identity,
+      });
+    },
+  };
 }
 
 /** The site settings row, for the tests that care whether sign-ups are open. */

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  googleLimiter,
   loginEmailLimiter,
   loginIpLimiter,
   refreshLimiter,
@@ -8,7 +9,7 @@ import {
 import { requireAuth } from "../../middlewares/require-auth.js";
 import { validate } from "../../middlewares/validate.js";
 import * as authController from "./auth.controller.js";
-import { loginSchema, registerSchema } from "./auth.schema.js";
+import { googleSchema, loginSchema, registerSchema } from "./auth.schema.js";
 
 export const authRoutes = Router();
 
@@ -28,6 +29,8 @@ authRoutes.post(
   validate({ body: loginSchema }),
   authController.login,
 );
+
+authRoutes.post("/google", googleLimiter, validate({ body: googleSchema }), authController.google);
 
 authRoutes.post("/refresh", refreshLimiter, authController.refresh);
 

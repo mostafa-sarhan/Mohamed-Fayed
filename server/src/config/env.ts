@@ -30,6 +30,22 @@ const jwtSecret = z
     message: "must be at least 32 bytes — generate one with `openssl rand -base64 48`",
   });
 
+/**
+ * The OAuth client ID the Google button is issued against, and the audience
+ * every ID token must name.
+ *
+ * Public by design: it ships in the client bundle and identifies the app
+ * rather than authenticating it. This flow has no client secret, and adding
+ * one would mean a different flow.
+ */
+const googleClientId = z
+  .string()
+  .trim()
+  .min(1)
+  .refine((value) => value.endsWith(".apps.googleusercontent.com"), {
+    message: 'must be a Google OAuth client ID, ending in ".apps.googleusercontent.com"',
+  });
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -42,6 +58,7 @@ const envSchema = z.object({
   OWNER_EMAIL: z.string().trim().toLowerCase().pipe(z.email()),
   JWT_SECRET: jwtSecret,
   TRUST_PROXY: trustProxy,
+  GOOGLE_CLIENT_ID: googleClientId,
 });
 
 const parsed = envSchema.safeParse(process.env);
