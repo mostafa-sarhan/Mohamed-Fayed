@@ -129,10 +129,10 @@ export function Navbar() {
           <ThemeToggle />
           <Link
             to={ENROL_HREF}
-            className="group inline-flex h-11 items-center gap-3 whitespace-nowrap rounded-full bg-green pl-5 pr-1.5 text-[15px] font-semibold text-on-green transition-colors duration-200 hover:bg-green-2"
+            className="group inline-flex h-11 items-center gap-3 whitespace-nowrap rounded-full bg-accent pl-5 pr-1.5 text-[15px] font-semibold text-on-accent transition-colors duration-200 hover:bg-accent-2"
           >
             Enrol now
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-white/[0.16] transition-transform duration-300 ease-out group-hover:translate-x-[3px]">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-accent-soft transition-transform duration-300 ease-out group-hover:translate-x-[3px]">
               <ArrowIcon />
             </span>
           </Link>
@@ -149,7 +149,7 @@ export function Navbar() {
           <div className="flex items-center gap-2">
             <Link
               to={ENROL_HREF}
-              className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-green px-4 text-sm font-semibold text-on-green"
+              className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-accent px-4 text-sm font-semibold text-on-accent"
             >
               Enrol
             </Link>
@@ -218,7 +218,7 @@ export function Navbar() {
           <Link
             to={ENROL_HREF}
             onClick={() => setMenuOpen(false)}
-            className="mx-2 mt-3 grid h-[52px] place-items-center rounded-full bg-green text-[15px] font-semibold text-on-green"
+            className="mx-2 mt-3 grid h-[52px] place-items-center rounded-full bg-accent text-[15px] font-semibold text-on-accent"
           >
             Enrol now →
           </Link>

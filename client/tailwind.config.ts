@@ -22,9 +22,11 @@ const config: Config = {
         // Reserved for input and control borders; the form components use it.
         control: "var(--control)",
         chip: "var(--chip)",
-        green: "var(--green)",
-        "green-2": "var(--green-2)",
-        "on-green": "var(--on-green)",
+        accent: "var(--accent)",
+        "accent-2": "var(--accent-2)",
+        "on-accent": "var(--on-accent)",
+        // Translucent wash on top of the accent (the button's arrow circle).
+        "accent-soft": "var(--accent-soft)",
         scrim: "var(--scrim)",
       },
       fontFamily: {
