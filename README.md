@@ -8,9 +8,9 @@ video lessons with optional files; students pay, then watch.
 | Part | State |
 | --- | --- |
 | Design system and site chrome | navbar, footer, theme switch, holding page |
-| Express API | health check only |
+| Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset |
 | Database | full schema and migration, seeded |
-| Auth, payments, video, dashboard | not started |
+| Payments, video, dashboard | not started |
 
 The public site is behind a coming-soon flag, and a production deploy shows the
 holding page unless it is explicitly switched off. See
@@ -61,6 +61,21 @@ refuses to start if anything is missing or malformed.
 | `DATABASE_URL` | the default already matches `docker-compose.yml` |
 | `CLIENT_ORIGIN` | the browser origin allowed to send credentialed requests |
 | `OWNER_EMAIL` | the account the seed makes `OWNER`. Required, stored lowercase |
+| `JWT_SECRET` | signs access tokens. At least 32 bytes |
+| `TRUST_PROXY` | the number of proxies in front. Wrong in either direction breaks the rate limits |
+| `GOOGLE_CLIENT_ID` | the same value as the client's `VITE_GOOGLE_CLIENT_ID` |
+| `APP_NAME` | the brand line in the emails |
+| `MAIL_TRANSPORT` | `smtp` to send, or `console` to print messages to the log in development |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | 465 with `true`, or 587 with `false`; any other pairing is refused at startup |
+| `SMTP_USER` / `SMTP_PASS` | Gmail needs an App Password, not the account password |
+| `MAIL_FROM` | an address, or `Name <address>` |
+
+To walk through the email flows without an SMTP account:
+
+```bash
+cd server
+MAIL_TRANSPORT=console npm run dev   # prints each message's subject, recipient and link
+```
 
 **`client/.env`**
 

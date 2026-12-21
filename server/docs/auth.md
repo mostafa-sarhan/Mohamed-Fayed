@@ -29,6 +29,10 @@ of whenever a token happens to expire.
 | POST | `/api/auth/refresh` | refresh cookie |
 | POST | `/api/auth/logout` | refresh cookie, optional |
 | GET | `/api/auth/me` | `requireAuth` |
+| POST | `/api/auth/verify-email` | rate limit |
+| POST | `/api/auth/resend-verification` | `requireAuth`, rate limit |
+| POST | `/api/auth/forgot-password` | rate limit |
+| POST | `/api/auth/reset-password` | rate limit |
 | GET | `/api/auth/devices` | `requireAuth` |
 | DELETE | `/api/auth/devices/:id` | `requireAuth` |
 | POST | `/api/auth/devices/resolve` | `dc` cookie, rate limit |
@@ -47,7 +51,12 @@ Errors are the usual `{ "error": { "code", "message" } }`. The codes this
 module adds: `REGISTRATION_CLOSED`, `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `ACCOUNT_SUSPENDED`, `UNAUTHENTICATED`, `FORBIDDEN`, `ORIGIN_NOT_ALLOWED`,
 `RATE_LIMITED`, `GOOGLE_TOKEN_INVALID`, `DEVICE_LIMIT`, `DEVICE_COOLDOWN`,
-`CHALLENGE_EXPIRED`, `DEVICE_NOT_FOUND`, `USE_LOGOUT`.
+`CHALLENGE_EXPIRED`, `DEVICE_NOT_FOUND`, `USE_LOGOUT`, `TOKEN_INVALID`,
+`EMAIL_NOT_VERIFIED`.
+
+The four email routes do not answer with a user. `/verify-email` returns
+`{ "ok": true, "email": "..." }` — the address, so the page can name it — and
+the other three return `{ "ok": true }`.
 
 Two of them carry more than a message. `DEVICE_LIMIT` adds `devices`, and
 `DEVICE_COOLDOWN` adds `retryAt`, because in both cases the page has to show
@@ -261,7 +270,10 @@ numbers are set where only a flood reaches them.
 | `/google` | — | 60 per 15 min, per IP |
 | `/refresh` | 30 per 15 min, **per session** | 600 per 15 min, per IP |
 | `/devices/resolve` | 10 per 15 min, **per user** | 60 per 15 min, per IP |
-| password reset, resend (next stage) | 5 per hour, per email | 100 per hour, per IP |
+| `/forgot-password` | 5 per hour, per email address | 100 per hour, per IP |
+| `/resend-verification` | 3 per hour, **per user** | 100 per hour, per IP |
+| `/verify-email` | — | 100 per hour, per IP |
+| `/reset-password` | — | 60 per hour, per IP |
 
 Two of these need a subject that is not in the request as it stands, so a small
 middleware works it out once and leaves it on `req.rateSubject`
@@ -275,6 +287,13 @@ a flood is turned away before any of that work happens.
   session they are.
 - **Resolve** is keyed on the user id from the device challenge, which is a
   signed token — no database needed.
+- **Resend** is keyed on the user id `requireAuth` read from the database, so
+  the guard runs first and `identifyAuthUser` only copies it across.
+- **Reset** has no tight limit and does not need one: a token is 32 random
+  bytes and nobody guesses one. Its per-IP guard is about argon2 — every
+  attempt hashes a password, which costs 19 MiB and ~50 ms whatever the token
+  turns out to be, so without a cap a few hundred made-up tokens is a
+  memory-exhaustion attack with no account involved at all.
 
 A request the tight limiter cannot attribute to anyone is **skipped**, not
 given a shared bucket. A signed-out visitor's client calls `/refresh` once on
@@ -306,6 +325,11 @@ signed-in user browsing does not turn every read into a write.
 **`requireRole(role)`** compares against that same database-read role. Nothing
 uses it yet; the admin routes will.
 
+**`requireVerifiedEmail`** reads `emailVerifiedAt` from the database and
+answers `403 EMAIL_NOT_VERIFIED` when it is null. Nothing mounts it yet either;
+checkout will. From the database and not the token, so confirming an address
+takes effect on the next request rather than in fifteen minutes.
+
 **`originCheck`** refuses a `POST`/`PUT`/`PATCH`/`DELETE` whose `Origin` is not
 `CLIENT_ORIGIN`. This is the second half of the CSRF defence — `SameSite=Lax`
 is the first — and it fails closed if a browser ever disagrees about what "same
@@ -327,17 +351,135 @@ a proxy really is in front.
 `auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,
 `auth.refresh_reuse`, `auth.google_login`, `auth.google_link`,
 `auth.google_takeover`, `auth.device_limit`, `auth.device_removed`,
-`auth.device_cooldown` and `auth.devices_reset`, each with the IP and user
-agent. Never a password, a
+`auth.device_cooldown`, `auth.devices_reset`, `auth.email_verified` and
+`auth.password_reset`, each with the IP and user agent. Never a password, a
 token or a cookie: these rows are meant to be read by a person and they outlive
 the request. A failed write is logged and swallowed — losing a log line is bad,
 failing a sign-in that already succeeded is worse.
 
+## Email: confirming an address, and getting back in
+
+Two links, both one-time, both the same shape as a refresh token: 32 random
+bytes, base64url, stored only as a SHA-256 hash in `EmailToken`. Plain SHA-256
+and not argon2, for the same reason — the input is already 32 random bytes and
+there is no dictionary to slow anyone down in. A leaked database holds nothing
+anybody can click.
+
+| Purpose | Lives | Sent when |
+| --- | --- | --- |
+| `VERIFY_EMAIL` | 24 hours | sign-up with a password, and "resend link" |
+| `RESET_PASSWORD` | 30 minutes | "forgot password", for an active non-owner |
+
+**Issuing one invalidates the account's older unused tokens of the same
+purpose** — by marking them used, so "no longer valid" has one mechanism
+rather than two. Pressing resend and then clicking the first link should not
+work: the point of asking again is that the first one went astray.
+
+**One answer for everything that can be wrong with a link.** Forged, expired,
+already used, or issued for the other purpose: all of them are
+`400 TOKEN_INVALID`. "Already used" would say an account exists and that
+somebody got the mail; "expired" would say roughly when it was sent. Neither is
+a question these endpoints are here to answer, and neither helps the person who
+just needs a fresh link. Spending a token is a compare-and-swap with
+`usedAt: null` in the `WHERE` clause, so a double-clicked link resets one
+password rather than two.
+
+Google accounts never get a confirmation email: the address arrived already
+proven.
+
+### What each endpoint does
+
+**`/verify-email`** takes a token and no session — the usual case is signing up
+on a laptop and opening the link on a phone. Already-confirmed answers 200,
+because the person did what the email asked and the address is confirmed. That
+is about the *account*, not the link: the token is still spent on the way
+through, so the same link a second time gives the expired page.
+
+**`/resend-verification`** answers 200 whether or not anything was sent. The
+bar that offers the button is only drawn for an unconfirmed account, and
+answering differently would make this the one place in the app that reports
+whether an address is confirmed.
+
+**`/forgot-password`** always answers `200 { ok: true }`, and in the same time
+for every address. Who actually gets a message:
+
+| | Mail | Why |
+| --- | --- | --- |
+| No account | no | the address is not ours to write to |
+| Active student | **yes** | |
+| Google-only, no password | **yes** | this is how they get a first password |
+| Suspended | no | a new password would not get them in |
+| The owner | no | that account resets through the admin flow, with two-factor |
+
+The timing is structural rather than padded. The request path is **one indexed
+lookup** whatever the answer is; the decision, the token and the message all
+happen after the response, in `afterResponse`, where their cost cannot be
+measured from outside. Deciding inside the request and only sending afterwards
+would still have leaked — a real address would have paid for two extra writes
+before the 200 went out.
+
+**`/reset-password`** does three things besides setting the password, and each
+has a reason:
+
+- **Revokes every session**, reason `password_reset`. If the reset is happening
+  because somebody else had the account, changing the password alone leaves
+  them signed in on their own device with a thirty-day refresh token.
+- **Marks the address confirmed** if it was not already. They read the link we
+  sent there, which is the same proof the confirmation email asks for.
+- **Creates no session.** A link in an inbox is not a way into the account,
+  which is most of what the reset was for. The response clears `at`, `rt` and
+  any `dc` instead.
+
+### The mailer
+
+`src/lib/mailer.ts` is one interface — `send({ to, subject, html, text })` —
+and three transports behind it. Nothing above that line knows about SMTP and
+nothing below it knows what a verification link is.
+
+| Transport | When |
+| --- | --- |
+| SMTP (nodemailer) | the default |
+| console | `NODE_ENV=development` **and** `MAIL_TRANSPORT=console` |
+| discard | `NODE_ENV=test` |
+
+The console transport prints the subject, the recipient and the link, which is
+the whole substitute for an inbox while working locally. It is ignored outside
+development: a production process that quietly printed its reset links instead
+of sending them would look exactly like one that works. The discarding
+transport is the guard that makes the suite safe to run with live credentials
+in `.env`, the same idea as the test-database check in
+`tests/setup/test-env.ts`; a test that wants to read a message installs a
+recorder with `setMailer`.
+
+**TLS is not optional and not a default.** `env.ts` refuses to start unless the
+port and `SMTP_SECURE` agree: 465 with `secure: true` is TLS from the first
+byte, 587 with `secure: false` starts in the clear and the transport sets
+`requireTLS`, so a server that declines to upgrade is an error rather than a
+plaintext send carrying the SMTP password. Any other pairing either hangs or
+sends in the open, and both are quiet.
+
+**A send never changes the answer.** Everything goes out through
+`afterResponse` (`src/lib/after-response.ts`): the endpoint has already
+answered, and a provider having a bad afternoon must not turn "we have sent you
+a link" into a 500 after the token was written and the link in the inbox works.
+Failures are logged with the recipient masked — `n***@example.com`, and
+addresses the mail server quoted back at us are masked too, because a log line
+naming who asked for a password reset is a list of this platform's students.
+The plain token exists only long enough to go in the message: never stored,
+never logged, never in an audit row.
+
+The templates in `src/lib/mail-templates.ts` are the files in `designs/email/`
+turned into functions, and they keep that file's constraints because an inbox
+is not a browser: tables for layout, every style inline, 600px, no external
+stylesheet and no images. Light only — mail clients recolour dark-mode messages
+by guesswork, and a black-on-black button is worse than a light one in a dark
+client. Every interpolated value is escaped; `name` comes from a sign-up form.
+
 ## Not built yet
 
-Email verification and password reset, and the owner's admin login with
-two-factor. The schema already has the rows for both (`EmailToken`,
-`AdminTwoFactor`, `RecoveryCode`), and nothing here needs rewriting to add
-them. The owner's device screens are not built either, though the service
-functions they will call — `getDeviceStats`, `listUsersByDeviceUsage`,
-`resetDevices` — are, and are tested.
+The owner's admin login with two-factor. The schema already has the rows
+(`AdminTwoFactor`, `RecoveryCode`) and nothing here needs rewriting to add it.
+The owner's device screens are not built either, though the service functions
+they will call — `getDeviceStats`, `listUsersByDeviceUsage`, `resetDevices` —
+are, and are tested. `requireVerifiedEmail` is written and tested but not
+mounted; checkout is what will use it.
