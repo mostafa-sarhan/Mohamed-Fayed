@@ -8,7 +8,7 @@ video lessons with optional files; students pay, then watch.
 | Part | State |
 | --- | --- |
 | Design system and site chrome | navbar, footer, theme switch, holding page |
-| Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset |
+| Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset, the owner's two-step dashboard sign-in |
 | Database | full schema and migration, seeded |
 | Payments, video, dashboard | not started |
 
@@ -69,6 +69,7 @@ refuses to start if anything is missing or malformed.
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` | 465 with `true`, or 587 with `false`; any other pairing is refused at startup |
 | `SMTP_USER` / `SMTP_PASS` | Gmail needs an App Password, not the account password |
 | `MAIL_FROM` | an address, or `Name <address>` |
+| `TOTP_ENC_KEY` | encrypts the owner's authenticator secret and keys the recovery-code hashes. 32 bytes, base64: `openssl rand -base64 32` |
 
 To walk through the email flows without an SMTP account:
 
@@ -76,6 +77,20 @@ To walk through the email flows without an SMTP account:
 cd server
 MAIL_TRANSPORT=console npm run dev   # prints each message's subject, recipient and link
 ```
+
+### Setting up the owner
+
+The dashboard account is made from the command line, never from a web form:
+
+```bash
+cd server
+npm run admin:setup             # prints a one-time link, good for 30 minutes
+npm run admin:setup -- --reset  # start again on an account already set up
+```
+
+Open the link, set a password, scan the QR code with an authenticator app, and
+write down the ten recovery codes — they are shown once. After that the owner
+signs in at `/admin/login` with the password and a six-digit code.
 
 **`client/.env`**
 

@@ -36,6 +36,22 @@ of whenever a token happens to expire.
 | GET | `/api/auth/devices` | `requireAuth` |
 | DELETE | `/api/auth/devices/:id` | `requireAuth` |
 | POST | `/api/auth/devices/resolve` | `dc` cookie, rate limit |
+| POST | `/api/admin/setup/check` | setup link, rate limit |
+| POST | `/api/admin/setup/password` | setup link, rate limit |
+| POST | `/api/admin/setup/totp/start` | setup link, rate limit |
+| POST | `/api/admin/setup/totp/confirm` | setup link, rate limit |
+| POST | `/api/admin/auth/login` | rate limit |
+| POST | `/api/admin/auth/verify` | `asc` cookie, rate limit |
+| POST | `/api/admin/auth/refresh` | `art` cookie |
+| POST | `/api/admin/auth/logout` | `art` cookie, optional |
+| GET | `/api/admin/account` | `requireAdmin` |
+| POST | `/api/admin/account/password` | `requireAdmin` + code |
+| POST | `/api/admin/account/recovery-codes` | `requireAdmin` + code |
+| POST | `/api/admin/account/totp/start` | `requireAdmin` + password + code |
+| POST | `/api/admin/account/totp/confirm` | `requireAdmin` + code |
+| GET | `/api/admin/account/sessions` | `requireAdmin` |
+| DELETE | `/api/admin/account/sessions/:id` | `requireAdmin` |
+| POST | `/api/admin/account/sessions/revoke-others` | `requireAdmin` |
 
 Every write also passes the Origin check. Register, login, Google, refresh,
 resolve and `/me` answer with the same user object:
@@ -52,7 +68,8 @@ module adds: `REGISTRATION_CLOSED`, `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `ACCOUNT_SUSPENDED`, `UNAUTHENTICATED`, `FORBIDDEN`, `ORIGIN_NOT_ALLOWED`,
 `RATE_LIMITED`, `GOOGLE_TOKEN_INVALID`, `DEVICE_LIMIT`, `DEVICE_COOLDOWN`,
 `CHALLENGE_EXPIRED`, `DEVICE_NOT_FOUND`, `USE_LOGOUT`, `TOKEN_INVALID`,
-`EMAIL_NOT_VERIFIED`.
+`EMAIL_NOT_VERIFIED`, `INVALID_CODE`, `PASSWORD_REQUIRED`, `NO_PENDING_TOTP`,
+`CANNOT_REVOKE_CURRENT`, `CODE_LOCKED`, `NOT_FOUND`.
 
 The four email routes do not answer with a user. `/verify-email` returns
 `{ "ok": true, "email": "..." }` — the address, so the page can name it — and
@@ -273,6 +290,23 @@ numbers are set where only a flood reaches them.
 | `/forgot-password` | 5 per hour, per email address | 100 per hour, per IP |
 | `/resend-verification` | 3 per hour, **per user** | 100 per hour, per IP |
 | `/verify-email` | — | 100 per hour, per IP |
+| `/admin/setup/*` | 30 per hour, **per setup token** | 60 per hour, per IP |
+| `/admin/auth/login` | 5 per 15 min, **per account** | 60 per 15 min, per IP |
+| `/admin/auth/verify` | 10 per 15 min, **per account**, and 5 attempts per challenge | 60 per 15 min, per IP |
+| `/admin/account/*` (the routes that take a code) | 5 wrong codes per 15 min, **per account** | — |
+
+The last row is not in `RATE_LIMITS`, because it is not that kind of limit:
+it counts failures rather than requests, it has to survive a restart, and it
+locks rather than merely refusing. It lives in the database — see
+`ACCOUNT_CODE_ATTEMPTS`, and "Five wrong codes" below.
+
+Two limits guard the owner's code, and they do different jobs. A challenge
+allows five attempts; the per-account limit on `/verify` allows ten in a
+quarter of an hour **across every challenge**, keyed on the account the
+challenge belongs to. So abandoning a challenge and starting another does not
+buy five fresh guesses: the second one runs out of the account's allowance
+after five more, and the third gets nothing. Minting challenges is itself
+capped at five logins per quarter-hour, which runs out sooner.
 | `/reset-password` | — | 60 per hour, per IP |
 
 Two of these need a subject that is not in the request as it stands, so a small
@@ -322,8 +356,16 @@ the role read from the row. A suspended account gets 403 and its session
 revoked on the spot. `lastSeenAt` is written at most once a minute, so a
 signed-in user browsing does not turn every read into a write.
 
+**`requireAdmin`** is the same idea for the dashboard, and checks four things,
+all from the database: the session exists, its `kind` is `ADMIN`, it is live,
+and the account behind it is `OWNER` and `ACTIVE`. A caller with no session
+gets 401. **A signed-in student gets 404** — built with the same message as
+the app's own not-found handler, so a guarded route and a URL that was never
+there are indistinguishable from outside. 403 would confirm that `/api/admin`
+is a real place with something behind it.
+
 **`requireRole(role)`** compares against that same database-read role. Nothing
-uses it yet; the admin routes will.
+uses it yet.
 
 **`requireVerifiedEmail`** reads `emailVerifiedAt` from the database and
 answers `403 EMAIL_NOT_VERIFIED` when it is null. Nothing mounts it yet either;
@@ -352,7 +394,12 @@ a proxy really is in front.
 `auth.refresh_reuse`, `auth.google_login`, `auth.google_link`,
 `auth.google_takeover`, `auth.device_limit`, `auth.device_removed`,
 `auth.device_cooldown`, `auth.devices_reset`, `auth.email_verified` and
-`auth.password_reset`, each with the IP and user agent. Never a password, a
+`auth.password_reset`, each with the IP and user agent. The dashboard adds
+`admin.setup_completed`, `admin.login_password_ok`, `admin.login`,
+`admin.login_failed`, `admin.login_challenge_failed`, `admin.new_device`,
+`admin.logout`, `admin.password_changed`, `admin.recovery_codes_regenerated`,
+`admin.totp_rotation_started`, `admin.totp_rotated`, `admin.session_revoked`
+`admin.sessions_revoked` and `admin.code_lock`. Never a password, a
 token or a cookie: these rows are meant to be read by a person and they outlive
 the request. A failed write is logged and swallowed — losing a log line is bad,
 failing a sign-in that already succeeded is worse.
@@ -475,11 +522,221 @@ stylesheet and no images. Light only — mail clients recolour dark-mode message
 by guesswork, and a black-on-black button is worse than a light one in a dark
 client. Every interpolated value is escaped; `name` comes from a sign-up form.
 
+## The owner's door
+
+The dashboard is a different door with a different key. The owner does not
+sign in at `/api/auth` at all — that endpoint refuses an `OWNER` account with
+the same answer it gives a wrong password, and so does Google sign-in, so
+neither can be used to find out which address belongs to the owner.
+
+### Becoming the owner
+
+There is no endpoint that creates an admin. The only path is a shell on the
+server:
+
+```bash
+npm run admin:setup             # start, or resume an unfinished setup
+npm run admin:setup -- --reset  # start again on an account already set up
+```
+
+It finds (or creates) the `OWNER_EMAIL` account, prints a link good for thirty
+minutes, and invalidates any earlier one. `--reset` first clears the password,
+the TOTP secret and the recovery codes, and signs every dashboard session out.
+Without `--reset` it refuses to touch an account that is already set up.
+
+The link is an `EmailToken` with purpose `ADMIN_SETUP` — the same 32 random
+bytes, the same SHA-256-at-rest, the same "a new one kills the old one" rule
+as a password-reset link. One difference: it is **checked on every step and
+spent only on the last one**, because setting up is four requests with a QR
+code in the middle of it. `findUsableEmailToken` is the check,
+`spendEmailToken` is the spending.
+
+The steps, in order, all under `/api/admin/setup`:
+
+| Step | Needs | Gives |
+| --- | --- | --- |
+| `check` | the token | `{ ok, email, passwordSet }` |
+| `password` | the token, 12–128 characters | `{ ok }` |
+| `totp/start` | the token, a password already set | `{ otpauthUrl, qrDataUrl, secret }` |
+| `totp/confirm` | the token, a code from the app | `{ ok, recoveryCodes }` |
+
+`totp/start` can be called again — it replaces the pending secret, so scanning
+the wrong thing is fixed by pressing the button again. `totp/confirm` is the
+only step that spends the link, and it does so in the same transaction that
+makes the secret live and writes the recovery codes.
+
+A bad link answers `400 TOKEN_INVALID`, as everywhere else. A **wrong code**
+answers `401 INVALID_CODE` and leaves the link alone: mistyping six digits is
+the most ordinary thing that can happen here, and it should cost one more try,
+not a trip back to the command line.
+
+Finishing setup does not sign anyone in. The owner goes to the sign-in page,
+which is also the first test that the app they just enrolled works.
+
+### TOTP, and the secret that cannot be hashed
+
+Plain RFC 6238: SHA-1, six digits, a thirty-second step, ±1 step accepted.
+SHA-1 is not a judgement — TOTP uses it inside HMAC, where its collision
+weakness does not apply, and Google Authenticator ignores the `algorithm`
+parameter anyway, so anything else produces a QR code that scans and then
+never works.
+
+Every other credential here is a one-way hash. A TOTP secret cannot be: the
+server has to reproduce codes from it. That makes it the one value where a
+database dump is enough to impersonate the owner's phone, so it is encrypted
+with **AES-256-GCM** under `TOTP_ENC_KEY` (32 bytes, base64). GCM rather than
+plain AES because the secret has to come back *and* be recognisably
+untampered-with: a row edited in the database fails to open rather than
+decrypting to a secret of somebody else's choosing. The server refuses to
+start if the key is missing or the wrong length.
+
+**One code, once.** `AdminTwoFactor.lastUsedStep` holds the time step of the
+last accepted code, and anything at or before it is refused. Without that, a
+code read off a screen stays good for the rest of its thirty seconds and the
+window either side — ample for someone watching.
+
+### Recovery codes
+
+Ten, `xxxx-xxxx`, from an alphabet with the look-alikes taken out: no `0`/`o`,
+no `1`/`l`/`i`. Shown once and never again.
+
+They are stored as **keyed** hashes, not plain SHA-256. Eight characters of a
+31-letter alphabet is around forty bits, and a plain digest of forty bits is
+not a one-way function in any useful sense — a leaked table is seconds of
+brute force. Keying the hash with `TOTP_ENC_KEY` means an attacker holding
+only the rows is back to guessing against a live server, where the rate limits
+are. (Refresh tokens and email links are 32 random bytes, so plain SHA-256 is
+right for those and this is not needed.)
+
+Checking one fetches the account's unused codes and compares every row in
+constant time, then spends the match with a compare-and-swap.
+
+### Signing in, in two steps
+
+`POST /api/admin/auth/login` takes an email and a password and answers
+`{ "step": "code" }` — **no session, no access token, nothing that can read
+anything.** Every way it can fail gives one `401 INVALID_CREDENTIALS`: no such
+address, wrong password, a student's account, a suspended one, or the owner
+before setup is finished. A wrong address still verifies the submitted
+password against a dummy hash, so "no such account" costs the same fifty
+milliseconds as "wrong password".
+
+What it does create is a row in `AdminSignInChallenge` — a row rather than a
+signed token, because it has to carry a count that survives the request. It is
+hashed at rest, lives five minutes, allows five wrong codes, and records the
+device that proved the password. Starting a new sign-in consumes the previous
+challenge, so an abandoned one does not sit there with five attempts of its
+own.
+
+`POST /api/admin/auth/verify` takes `{ code }` — six digits **or** a recovery
+code, told apart by shape on the server rather than by which field the client
+filled in. The challenge must be live, unspent, under its attempt limit, and
+**presented from the same browser**: a challenge cookie copied to another
+machine finds a device id that does not match and is worth nothing there.
+
+On success the challenge is spent, an `ADMIN` session is created, and the
+answer is `{ ok: true }` — plus `recoveryCodesLeft` if a recovery code was
+what got them in, and only then.
+
+### Admin sessions
+
+The same `Session` table as students, marked `kind: ADMIN`. One table because
+rotation, the grace window, replay detection and revocation are already built
+and tested against it, and a second implementation of those three hard parts
+is a second place for a subtle difference to hide. `rotateRefreshToken` takes
+the kind and is shared; only the token minted at the end differs.
+
+What the marker buys:
+
+- **Separate cookies**, by name and not only by path: `aat` (access, path
+  `/api/admin`) and `art` (refresh, path `/api/admin/auth`), both `SameSite=
+  Strict` where the student cookies are `Lax`. Paths do not isolate cookies —
+  a browser will hold two called `at` and send both, in an order nothing
+  specifies — so the names differ. The owner can be signed in to the dashboard
+  and signed out of the site in one browser.
+- **Exempt from the two-device limit**, and invisible to it. `activeSessions`
+  filters to `STUDENT`; `activeAdminSessions` is the dashboard's counterpart.
+- **An absolute thirty days.** A student's window slides with use; an admin
+  session's expiry is counted from the sign-in that made it and never moves,
+  so the dashboard asks for the password and a code again on a fixed schedule
+  rather than never.
+- **Kept apart in both directions.** `requireAuth` refuses an `ADMIN` session,
+  the student refresh endpoint will not rotate one, and the admin access token
+  carries a purpose claim a student's token does not have.
+
+### A browser the owner has not used before
+
+`AdminKnownDevice` holds a hash of the `did` cookie — recognising a returning
+device does not require being able to name it. A miss writes the row and sends
+the owner an email: the time in UTC, the browser and system from the user
+agent, and a line saying to change the password if it was not them. There is
+no "this was me" button: a link that dismisses a security warning is a link
+worth sending to the owner by somebody else.
+
+It goes out through `afterResponse` like every other message here. A sign-in
+that worked must not fail, or wait, because a mail server is slow.
+
+### Changing the locks
+
+Everything under `/api/admin/account` is behind `requireAdmin`, and every
+action that changes a credential **also asks for a code**. A session is proof
+of who was at the keyboard when it was made, not of who is there now, and
+these are the actions that decide who can sign in tomorrow.
+
+| Action | Asks for | Also does |
+| --- | --- | --- |
+| `POST /password` | current password, new password, code | revokes every *other* admin session, emails the owner |
+| `POST /recovery-codes` | code | replaces all ten; the old ones stop working |
+| `POST /totp/start` | password, code | new pending secret; the old app keeps working |
+| `POST /totp/confirm` | a code from the **new** app | swaps it in; leaves the recovery codes alone; recovery codes are not accepted here |
+| `GET /sessions` | — | never returns a token value |
+| `DELETE /sessions/:id` | — | not the current one; 404 for an id that is not the owner's |
+| `POST /sessions/revoke-others` | — | keeps the one asking |
+
+### Five wrong codes
+
+An admin session is easier to come by than it should be — a laptop left open,
+a cookie lifted — and every route in the table above exists to change a
+credential. Without a limit the code is the last thing standing and it is
+worth a million guesses, so there are five.
+
+Counted **per account**, not per session or per address: it is the account
+being attacked, the attacker already holds a session, and there is only one
+owner. Opening a second session buys no second allowance. The five are shared
+across all four routes, so a guesser cannot take five at `/password` and five
+more at `/recovery-codes`, and a wrong recovery code counts the same as a
+wrong six digits. **A code that works clears the count**, so the owner never
+meets this.
+
+The fifth wrong code does three things beyond refusing: it locks those routes
+for fifteen minutes (`429 CODE_LOCKED`, with `retryAt`), it revokes the
+session that was guessing, and it emails the owner. A lock alone would leave
+whoever is at the keyboard signed in and waiting, and would tell the owner
+nothing. Only that one session is revoked — signing every session out would
+turn five wrong codes into a way for anyone holding one session to sign the
+owner out of the others. The routes that take no code keep working for
+everybody else.
+
+The attempt is **spent when it starts, not when it fails.** That is the whole
+defence against a burst: a counter that only moved on failure would leave a
+window between the read and the write as wide as an argon2 hash — long enough
+for a hundred simultaneous requests to each read zero and each take a guess.
+One `UPDATE` both tests the allowance and consumes it, Postgres serialises
+concurrent updates to the row, and a code that turns out to be right clears
+the count again. A test fires twenty-five at once and counts how many ever
+reach a code check; the answer is five.
+
+Moving to a new phone keeps the old one working until the new one proves it
+has the secret — if the new phone is dropped between scanning and confirming,
+nothing has been lost. And it leaves the recovery codes alone on purpose:
+they are the way back in when the phone is gone, and silently invalidating
+them while swapping phones is how someone ends up locked out holding a list
+that no longer works.
+
 ## Not built yet
 
-The owner's admin login with two-factor. The schema already has the rows
-(`AdminTwoFactor`, `RecoveryCode`) and nothing here needs rewriting to add it.
-The owner's device screens are not built either, though the service functions
-they will call — `getDeviceStats`, `listUsersByDeviceUsage`, `resetDevices` —
-are, and are tested. `requireVerifiedEmail` is written and tested but not
-mounted; checkout is what will use it.
+The dashboard's own screens — everything above is the API they will call. The
+owner's device screens are not built either, though the service functions they
+will call — `getDeviceStats`, `listUsersByDeviceUsage`, `resetDevices` — are,
+and are tested. `requireVerifiedEmail` is written and tested but not mounted;
+checkout is what will use it.
