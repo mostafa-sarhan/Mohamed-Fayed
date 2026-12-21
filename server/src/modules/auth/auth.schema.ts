@@ -1,0 +1,46 @@
+import { z } from "zod";
+
+/**
+ * Trimmed and lowercased before it is checked, because every email in the
+ * database is stored lowercase and " Me@Example.com " and "me@example.com"
+ * have to be the same account.
+ */
+const email = z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address."));
+
+/**
+ * The floor is the only rule: length beats composition rules, which mostly
+ * teach people to write "Password1!". The ceiling is there because argon2
+ * hashes whatever it is given and a megabyte-long password is a free way to
+ * burn server memory.
+ */
+const newPassword = z
+  .string()
+  .min(8, "Use at least 8 characters.")
+  .max(128, "Use at most 128 characters.");
+
+/**
+ * Login does not apply the policy. A password that is too short is simply
+ * wrong, and answering 422 instead of 401 would confirm the rule to an
+ * attacker and leak whether an old account predates it.
+ */
+const existingPassword = z.string().min(1).max(128);
+
+/**
+ * `strictObject` rejects any key the schema does not name. That is what makes
+ * "role": "OWNER" in a register body an error rather than something to
+ * silently drop — a client sending it is either confused or trying something,
+ * and both are worth an honest answer.
+ */
+export const registerSchema = z.strictObject({
+  name: z.string().trim().min(2, "Use at least 2 characters.").max(80, "Use at most 80 characters."),
+  email,
+  password: newPassword,
+});
+
+export const loginSchema = z.strictObject({
+  email,
+  password: existingPassword,
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;
