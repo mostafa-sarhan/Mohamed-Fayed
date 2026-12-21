@@ -6,10 +6,12 @@ const server = app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
 
-async function shutdown(signal: string): Promise<void> {
+// Not async: it hands the rest of the work to server.close's callback and
+// returns straight away.
+function shutdown(signal: string): void {
   console.log(`${signal} received, shutting down.`);
   server.close(() => void prisma.$disconnect().then(() => process.exit(0)));
 }
 
-process.on("SIGINT", () => void shutdown("SIGINT"));
-process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+process.on("SIGTERM", () => shutdown("SIGTERM"));
