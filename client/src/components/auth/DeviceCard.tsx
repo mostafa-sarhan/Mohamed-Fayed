@@ -1,0 +1,73 @@
+import type { ReactNode } from "react";
+import { relativeTime } from "../../lib/relative-time";
+import { DeviceIcon } from "./DeviceIcon";
+
+const CARD =
+  "flex items-center gap-[14px] rounded-[16px] border bg-surface p-4 transition-[border-color,background-color] duration-200";
+
+/**
+ * One row of a device list: icon, name, when it was last used, and whatever
+ * control belongs on the right.
+ *
+ * The action is passed in rather than built here because the two lists want
+ * different things from the same card — one picks a device, the other signs
+ * one out — and the card itself should not know which page it is on.
+ */
+export function DeviceCard({
+  label,
+  lastSeenAt,
+  selected = false,
+  note,
+  action,
+}: {
+  label: string;
+  lastSeenAt: string;
+  selected?: boolean;
+  /** Replaces the "Last active …" line, for the device you are on. */
+  note?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={`${CARD} ${selected ? "border-ink" : "border-line"}`}>
+      <DeviceIcon label={label} />
+
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[15px] font-semibold text-ink">{label}</div>
+        <div className="mt-0.5 text-[13px] text-muted">
+          {note ?? `Last active ${relativeTime(lastSeenAt)}`}
+        </div>
+      </div>
+
+      {action}
+    </div>
+  );
+}
+
+const PILL =
+  "h-9 flex-none cursor-pointer rounded-full border-0 px-[14px] text-[13px] font-semibold transition-[background-color,color] duration-200 disabled:cursor-not-allowed disabled:opacity-40";
+
+/** The small button on the right of a card. */
+export function DevicePill({
+  on = false,
+  disabled = false,
+  onClick,
+  children,
+  ...rest
+}: {
+  on?: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+} & { "aria-pressed"?: boolean; "aria-label"?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className={`${PILL} ${on ? "bg-ink text-bg" : "bg-chip text-ink hover:bg-line"}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+}

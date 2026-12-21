@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AUTH_HEADING } from "../components/auth/auth-text";
+import { DeviceList } from "../components/auth/DeviceList";
 import { Spinner } from "../components/auth/Spinner";
 import { useAuth } from "../features/auth/useAuth";
 import { usePageTitle } from "../lib/use-page-title";
@@ -37,11 +38,13 @@ export function AccountPage() {
         <dd className="mt-1 text-[15px] text-ink">{user.email}</dd>
       </dl>
 
+      <DeviceList />
+
       <button
         type="button"
         onClick={() => void onSignOut()}
         disabled={leaving}
-        className="mt-6 flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-field bg-surface text-[15px] font-semibold text-ink transition-colors duration-200 hover:bg-chip disabled:cursor-not-allowed disabled:opacity-40"
+        className="mt-8 flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border border-field bg-surface text-[15px] font-semibold text-ink transition-colors duration-200 hover:bg-chip disabled:cursor-not-allowed disabled:opacity-40"
       >
         {leaving ? (
           <>

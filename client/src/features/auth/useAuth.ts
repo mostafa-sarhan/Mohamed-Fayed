@@ -8,6 +8,8 @@ export type AuthContextValue = {
   signUp: (input: SignUpInput) => Promise<User>;
   /** Exchanges a Google ID token for a session. */
   signInWithGoogle: (credential: string) => Promise<User>;
+  /** Signs the chosen device out and takes its place. */
+  resolveDevice: (sessionId: string) => Promise<User>;
   signOut: () => Promise<void>;
   /** Re-reads the session from the server. Resolves to null when there is none. */
   refresh: () => Promise<User | null>;

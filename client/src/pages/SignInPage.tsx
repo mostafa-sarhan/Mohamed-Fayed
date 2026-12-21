@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   AUTH_ALT_LINE,
   AUTH_HEADING,
@@ -16,6 +16,7 @@ import { TextField } from "../components/auth/TextField";
 import { signInSchema, type SignInValues } from "../features/auth/auth.schemas";
 import { useAuth } from "../features/auth/useAuth";
 import { useServerError } from "../features/auth/use-server-error";
+import { devicesFrom, isDeviceLimit } from "../features/auth/devices.api";
 import { safeNextPath } from "../lib/safe-next";
 import { usePageTitle } from "../lib/use-page-title";
 
@@ -27,6 +28,30 @@ export function SignInPage() {
   const [params] = useSearchParams();
   const server = useServerError();
   const { capture, clear } = server;
+  const location = useLocation();
+
+  /**
+   * Where to go once the server has accepted the credentials.
+   *
+   * A device limit is not a failed sign-in: the password was right and
+   * the refusal came with both the list of devices and a challenge
+   * cookie. The list travels in router state rather than the URL —
+   * it is about the account, and it has no business in history or in a
+   * shared link.
+   */
+  const afterCredentials = useCallback(
+    async (error: unknown): Promise<void> => {
+      if (!isDeviceLimit(error)) {
+        capture(error);
+        return;
+      }
+      await navigate("/devices", {
+        replace: true,
+        state: { devices: devicesFrom(error), next: safeNextPath(params.get("next")) },
+      });
+    },
+    [capture, navigate, params],
+  );
 
   // Arriving from "Sign in instead" on the sign-up page: the email is already
   // known, so do not make them type it twice.
@@ -46,12 +71,12 @@ export function SignInPage() {
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    server.clear();
+    clear();
     try {
       await signIn({ email: values.email.trim(), password: values.password });
       await navigate(safeNextPath(params.get("next")), { replace: true });
     } catch (error) {
-      server.capture(error);
+      await afterCredentials(error);
     }
   });
 
@@ -63,16 +88,22 @@ export function SignInPage() {
           await signInWithGoogle(credential);
           await navigate(safeNextPath(params.get("next")), { replace: true });
         } catch (error) {
-          capture(error);
+          await afterCredentials(error);
         }
       })();
     },
-    // capture and clear are stable; `server` itself is rebuilt each render.
-    [signInWithGoogle, navigate, params, capture, clear],
+    // clear is stable; `server` itself is rebuilt each render.
+    [signInWithGoogle, navigate, params, clear, afterCredentials],
   );
 
   const next = params.get("next");
   const registerHref = next ? `/register?next=${encodeURIComponent(next)}` : "/register";
+
+  // Set when the device page sends someone back: its challenge expired, and
+  // the explanation belongs here rather than on a page they have left.
+  const handoffState = location.state as { banner?: unknown } | null;
+  const handoffBanner =
+    typeof handoffState?.banner === "string" ? handoffState.banner : null;
 
   return (
     <>
@@ -85,7 +116,7 @@ export function SignInPage() {
         className="mt-8"
         onChange={server.clear}
       >
-        <ErrorBanner message={server.banner} />
+        <ErrorBanner message={server.banner ?? handoffBanner} />
 
         <GoogleButton onCredential={onGoogle} />
 

@@ -16,6 +16,7 @@ import { TextField } from "../components/auth/TextField";
 import { signUpSchema, type SignUpValues } from "../features/auth/auth.schemas";
 import { useAuth } from "../features/auth/useAuth";
 import { useServerError } from "../features/auth/use-server-error";
+import { devicesFrom, isDeviceLimit } from "../features/auth/devices.api";
 import { safeNextPath } from "../lib/safe-next";
 import { usePageTitle } from "../lib/use-page-title";
 
@@ -27,6 +28,29 @@ export function SignUpPage() {
   const [params] = useSearchParams();
   const server = useServerError();
   const { capture, clear } = server;
+
+  /**
+   * Where to go once the server has accepted the credentials.
+   *
+   * A device limit is not a failed sign-in: the password was right and
+   * the refusal came with both the list of devices and a challenge
+   * cookie. The list travels in router state rather than the URL —
+   * it is about the account, and it has no business in history or in a
+   * shared link.
+   */
+  const afterCredentials = useCallback(
+    async (error: unknown): Promise<void> => {
+      if (!isDeviceLimit(error)) {
+        capture(error);
+        return;
+      }
+      await navigate("/devices", {
+        replace: true,
+        state: { devices: devicesFrom(error), next: safeNextPath(params.get("next")) },
+      });
+    },
+    [capture, navigate, params],
+  );
 
   const {
     register,
@@ -41,7 +65,7 @@ export function SignUpPage() {
   });
 
   const onSubmit = handleSubmit(async (values) => {
-    server.clear();
+    clear();
     try {
       await signUp({
         name: values.name.trim(),
@@ -50,7 +74,7 @@ export function SignUpPage() {
       });
       await navigate(safeNextPath(params.get("next")), { replace: true });
     } catch (error) {
-      server.capture(error);
+      await afterCredentials(error);
     }
   });
 
@@ -62,12 +86,12 @@ export function SignUpPage() {
           await signInWithGoogle(credential);
           await navigate(safeNextPath(params.get("next")), { replace: true });
         } catch (error) {
-          capture(error);
+          await afterCredentials(error);
         }
       })();
     },
-    // capture and clear are stable; `server` itself is rebuilt each render.
-    [signInWithGoogle, navigate, params, capture, clear],
+    // clear is stable; `server` itself is rebuilt each render.
+    [signInWithGoogle, navigate, params, clear, afterCredentials],
   );
 
   const next = params.get("next");

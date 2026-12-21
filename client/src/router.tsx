@@ -5,6 +5,7 @@ import { COMING_SOON, IS_DEV } from "./config/env";
 import { RedirectIfAuthenticated } from "./features/auth/RedirectIfAuthenticated";
 import { RequireAuth } from "./features/auth/RequireAuth";
 import { AccountPage } from "./pages/AccountPage";
+import { DeviceLimitPage } from "./pages/DeviceLimitPage";
 import { ComingSoon } from "./pages/ComingSoon";
 import { HomePage } from "./pages/HomePage";
 import { SignInPage } from "./pages/SignInPage";
@@ -31,6 +32,9 @@ const authRoutes: RouteObject[] = [
         children: [
           { path: "/login", element: <SignInPage /> },
           { path: "/register", element: <SignUpPage /> },
+          // Not signed in — that is the whole problem — so it belongs with
+          // the pages for people who are not.
+          { path: "/devices", element: <DeviceLimitPage /> },
         ],
       },
       {

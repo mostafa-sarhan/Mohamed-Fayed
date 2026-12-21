@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { onSignedOut } from "../../lib/api";
 import { getMe, postGoogle, postLogin, postLogout, postRegister } from "./auth.api";
+import { postResolveDevice } from "./devices.api";
 import type { AuthStatus, SignInInput, SignUpInput, User } from "./auth.types";
 import { AuthContext, type AuthContextValue } from "./useAuth";
 
@@ -77,6 +78,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
 
+  const resolveDevice = useCallback(
+    async (sessionId: string) => adopt(await postResolveDevice(sessionId)),
+    [adopt],
+  );
+
   const signOut = useCallback(async (): Promise<void> => {
     try {
       await postLogout();
@@ -90,8 +96,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [forget]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, signIn, signUp, signInWithGoogle, signOut, refresh }),
-    [status, user, signIn, signUp, signInWithGoogle, signOut, refresh],
+    () => ({ status, user, signIn, signUp, signInWithGoogle, resolveDevice, signOut, refresh }),
+    [status, user, signIn, signUp, signInWithGoogle, resolveDevice, signOut, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

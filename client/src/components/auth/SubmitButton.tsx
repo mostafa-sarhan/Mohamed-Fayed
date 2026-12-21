@@ -13,15 +13,24 @@ export function SubmitButton({
   pending,
   pendingLabel,
   children,
+  type = "submit",
+  disabled = false,
+  onClick,
 }: {
   pending: boolean;
   pendingLabel: string;
   children: ReactNode;
+  /** "button" for the pages that act on a click rather than a form submit. */
+  type?: "submit" | "button";
+  /** Disabled for a reason other than a request being in flight. */
+  disabled?: boolean;
+  onClick?: () => void;
 }) {
   return (
     <button
-      type="submit"
-      disabled={pending}
+      type={type}
+      disabled={pending || disabled}
+      {...(onClick ? { onClick } : {})}
       className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border-0 bg-accent text-[15px] font-semibold text-on-accent transition-[background-color,opacity] duration-200 hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {pending ? (

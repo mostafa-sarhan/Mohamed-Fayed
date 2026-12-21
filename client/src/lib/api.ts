@@ -21,13 +21,28 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly issues: ApiIssue[] | undefined;
+  /**
+   * Whatever else the server put in the error body. A few refusals carry
+   * something the page has to act on rather than only report — which devices
+   * are signed in, when a cooldown lifts — and this is where they arrive.
+   * Unvalidated on purpose: the one feature that reads a field checks its own
+   * shape, so a server change cannot quietly produce `undefined` in the UI.
+   */
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string, issues?: ApiIssue[]) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    issues?: ApiIssue[],
+    details: Record<string, unknown> = {},
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.issues = issues;
+    this.details = details;
   }
 
   /** True when the request never reached the server, or the server broke. */
@@ -132,7 +147,9 @@ export type RequestOptions = {
   signal?: AbortSignal;
 };
 
-type ErrorBody = { error?: { code?: unknown; message?: unknown; issues?: unknown } };
+type ErrorBody = {
+  error?: { code?: unknown; message?: unknown; issues?: unknown } & Record<string, unknown>;
+};
 
 function issuesFrom(raw: unknown): ApiIssue[] | undefined {
   if (!Array.isArray(raw)) return undefined;
@@ -160,7 +177,15 @@ async function errorFrom(response: Response): Promise<ApiError> {
   // message is never put in front of a person.
   const message = typeof body?.error?.message === "string" ? body.error.message : response.statusText;
 
-  return new ApiError(response.status, code, message, issuesFrom(body?.error?.issues));
+  // Everything the client does not already have a name for. A few refusals
+  // carry a field the page has to act on, and this is how it gets there
+  // without this layer needing to know which ones.
+  const details = { ...body?.error };
+  delete details["code"];
+  delete details["message"];
+  delete details["issues"];
+
+  return new ApiError(response.status, code, message, issuesFrom(body?.error?.issues), details);
 }
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
