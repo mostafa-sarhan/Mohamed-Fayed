@@ -4,7 +4,7 @@ import tseslint from "typescript-eslint";
 
 /**
  * Type-aware linting, the same shape as the client's config. Two tsconfigs:
- * the app in src/, and prisma.config.ts at the root, which sits outside it.
+ * the app in src/, and the tooling and tests at the root, outside it.
  */
 export default tseslint.config(
   { ignores: ["dist", "node_modules", "prisma/migrations"] },
@@ -15,7 +15,7 @@ export default tseslint.config(
       ecmaVersion: 2023,
       globals: globals.node,
       parserOptions: {
-        project: ["./tsconfig.json", "./tsconfig.node.json"],
+        project: ["./tsconfig.json", "./tsconfig.node.json", "./tsconfig.test.json"],
         tsconfigRootDir: import.meta.dirname,
       },
     },
