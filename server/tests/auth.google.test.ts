@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
 import { setGoogleVerifier } from "../src/lib/google.js";
-import { resetRateLimits } from "../src/middlewares/rate-limit.js";
+import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   cookieValue,
   createUser,
@@ -357,17 +357,21 @@ describe("POST /api/auth/google", () => {
     expect(await prisma.user.count()).toBe(0);
   });
 
-  it("stops after ten attempts from one address", async () => {
+  it("stops a flood from one address, but only a flood", async () => {
     setGoogleVerifier(fakeGoogleVerifier({ sub: "google-17", email: "burst@example.com" }));
+    const { limit } = RATE_LIMITS.googlePerIp;
 
     const codes: number[] = [];
-    for (let i = 0; i < 11; i += 1) {
+    for (let i = 0; i <= limit; i += 1) {
       const res = await request(app).post("/api/auth/google").send({ credential: CREDENTIAL });
       codes.push(res.status);
     }
 
-    expect(codes.filter((c) => c === 429)).toHaveLength(1);
-    expect(codes[10]).toBe(429);
+    // Everything up to the limit gets through: one shared carrier address is
+    // many people pressing the button, not one person pressing it many times.
+    expect(codes.filter((code) => code === 429)).toHaveLength(1);
+    expect(codes.at(-1)).toBe(429);
+    expect(codes[limit - 1]).not.toBe(429);
   });
 
   it("writes a sign-in audit row every time", async () => {

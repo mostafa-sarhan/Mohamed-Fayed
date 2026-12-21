@@ -3,6 +3,7 @@ import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
+import { warnAboutProxyTrust } from "./config/proxy.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFound } from "./middlewares/not-found.js";
 import { originCheck } from "./middlewares/origin-check.js";
@@ -12,8 +13,10 @@ export const app = express();
 
 // Decides what req.ip is, and so what the rate limiters count. Left false
 // unless a proxy really is in front: trusting X-Forwarded-For blindly lets a
-// caller claim any address it likes and walk around every limit.
+// caller claim any address it likes and walk around every limit. Getting it
+// wrong in either direction is quiet, so production says so out loud.
 app.set("trust proxy", env.TRUST_PROXY);
+warnAboutProxyTrust();
 
 app.disable("x-powered-by");
 app.use(helmet());

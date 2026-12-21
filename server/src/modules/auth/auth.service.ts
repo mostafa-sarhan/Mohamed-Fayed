@@ -1,6 +1,13 @@
 import { Prisma, Role, type Session, type User, UserStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { type RequestOrigin, writeAuditLog } from "../../lib/audit.js";
+import {
+  activeSessions,
+  DEVICE_LIMIT,
+  DeviceLimitError,
+  recordDeviceAttempt,
+  toDeviceSummary,
+} from "../../lib/devices.js";
 import type { Device } from "../../lib/device.js";
 import { hashPassword, verifyAgainstDummyHash, verifyPassword } from "../../lib/password.js";
 import {
@@ -90,11 +97,28 @@ export function sessionEnded(): AppError {
   return new AppError(401, "UNAUTHENTICATED", "Your session has ended. Please sign in again.");
 }
 
-/** Mints a session row and the pair of tokens that point at it. */
-async function startSession(user: User, device: Device): Promise<AuthResult> {
+/**
+ * Takes a row lock on the user for the rest of the transaction.
+ *
+ * Counting sessions and then creating one is a read followed by a write, and
+ * at READ COMMITTED two sign-ins can both read "one slot free" before either
+ * writes — leaving three devices signed in on a two-device account. Every
+ * sign-in for one user queues behind this lock, so the count the second one
+ * reads already includes the first one's session.
+ */
+async function lockUser(tx: Prisma.TransactionClient, userId: string): Promise<void> {
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+}
+
+/** Writes the session row and mints the pair of tokens that point at it. */
+export async function createSessionRow(
+  tx: Prisma.TransactionClient,
+  user: User,
+  device: Device,
+): Promise<AuthResult> {
   const refresh = createRefreshToken();
 
-  const session = await prisma.session.create({
+  const session = await tx.session.create({
     data: {
       userId: user.id,
       deviceId: device.id,
@@ -109,6 +133,79 @@ async function startSession(user: User, device: Device): Promise<AuthResult> {
     accessToken: await signAccessToken({ sub: user.id, sid: session.id }),
     refreshToken: refresh.token,
   };
+}
+
+/**
+ * The other devices this account is signed in on right now.
+ *
+ * "Other" is the whole trick: a browser signing in again is the same device,
+ * not a third one, so it never counts against itself.
+ */
+export async function otherActiveSessions(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  deviceId: string,
+) {
+  return tx.session.findMany({
+    where: { ...activeSessions(userId), deviceId: { not: deviceId } },
+    orderBy: { lastSeenAt: "desc" },
+  });
+}
+
+/**
+ * Mints a session, refusing when the account is already on two other devices.
+ *
+ * The owner is exempt: the limit exists to stop a bought course being shared,
+ * and locking the owner out of their own admin on a third machine would serve
+ * nobody.
+ */
+export async function startSession(
+  user: User,
+  device: Device,
+  context: AuthContext,
+): Promise<AuthResult> {
+  try {
+    return await prisma.$transaction(async (tx) => {
+      await lockUser(tx, user.id);
+
+      if (user.role !== Role.OWNER) {
+        const others = await otherActiveSessions(tx, user.id, device.id);
+        // Checked before anything is written, so a refusal leaves the account
+        // exactly as it was — including any session this device already had.
+        if (others.length >= DEVICE_LIMIT) {
+          throw new DeviceLimitError(user.id, others.slice(0, DEVICE_LIMIT).map(toDeviceSummary));
+        }
+      }
+
+      // This browser signing in again takes its own slot back rather than a
+      // second one.
+      await tx.session.updateMany({
+        where: { ...activeSessions(user.id), deviceId: device.id },
+        data: { revokedAt: new Date(), revokeReason: "replaced" },
+      });
+
+      return createSessionRow(tx, user, device);
+    });
+  } catch (error) {
+    // After the rollback, so the record of the refusal survives it.
+    if (error instanceof DeviceLimitError) {
+      await recordDeviceAttempt({
+        userId: user.id,
+        device,
+        origin: context.origin,
+        outcome: "REFUSED",
+      });
+      await writeAuditLog({
+        action: "auth.device_limit",
+        actorId: user.id,
+        targetType: "User",
+        targetId: user.id,
+        meta: { deviceLabel: device.label, deviceCount: error.devices.length },
+        origin: context.origin,
+      });
+    }
+    throw error;
+  }
 }
 
 /** True unless the owner has closed sign-ups. A missing row means the defaults. */
@@ -146,7 +243,7 @@ export async function register(input: RegisterInput, context: AuthContext): Prom
     throw error;
   }
 
-  const result = await startSession(user, context.device);
+  const result = await startSession(user, context.device, context);
 
   await writeAuditLog({
     action: "auth.register",
@@ -316,7 +413,7 @@ export async function signInWithGoogle(
 
   const { user, outcome, tookOver } = await resolveWithRetry(identity);
 
-  const result = await startSession(user, context.device);
+  const result = await startSession(user, context.device, context);
 
   await prisma.user.update({
     where: { id: user.id },
@@ -415,7 +512,7 @@ export async function login(input: LoginInput, context: AuthContext): Promise<Au
     throw new AppError(403, "ACCOUNT_SUSPENDED", "This account has been suspended.");
   }
 
-  const result = await startSession(user, context.device);
+  const result = await startSession(user, context.device, context);
 
   await prisma.user.update({
     where: { id: user.id },

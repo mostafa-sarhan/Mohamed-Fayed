@@ -70,3 +70,56 @@ export function createRefreshToken(): RefreshToken {
 export function hashRefreshToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
+
+/* -- the device challenge -------------------------------------------------*/
+
+/**
+ * Long enough to read the page and choose; short enough that a token left in
+ * a closed tab is no use to anyone later.
+ */
+export const DEVICE_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+
+/**
+ * Marks the token as the one that may resolve a device limit, and nothing
+ * else. Without it an access token would be accepted here, which would let
+ * anyone already signed in sign another device out.
+ */
+const DEVICE_CHALLENGE_PURPOSE = "device_challenge";
+
+export type DeviceChallengeClaims = {
+  /** User id. */
+  sub: string;
+  /** The device this challenge was issued to. */
+  did: string;
+};
+
+/**
+ * Proof that someone got as far as the password check on this device.
+ *
+ * It is not a session: it cannot read anything or act as the user. All it says
+ * is "this browser proved it knows the credentials for this account a few
+ * minutes ago", which is exactly what choosing a device to sign out requires.
+ */
+export async function signDeviceChallenge(claims: DeviceChallengeClaims): Promise<string> {
+  return new SignJWT({ did: claims.did, purpose: DEVICE_CHALLENGE_PURPOSE })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(claims.sub)
+    .setIssuedAt()
+    .setExpirationTime(new Date(Date.now() + DEVICE_CHALLENGE_TTL_MS))
+    .sign(signingKey);
+}
+
+/** Null for a bad signature, an expired token, or one meant for another use. */
+export async function verifyDeviceChallenge(
+  token: string,
+): Promise<DeviceChallengeClaims | null> {
+  try {
+    const { payload } = await jwtVerify(token, signingKey, { algorithms: ["HS256"] });
+    const { sub, did, purpose } = payload;
+    if (purpose !== DEVICE_CHALLENGE_PURPOSE) return null;
+    if (typeof sub !== "string" || typeof did !== "string") return null;
+    return { sub, did };
+  } catch {
+    return null;
+  }
+}

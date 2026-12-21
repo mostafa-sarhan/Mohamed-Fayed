@@ -1,28 +1,124 @@
 import type { Request, RequestHandler } from "express";
 import { ipKeyGenerator, MemoryStore, rateLimit } from "express-rate-limit";
 import { AppError } from "../utils/app-error.js";
+import "../types/request-subject.js";
 
-const WINDOW_MS = 15 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const QUARTER_HOUR = 15 * MINUTE;
+const HOUR = 60 * MINUTE;
+
+/**
+ * Every rate limit in the application, and why each is keyed the way it is.
+ *
+ * The thing that shapes all of it: most of our students are on Egyptian mobile
+ * networks, which put thousands of subscribers behind a handful of public
+ * addresses (CGNAT). An IP is therefore not a person. A limit tight enough to
+ * stop one abuser, counted per IP, locks out a whole carrier — so anything
+ * tight is keyed on the account, the session or the address being targeted,
+ * and the per-IP numbers are set high enough that only a flood reaches them.
+ *
+ * The rule of thumb for the per-IP guards: "how many of these could a few
+ * thousand ordinary people behind one carrier NAT do in this window?", then
+ * leave room above it.
+ */
+export const RATE_LIMITS = {
+  /**
+   * Per IP. A flood guard only: signing up is rare, but a whole carrier's
+   * worth of new students in an hour is perfectly possible after a launch.
+   */
+  registerPerIp: { limit: 30, windowMs: HOUR },
+
+  /**
+   * Per email address, everywhere. This is the one that matters: it caps how
+   * often anyone can hammer sign-up for one address, and the address is the
+   * thing being attacked, not the network it came from.
+   */
+  registerPerEmail: { limit: 5, windowMs: HOUR },
+
+  /**
+   * Per IP *and* email. Password guessing is per account, so this is the real
+   * limit: five tries at one account from one place, however the attacker
+   * varies everything else.
+   */
+  loginPerIpEmail: { limit: 5, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per IP. Only stops spraying one guess across many accounts. High, because
+   * an ordinary afternoon behind one carrier NAT is plenty of sign-ins and
+   * none of them should feel this.
+   */
+  loginPerIp: { limit: 100, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per IP. Each attempt costs a verification against Google's keys, and no
+   * one person presses the button often — but a shared address will see many
+   * people press it.
+   */
+  googlePerIp: { limit: 60, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per session. A tab refreshes about every fifteen minutes; several tabs or
+   * a reconnecting client can bunch up, and thirty leaves room for that while
+   * still catching a client stuck in a loop.
+   *
+   * Keyed on the session id rather than the refresh token, because the token
+   * rotates on every successful refresh — a token key would hand a runaway
+   * client a fresh bucket each time round the loop.
+   */
+  refreshPerSession: { limit: 30, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per IP. Deliberately far above anything real: this is what used to sign
+   * students out mid-lesson. One carrier NAT can easily carry hundreds of
+   * honest refreshes in a quarter of an hour, so this number only answers
+   * "is something flooding us".
+   */
+  refreshPerIp: { limit: 600, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per user, taken from the device challenge. Low on purpose: each success
+   * costs that account a seven-day cooldown anyway, so ten is far more than
+   * anyone needs and well short of useful grinding.
+   */
+  deviceResolvePerUser: { limit: 10, windowMs: QUARTER_HOUR },
+
+  /** Per IP. The flood guard behind it; shared addresses are the norm. */
+  deviceResolvePerIp: { limit: 60, windowMs: QUARTER_HOUR },
+
+  /**
+   * Not wired up yet — password reset and "resend verification" arrive next
+   * stage. Keyed per email because that is what an attacker would flood
+   * someone's inbox with, and the per-IP number is generous for the same
+   * CGNAT reason as everything else here.
+   */
+  emailSendPerEmail: { limit: 5, windowMs: HOUR },
+  emailSendPerIp: { limit: 100, windowMs: HOUR },
+} as const;
 
 /** Kept so the test run can empty them between cases. */
 const stores: MemoryStore[] = [];
 
-type LimiterOptions = {
-  limit: number;
-  keyGenerator: (req: Request) => string;
-};
+type LimitRule = { limit: number; windowMs: number };
 
-function makeLimiter({ limit, keyGenerator }: LimiterOptions): RequestHandler {
+/**
+ * Builds a limiter from a rule and a key.
+ *
+ * A key of undefined means "this limiter has nothing to say about this
+ * request" and the request passes untouched — a refresh with no recognisable
+ * session, say, which the per-IP guard in front is there to catch.
+ */
+function makeLimiter(rule: LimitRule, key: (req: Request) => string | undefined): RequestHandler {
   const store = new MemoryStore();
   stores.push(store);
 
   return rateLimit({
-    windowMs: WINDOW_MS,
-    limit,
+    windowMs: rule.windowMs,
+    limit: rule.limit,
     store,
     standardHeaders: "draft-8",
     legacyHeaders: false,
-    keyGenerator,
+    skip: (req) => key(req) === undefined,
+    keyGenerator: (req) => key(req) ?? "",
     // Through the central error handler, so a 429 has the same body shape as
     // every other failure.
     handler: (_req, _res, next) => {
@@ -31,10 +127,16 @@ function makeLimiter({ limit, keyGenerator }: LimiterOptions): RequestHandler {
   });
 }
 
+/* -- the keys ------------------------------------------------------------- */
+
 /**
  * `ipKeyGenerator` masks an IPv6 address down to its /56 block. One address is
  * meaningless on IPv6 — a single machine is routinely handed trillions of them
  * — so counting per address would be no limit at all.
+ *
+ * What `req.ip` actually is depends on `trust proxy`; see TRUST_PROXY in
+ * .env.example. Set that wrongly and every per-IP number here is either
+ * forgeable or counts the proxy instead of the client.
  */
 function ipKey(req: Request): string {
   return ipKeyGenerator(req.ip ?? "unknown");
@@ -45,45 +147,53 @@ function ipKey(req: Request): string {
  * same way the schema will, so "A@b.com" and "a@b.com " share a bucket rather
  * than being two free sets of attempts.
  */
-function emailKey(req: Request): string {
+function emailOf(req: Request): string | undefined {
   const body: unknown = req.body;
-  if (typeof body === "object" && body !== null) {
-    const email = (body as Record<string, unknown>).email;
-    if (typeof email === "string") return email.trim().toLowerCase().slice(0, 254);
-  }
-  return "";
+  if (typeof body !== "object" || body === null) return undefined;
+  const email = (body as Record<string, unknown>).email;
+  if (typeof email !== "string") return undefined;
+  const normalised = email.trim().toLowerCase().slice(0, 254);
+  return normalised.length > 0 ? normalised : undefined;
 }
 
-/** New accounts are rare, and this is the expensive one: it writes a user. */
-export const registerLimiter = makeLimiter({ limit: 5, keyGenerator: ipKey });
+/* -- the limiters --------------------------------------------------------- */
 
-/**
- * Per IP *and* email, so guessing one account's password is capped at five
- * tries however the attacker varies the rest.
- */
-export const loginEmailLimiter = makeLimiter({
-  limit: 5,
-  keyGenerator: (req) => `${ipKey(req)}:${emailKey(req)}`,
+export const registerIpLimiter = makeLimiter(RATE_LIMITS.registerPerIp, ipKey);
+
+export const registerEmailLimiter = makeLimiter(RATE_LIMITS.registerPerEmail, (req) => {
+  const email = emailOf(req);
+  // No email at all is a malformed body, already counted per IP and about to
+  // be answered 422. Nothing to attribute to an address.
+  return email === undefined ? undefined : `email:${email}`;
 });
 
-/**
- * Per IP as well, or the limit above would be sidestepped by spraying one
- * guess across many accounts.
- */
-export const loginIpLimiter = makeLimiter({ limit: 20, keyGenerator: ipKey });
+export const loginEmailLimiter = makeLimiter(
+  RATE_LIMITS.loginPerIpEmail,
+  (req) => `${ipKey(req)}:${emailOf(req) ?? ""}`,
+);
+
+export const loginIpLimiter = makeLimiter(RATE_LIMITS.loginPerIp, ipKey);
+
+export const googleLimiter = makeLimiter(RATE_LIMITS.googlePerIp, ipKey);
+
+export const refreshIpLimiter = makeLimiter(RATE_LIMITS.refreshPerIp, ipKey);
 
 /**
- * Google sign-in. Each attempt costs Google a token mint and us a verification
- * against their keys, and nobody presses that button ten times in a quarter of
- * an hour by accident.
+ * Counts per session, using the id `identifyRefreshSession` looked up. A
+ * request whose token matches no session is left to the per-IP guard: giving
+ * it a bucket of its own would mean a signed-out visitor — whose client calls
+ * refresh once on load — shared one with everybody else behind their carrier.
  */
-export const googleLimiter = makeLimiter({ limit: 10, keyGenerator: ipKey });
+export const refreshSessionLimiter = makeLimiter(RATE_LIMITS.refreshPerSession, (req) =>
+  req.rateSubject === undefined ? undefined : `session:${req.rateSubject}`,
+);
 
-/**
- * Looser: a legitimate tab refreshes every fifteen minutes, and several tabs
- * or a reconnecting client can bunch up.
- */
-export const refreshLimiter = makeLimiter({ limit: 30, keyGenerator: ipKey });
+export const deviceResolveIpLimiter = makeLimiter(RATE_LIMITS.deviceResolvePerIp, ipKey);
+
+/** Counts per user, from the challenge `identifyChallengeUser` verified. */
+export const deviceResolveUserLimiter = makeLimiter(RATE_LIMITS.deviceResolvePerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`,
+);
 
 /**
  * Empties every bucket. For tests only — each case needs to start from a clean

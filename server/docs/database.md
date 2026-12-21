@@ -146,6 +146,22 @@ optional caption, ordered by `position`.
 
 **FaqItem** — a question and answer in the FAQ accordion, ordered by `position`.
 
+### Devices
+
+**DeviceAttempt** — one row every time the two-device limit got in someone's
+way: who, which device (the `did` cookie and its label), the IP and user agent,
+and the outcome (`REFUSED`, `RESOLVED`, `COOLDOWN`). A pure log row, so it has
+`createdAt` and no `updatedAt`.
+
+It exists because the session table cannot answer "is this one person on a new
+laptop, or is this password being shared?" — the sessions that were refused
+were never created, so they leave no trace there. Indexed on
+`(userId, createdAt)` for one account's history and on `(createdAt)` for the
+sweep across everybody. Cascades with the user, like `Session`.
+
+`User.lastDeviceRemovalAt` is the other half: the seven-day cooldown on
+swapping devices is measured from it, and `resetDevices` clears it.
+
 ### Audit
 
 **AuditLog** — append-only record of anything an admin did that affects money or

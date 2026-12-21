@@ -7,6 +7,8 @@ import {
   googleTokenInvalid,
 } from "../../src/lib/google.js";
 import { hashPassword } from "../../src/lib/password.js";
+import { SignJWT } from "jose";
+import { env } from "../../src/config/env.js";
 
 /**
  * Empties every table between tests.
@@ -166,4 +168,51 @@ export function userOf(res: Response): PublicUserBody {
 /** The `path` of every validation issue, for asserting which fields failed. */
 export function issuePaths(res: Response): string[] {
   return (errorOf(res).issues ?? []).map((issue) => issue.path);
+}
+
+/**
+ * A device challenge with whatever claims the test needs, including the ones
+ * the real signer would never produce: an expiry in the past, another
+ * device's id, a different secret. That is the point — these are the tokens
+ * an attacker would bring.
+ */
+export async function deviceChallenge(options: {
+  sub: string;
+  did: string;
+  purpose?: string;
+  expiresInMs?: number;
+  secret?: string;
+}): Promise<string> {
+  const key = new TextEncoder().encode(options.secret ?? env.JWT_SECRET);
+  return new SignJWT({ did: options.did, purpose: options.purpose ?? "device_challenge" })
+    .setProtectedHeader({ alg: "HS256" })
+    .setSubject(options.sub)
+    .setIssuedAt()
+    .setExpirationTime(new Date(Date.now() + (options.expiresInMs ?? 5 * 60 * 1000)))
+    .sign(key);
+}
+
+/** An active session straight in the database, for a given device. */
+export async function createSession(
+  userId: string,
+  deviceId: string,
+  overrides: { label?: string; lastSeenAt?: Date } = {},
+) {
+  return prisma.session.create({
+    data: {
+      userId,
+      deviceId,
+      deviceLabel: overrides.label ?? `Device ${deviceId}`,
+      refreshTokenHash: `hash-${deviceId}-${Math.random()}`,
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      ...(overrides.lastSeenAt ? { lastSeenAt: overrides.lastSeenAt } : {}),
+    },
+  });
+}
+
+/** How many devices this account is signed in on right now. */
+export function activeSessionCount(userId: string): Promise<number> {
+  return prisma.session.count({
+    where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+  });
 }

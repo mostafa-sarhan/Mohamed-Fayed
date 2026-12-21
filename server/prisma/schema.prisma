@@ -35,6 +35,16 @@ enum UserStatus {
   SUSPENDED
 }
 
+/// How a sign-in that met the two-device limit ended.
+enum DeviceAttemptOutcome {
+  /// The sign-in was refused: two other devices were already active.
+  REFUSED
+  /// They chose a device to sign out, and this one took its place.
+  RESOLVED
+  /// They tried to swap devices again inside the seven-day cooldown.
+  COOLDOWN
+}
+
 enum EmailTokenPurpose {
   VERIFY_EMAIL
   RESET_PASSWORD
@@ -113,6 +123,7 @@ model User {
   twoFactor          AdminTwoFactor?
   recoveryCodes      RecoveryCode[]
   sessions           Session[]
+  deviceAttempts     DeviceAttempt[]
   emailTokens        EmailToken[]
   progress           LessonProgress[]
   uploadedAssets     Asset[]
@@ -192,6 +203,31 @@ model Session {
 
 /// A one-time link sent by email. Only the hash is stored; the plain token
 /// exists just long enough to go in the message.
+/// Every time the two-device limit got in someone's way.
+///
+/// A pure log row, so no updatedAt: nothing here is ever edited. It exists to
+/// answer "is this one person on a new laptop, or is this password being
+/// shared?" — a question the session table cannot answer, because the sessions
+/// that were refused were never created.
+model DeviceAttempt {
+  id          String               @id @default(cuid())
+  userId      String
+  /// The did cookie of the device that was turned away.
+  deviceId    String
+  deviceLabel String
+  ip          String?
+  userAgent   String?
+  outcome     DeviceAttemptOutcome
+  createdAt   DateTime             @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // One user's recent history, and the sweep across everybody for the
+  // owner's suspicious-devices view.
+  @@index([userId, createdAt])
+  @@index([createdAt])
+}
+
 model EmailToken {
   id        String            @id @default(cuid())
   userId    String

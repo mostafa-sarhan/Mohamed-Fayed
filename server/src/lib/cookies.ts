@@ -1,16 +1,28 @@
 import type { CookieOptions, Response } from "express";
 import { env } from "../config/env.js";
-import { ACCESS_TOKEN_TTL_MS, REFRESH_TOKEN_TTL_MS } from "./tokens.js";
+import {
+  ACCESS_TOKEN_TTL_MS,
+  DEVICE_CHALLENGE_TTL_MS,
+  REFRESH_TOKEN_TTL_MS,
+} from "./tokens.js";
 
 export const ACCESS_COOKIE = "at";
 export const REFRESH_COOKIE = "rt";
 export const DEVICE_COOKIE = "did";
+/** The short-lived proof that lets this browser resolve a device limit. */
+export const DEVICE_CHALLENGE_COOKIE = "dc";
 
 /**
  * The refresh cookie is scoped to the only routes that read it, so it is not
  * attached to every API call the site makes. One less thing on the wire.
  */
 const REFRESH_COOKIE_PATH = "/api/auth";
+
+/**
+ * Narrower still: the challenge is only ever read by the device routes, so
+ * it is not attached to a sign-in or a refresh.
+ */
+const DEVICE_CHALLENGE_PATH = "/api/auth/devices";
 
 const DEVICE_COOKIE_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
@@ -51,6 +63,19 @@ export function setDeviceCookie(res: Response, deviceId: string): void {
     path: "/",
     maxAge: DEVICE_COOKIE_TTL_MS,
   });
+}
+
+export function setDeviceChallengeCookie(res: Response, token: string): void {
+  res.cookie(DEVICE_CHALLENGE_COOKIE, token, {
+    ...cookieDefaults(),
+    path: DEVICE_CHALLENGE_PATH,
+    maxAge: DEVICE_CHALLENGE_TTL_MS,
+  });
+}
+
+/** Once the limit is resolved the challenge has done its job. */
+export function clearDeviceChallengeCookie(res: Response): void {
+  res.clearCookie(DEVICE_CHALLENGE_COOKIE, { ...cookieDefaults(), path: DEVICE_CHALLENGE_PATH });
 }
 
 /**

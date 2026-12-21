@@ -25,12 +25,16 @@ of whenever a token happens to expire.
 | --- | --- | --- |
 | POST | `/api/auth/register` | rate limit |
 | POST | `/api/auth/login` | rate limit |
+| POST | `/api/auth/google` | rate limit |
 | POST | `/api/auth/refresh` | refresh cookie |
 | POST | `/api/auth/logout` | refresh cookie, optional |
 | GET | `/api/auth/me` | `requireAuth` |
+| GET | `/api/auth/devices` | `requireAuth` |
+| DELETE | `/api/auth/devices/:id` | `requireAuth` |
+| POST | `/api/auth/devices/resolve` | `dc` cookie, rate limit |
 
-All four writes also pass the Origin check. Register, login, refresh and `/me`
-answer with the same user object:
+Every write also passes the Origin check. Register, login, Google, refresh,
+resolve and `/me` answer with the same user object:
 
 ```json
 {
@@ -42,7 +46,116 @@ answer with the same user object:
 Errors are the usual `{ "error": { "code", "message" } }`. The codes this
 module adds: `REGISTRATION_CLOSED`, `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `ACCOUNT_SUSPENDED`, `UNAUTHENTICATED`, `FORBIDDEN`, `ORIGIN_NOT_ALLOWED`,
-`RATE_LIMITED`.
+`RATE_LIMITED`, `GOOGLE_TOKEN_INVALID`, `DEVICE_LIMIT`, `DEVICE_COOLDOWN`,
+`CHALLENGE_EXPIRED`, `DEVICE_NOT_FOUND`, `USE_LOGOUT`.
+
+Two of them carry more than a message. `DEVICE_LIMIT` adds `devices`, and
+`DEVICE_COOLDOWN` adds `retryAt`, because in both cases the page has to show
+the user something specific rather than only report a failure. Anything else
+stays a bare code and message.
+
+## Signing in with Google
+
+The browser gets an ID token from Google Identity Services and posts it to
+`/api/auth/google`. The server verifies it against Google's keys with
+`google-auth-library` — signature, audience (`GOOGLE_CLIENT_ID`), issuer,
+expiry — and additionally insists on `email` and `email_verified`. Anything
+wrong is one answer, `401 GOOGLE_TOKEN_INVALID`, so the endpoint cannot be
+used to tell a bad signature from an unknown account. The credential is never
+logged.
+
+Nothing about any account is read until the token has been verified. After
+that, in one transaction:
+
+1. **`googleSub` matches** — sign in. This is the stable key and follows the
+   person even if their Google address changes.
+2. **Email matches** — link the account: set `googleSub` and `emailVerifiedAt`,
+   and fill `avatarUrl` only if it is empty. A verified account keeps its
+   password. An **unverified** account with a password is a pre-hijack: someone
+   signed up with an address they did not own. Google has now proved who the
+   address belongs to, so the password is cleared and every live session is
+   revoked with `google_takeover`.
+3. **Neither** — create a `STUDENT` with the email already verified. Only this
+   branch is subject to `isRegistrationOpen`; the first two are a sign-in.
+
+The role always comes from the server. The owner gets the same
+`GOOGLE_TOKEN_INVALID` as a bad token, so this endpoint cannot be used to find
+the owner's address; the owner signs in through the admin login.
+
+There is no client secret in this flow, and none should be added. The client ID
+is public and is the same value as the client's `VITE_GOOGLE_CLIENT_ID`.
+
+## The two-device limit
+
+A student may be signed in on two devices. A device is the `did` cookie, and
+an active session is one that is neither revoked nor expired. The owner is
+exempt — the limit exists to stop a bought course being shared, not to lock the
+owner out of their own admin.
+
+Every sign-in path goes through `startSession`, which in one transaction:
+
+1. takes a row lock on the user (`SELECT ... FOR UPDATE`);
+2. counts active sessions on **other** devices, and refuses with
+   `409 DEVICE_LIMIT` if there are already `DEVICE_LIMIT` of them;
+3. revokes any session this same device already had, with reason `replaced`;
+4. creates the new session.
+
+The lock is the part that matters. Counting and then creating is a read
+followed by a write, and at READ COMMITTED two sign-ins can both read "one
+slot free" before either writes, leaving three devices on a two-device
+account. The lock makes them queue, so the second one counts the first one's
+session. `tests/auth.devices.test.ts` proves it by holding the row in one
+transaction and showing a sign-in blocks behind it.
+
+Refusing checks before it writes, so a refused sign-in leaves the account
+exactly as it was — including whatever session that device already had.
+
+### The challenge
+
+A refusal is a dead end unless the person can do something about it, but at
+that moment they have no session. So the 409 carries two things: the list of
+devices in the body, and a short-lived `dc` cookie.
+
+The `dc` cookie holds a signed token `{ sub, did, purpose: "device_challenge" }`,
+good for five minutes, `httpOnly`, scoped to `Path=/api/auth/devices`. It is
+never in the body, so no script on the page can read it. It is not a session:
+it cannot read anything or act as the user. All it says is that this browser
+passed the credential check a few minutes ago — which is exactly what choosing
+a device to sign out requires.
+
+`POST /api/auth/devices/resolve` takes `{ sessionId }` and checks the token's
+signature, expiry and purpose, and that its `did` matches the request's own
+`did` cookie — so a copied cookie is no use from another browser. Any failure
+is `401 CHALLENGE_EXPIRED`. Then, in one transaction under the same row lock:
+revoke the chosen session (`device_removed`), re-check the limit, stamp
+`lastDeviceRemovalAt`, and create the session for this device. The `dc` cookie
+is cleared on the way out, so it cannot buy a second swap.
+
+### The cooldown
+
+`DEVICE_REMOVAL_COOLDOWN_MS` is seven days. Without it the limit would mean
+nothing: a shared password would simply rotate through the sign-out button all
+day. Inside the window, both resolve and `DELETE /api/auth/devices/:id` answer
+`429 DEVICE_COOLDOWN` with `retryAt`.
+
+`DELETE /api/auth/devices/:id` is the signed-in version, for the device list on
+the account page. It refuses the caller's own session with `400 USE_LOGOUT` —
+signing out is free and should not spend the week's device change — and
+answers `404 DEVICE_NOT_FOUND` for a session that is not the caller's, so it
+cannot be used to probe for session ids.
+
+### What is recorded
+
+Every refusal writes a `DeviceAttempt` row: user, device id and label, IP, user
+agent, and one of `REFUSED`, `RESOLVED`, `COOLDOWN`. It is written outside the
+transaction that produced it, because a refusal rolls its transaction back and
+the record that it happened has to survive that.
+
+`getDeviceStats` and `listUsersByDeviceUsage` read sessions and attempts
+together, because an account being passed around shows up as refusals, not
+sessions — the limit is exactly what stopped those sessions existing.
+`resetDevices` clears an account's devices and its cooldown for support. None
+of the three is on a route yet; the owner's screens come later.
 
 ## Passwords
 
@@ -128,6 +241,59 @@ retired-token path above. Without that condition both would write, and the
 first of the two new tokens would be left pointing at nothing — logging out the
 browser that happened to keep it.
 
+## Rate limits
+
+All of them live in one object, `RATE_LIMITS` in
+`src/middlewares/rate-limit.ts`, with a comment on each saying why it is keyed
+the way it is.
+
+The thing that shapes the whole table: most of our students are on Egyptian
+mobile networks, which put thousands of subscribers behind a handful of public
+addresses (CGNAT). **An IP is not a person.** A limit tight enough to stop one
+abuser, counted per IP, turns away a whole carrier. So every tight limit is
+keyed on the account, the session or the address being attacked, and the per-IP
+numbers are set where only a flood reaches them.
+
+| Endpoint | Tight limit | Flood guard |
+| --- | --- | --- |
+| `/register` | 5 per hour, per email address | 30 per hour, per IP |
+| `/login` | 5 per 15 min, per IP + email | 100 per 15 min, per IP |
+| `/google` | — | 60 per 15 min, per IP |
+| `/refresh` | 30 per 15 min, **per session** | 600 per 15 min, per IP |
+| `/devices/resolve` | 10 per 15 min, **per user** | 60 per 15 min, per IP |
+| password reset, resend (next stage) | 5 per hour, per email | 100 per hour, per IP |
+
+Two of these need a subject that is not in the request as it stands, so a small
+middleware works it out once and leaves it on `req.rateSubject`
+(`src/middlewares/rate-subject.ts`). The cheap per-IP guard runs **first**, so
+a flood is turned away before any of that work happens.
+
+- **Refresh** is keyed on the **session id**, not the refresh token. The token
+  rotates on every success, so a token key would hand a client stuck in a loop
+  a fresh bucket each time round. The lookup matches
+  `previousRefreshTokenHash` too, so both sides of a rotation count as the one
+  session they are.
+- **Resolve** is keyed on the user id from the device challenge, which is a
+  signed token — no database needed.
+
+A request the tight limiter cannot attribute to anyone is **skipped**, not
+given a shared bucket. A signed-out visitor's client calls `/refresh` once on
+load; bucketing those by IP would put a carrier's worth of them in one
+thirty-wide bucket, which is the problem this is here to avoid.
+
+### What `req.ip` is, and why it matters
+
+Every per-IP number above is only as good as `trust proxy`. In production
+`TRUST_PROXY` **must** be the number of proxies actually in front of the
+process — count the CDN or tunnel and the platform's own router separately.
+
+- Too low, and `req.ip` is the proxy: every student shares one bucket.
+- `true`, and `X-Forwarded-For` is whatever the client wrote: no per-IP limit
+  means anything.
+
+The app logs a warning at startup for both mistakes
+(`src/config/proxy.ts`), and `.env.example` spells out how to count the hops.
+
 ## Guards
 
 **`requireAuth`** verifies the token, then loads the session (must exist,
@@ -158,15 +324,20 @@ a proxy really is in front.
 
 ## Audit
 
-`auth.register`, `auth.login`, `auth.login_failed`, `auth.logout` and
-`auth.refresh_reuse`, each with the IP and user agent. Never a password, a
+`auth.register`, `auth.login`, `auth.login_failed`, `auth.logout`,
+`auth.refresh_reuse`, `auth.google_login`, `auth.google_link`,
+`auth.google_takeover`, `auth.device_limit`, `auth.device_removed`,
+`auth.device_cooldown` and `auth.devices_reset`, each with the IP and user
+agent. Never a password, a
 token or a cookie: these rows are meant to be read by a person and they outlive
 the request. A failed write is logged and swallowed — losing a log line is bad,
 failing a sign-in that already succeeded is worse.
 
 ## Not built yet
 
-Google sign-in, the two-device limit, email verification and password reset,
-and the owner's admin login with two-factor. The schema already has the rows
-for all of them (`googleSub`, `EmailToken`, `AdminTwoFactor`, `RecoveryCode`,
-`Session.deviceId`), and nothing here needs rewriting to add them.
+Email verification and password reset, and the owner's admin login with
+two-factor. The schema already has the rows for both (`EmailToken`,
+`AdminTwoFactor`, `RecoveryCode`), and nothing here needs rewriting to add
+them. The owner's device screens are not built either, though the service
+functions they will call — `getDeviceStats`, `listUsersByDeviceUsage`,
+`resetDevices` — are, and are tested.

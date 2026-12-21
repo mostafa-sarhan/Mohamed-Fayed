@@ -1,0 +1,50 @@
+import type { RequestHandler } from "express";
+import { prisma } from "../config/prisma.js";
+import {
+  DEVICE_CHALLENGE_COOKIE,
+  readCookie,
+  REFRESH_COOKIE,
+} from "../lib/cookies.js";
+import { hashRefreshToken, verifyDeviceChallenge } from "../lib/tokens.js";
+import "../types/request-subject.js";
+
+/**
+ * Works out which session a refresh belongs to, for the limiter behind it.
+ *
+ * Matches the previous hash as well as the current one, so the two sides of a
+ * rotation count against the same session: during the grace window a tab can
+ * legitimately present either, and they are one session, not two.
+ *
+ * Deliberately silent about failure. It decides what to count, not whether to
+ * answer — an unknown token is the controller's business, and saying anything
+ * here would make this a way to test whether a token exists.
+ */
+export const identifyRefreshSession: RequestHandler = async (req, _res, next) => {
+  const presented = readCookie(req.cookies, REFRESH_COOKIE);
+  if (!presented) return next();
+
+  const hash = hashRefreshToken(presented);
+  const session = await prisma.session.findFirst({
+    where: { OR: [{ refreshTokenHash: hash }, { previousRefreshTokenHash: hash }] },
+    select: { id: true },
+  });
+
+  if (session) req.rateSubject = session.id;
+  next();
+};
+
+/**
+ * Works out which account is resolving a device limit, from the challenge.
+ *
+ * No database at all: the challenge is a signed token, so verifying it is
+ * enough to know whose request this is. That keeps the limiter in front of
+ * the work rather than behind it.
+ */
+export const identifyChallengeUser: RequestHandler = async (req, _res, next) => {
+  const challenge = readCookie(req.cookies, DEVICE_CHALLENGE_COOKIE);
+  if (!challenge) return next();
+
+  const claims = await verifyDeviceChallenge(challenge);
+  if (claims) req.rateSubject = claims.sub;
+  next();
+};

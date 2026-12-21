@@ -3,7 +3,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
-import { resetRateLimits } from "../src/middlewares/rate-limit.js";
+import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   cookieAttributes,
   cookieValue,
@@ -160,19 +160,60 @@ describe("POST /api/auth/register", () => {
     expect(JSON.stringify(entry.meta)).not.toContain(body.password);
   });
 
-  it("stops after five attempts from one address", async () => {
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const res = await request(app)
-        .post("/api/auth/register")
-        .send({ ...body, email: `taken-${attempt}@example.com` });
-      expect(res.status).toBe(201);
+  it("stops after five attempts on one email address", async () => {
+    const email = "hammered@example.com";
+    const { limit } = RATE_LIMITS.registerPerEmail;
+
+    // The first takes the address; the rest answer 409. Either way they are
+    // attempts on that address, and that is what is being counted.
+    for (let attempt = 0; attempt < limit; attempt += 1) {
+      const res = await request(app).post("/api/auth/register").send({ ...body, email });
+      expect([201, 409]).toContain(res.status);
     }
 
-    const blocked = await request(app)
-      .post("/api/auth/register")
-      .send({ ...body, email: "one-too-many@example.com" });
+    const blocked = await request(app).post("/api/auth/register").send({ ...body, email });
 
     expect(blocked.status).toBe(429);
     expect(errorOf(blocked).code).toBe("RATE_LIMITED");
+  });
+
+  it("lets a whole carrier's worth of different people sign up from one address", async () => {
+    // The old per-IP limit was five, which behind Egyptian mobile CGNAT would
+    // have turned away real students. Comfortably past it, all different
+    // addresses, all fine.
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const res = await request(app)
+        .post("/api/auth/register")
+        .send({ ...body, email: `neighbour-${attempt}@example.com` });
+      expect(res.status).toBe(201);
+    }
+  });
+
+  it("still stops a flood from one address", async () => {
+    const { limit } = RATE_LIMITS.registerPerIp;
+
+    const codes: number[] = [];
+    for (let attempt = 0; attempt <= limit; attempt += 1) {
+      const res = await request(app)
+        .post("/api/auth/register")
+        .send({ ...body, email: `flood-${attempt}@example.com` });
+      codes.push(res.status);
+    }
+
+    expect(codes.filter((code) => code === 429)).toHaveLength(1);
+    expect(codes.at(-1)).toBe(429);
+  });
+
+  it("does not spend an address's attempts on a body with no email", async () => {
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const res = await request(app).post("/api/auth/register").send({ name: "No Email" });
+      expect(res.status).toBe(422);
+    }
+
+    // The per-email bucket was never touched, so a real sign-up still works.
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({ ...body, email: "after-the-noise@example.com" });
+    expect(res.status).toBe(201);
   });
 });

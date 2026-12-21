@@ -5,9 +5,12 @@ import {
   readCookie,
   REFRESH_COOKIE,
   setAccessCookie,
+  setDeviceChallengeCookie,
   setRefreshCookie,
 } from "../../lib/cookies.js";
 import { identifyDevice, rememberDevice } from "../../lib/device.js";
+import { DeviceLimitError } from "../../lib/devices.js";
+import { signDeviceChallenge } from "../../lib/tokens.js";
 import { getAuth } from "../../types/request-auth.js";
 import type { GoogleInput, LoginInput, RegisterInput } from "./auth.schema.js";
 import * as authService from "./auth.service.js";
@@ -36,14 +39,52 @@ function sendSession(
   res.status(status).json(result.user);
 }
 
-export const register: RequestHandler = async (req, res) => {
+/**
+ * Runs a sign-in, and turns a device-limit refusal into something the browser
+ * can act on.
+ *
+ * The 409 body names the devices; this adds the challenge cookie that lets
+ * this browser — and only this browser — sign one of them out. It rides on
+ * the refusal rather than being handed back in the body so that a script on
+ * the page can never read it.
+ */
+async function signIn(
+  req: Request,
+  res: Response,
+  // Takes the context rather than closing over its own: identifyDevice mints
+  // a fresh id when the browser has no did cookie, so calling it twice would
+  // issue a challenge bound to a device that never signed in.
+  run: (context: authService.AuthContext) => Promise<authService.AuthResult>,
+  status = 200,
+): Promise<void> {
   const context = contextFrom(req);
-  sendSession(res, context, await authService.register(req.body as RegisterInput, context), 201);
+  try {
+    sendSession(res, context, await run(context), status);
+  } catch (error) {
+    if (error instanceof DeviceLimitError) {
+      // The device cookie goes out too: a browser signing in for the first
+      // time has no did yet, and the challenge is bound to one.
+      rememberDevice(res, context.device);
+      setDeviceChallengeCookie(
+        res,
+        await signDeviceChallenge({ sub: error.userId, did: context.device.id }),
+      );
+    }
+    throw error;
+  }
+}
+
+export const register: RequestHandler = async (req, res) => {
+  await signIn(
+    req,
+    res,
+    (context) => authService.register(req.body as RegisterInput, context),
+    201,
+  );
 };
 
 export const login: RequestHandler = async (req, res) => {
-  const context = contextFrom(req);
-  sendSession(res, context, await authService.login(req.body as LoginInput, context));
+  await signIn(req, res, (context) => authService.login(req.body as LoginInput, context));
 };
 
 /**
@@ -52,8 +93,9 @@ export const login: RequestHandler = async (req, res) => {
  * client has one success path, not two.
  */
 export const google: RequestHandler = async (req, res) => {
-  const context = contextFrom(req);
-  sendSession(res, context, await authService.signInWithGoogle(req.body as GoogleInput, context));
+  await signIn(req, res, (context) =>
+    authService.signInWithGoogle(req.body as GoogleInput, context),
+  );
 };
 
 export const refresh: RequestHandler = async (req, res, next) => {
