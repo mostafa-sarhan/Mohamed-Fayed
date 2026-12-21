@@ -162,19 +162,25 @@ model RecoveryCode {
 /// One signed-in device. The refresh token is stored only as a hash; revoking a
 /// session is how "sign out this device" and the device limit are enforced.
 model Session {
-  id               String    @id @default(cuid())
-  userId           String
+  id                       String    @id @default(cuid())
+  userId                   String
   /// Stable per-device identifier the client keeps, so a re-login reuses a row.
-  deviceId         String
+  deviceId                 String
   /// Human label for the device list, e.g. "Chrome on Windows".
-  deviceLabel      String
-  refreshTokenHash String    @unique
-  lastSeenAt       DateTime  @default(now())
-  expiresAt        DateTime
-  revokedAt        DateTime?
-  revokeReason     String?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  deviceLabel              String
+  refreshTokenHash         String    @unique
+  /// The hash this session used before the last rotation. Presenting it is
+  /// either two tabs refreshing at once or a replay; rotatedAt tells them
+  /// apart.
+  previousRefreshTokenHash String?   @unique
+  /// When the refresh token was last rotated. Null until the first rotation.
+  rotatedAt                DateTime?
+  lastSeenAt               DateTime  @default(now())
+  expiresAt                DateTime
+  revokedAt                DateTime?
+  revokeReason             String?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

@@ -72,7 +72,10 @@ a stable identifier the client keeps so a re-login reuses the row, and
 `deviceLabel` is what the user reads in their device list. Revoking rather than
 deleting is how "sign out this device" and the device limit work, and
 `(userId, revokedAt)` is indexed because "the devices signed in right now" is
-the query the app asks most.
+the query the app asks most. `previousRefreshTokenHash` keeps the hash retired
+by the last rotation and `rotatedAt` records when: presenting that hash within
+30 seconds is two tabs refreshing at once, and later than that is a replay,
+which revokes the session. See [auth.md](auth.md).
 
 **EmailToken** — a one-time link, either `VERIFY_EMAIL` or `RESET_PASSWORD`.
 Hash only, with `expiresAt` and `usedAt`.
