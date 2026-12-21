@@ -46,6 +46,38 @@ const googleClientId = z
     message: 'must be a Google OAuth client ID, ending in ".apps.googleusercontent.com"',
   });
 
+/**
+ * How mail leaves the process.
+ *
+ * `console` prints the subject, the recipient and the link to the server log
+ * instead of sending, so the whole flow can be walked through without an SMTP
+ * account. It is honoured in development only: a production process that
+ * quietly printed its password-reset links instead of sending them would look
+ * exactly like one that works.
+ */
+const mailTransport = z.enum(["smtp", "console"]).default("smtp");
+
+/**
+ * The address messages are sent from. Either a bare address or the
+ * `Name <address>` form, because that is what shows in an inbox.
+ *
+ * With Gmail this has to be the account SMTP_USER signs in as — Gmail
+ * rewrites anything else, so a mismatch does not fail, it just silently sends
+ * as somebody other than who the template says.
+ */
+const mailFrom = z
+  .string()
+  .trim()
+  .min(1)
+  .refine(
+    (value) => {
+      const match = /<([^>]+)>\s*$/.exec(value);
+      const address = match?.[1]?.trim() ?? value;
+      return z.email().safeParse(address).success;
+    },
+    { message: 'must be an email address, or the "Name <address>" form' },
+  );
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -59,9 +91,83 @@ const envSchema = z.object({
   JWT_SECRET: jwtSecret,
   TRUST_PROXY: trustProxy,
   GOOGLE_CLIENT_ID: googleClientId,
+
+  /** Shown in the emails: the brand line, and who the message is about. */
+  APP_NAME: z.string().trim().min(1).max(80).default("Mohamed Fayed"),
+
+  MAIL_TRANSPORT: mailTransport,
+  // Optional in the schema and required by the refinement below, so the error
+  // can say *why* they are needed instead of complaining about four fields
+  // when all that is wrong is a missing MAIL_TRANSPORT=console.
+  SMTP_HOST: z.string().trim().min(1).optional(),
+  SMTP_PORT: z.coerce.number().int().positive().max(65535).optional(),
+  SMTP_SECURE: z.enum(["true", "false"]).optional(),
+  SMTP_USER: z.string().trim().min(1).optional(),
+  SMTP_PASS: z.string().min(1).optional(),
+  MAIL_FROM: mailFrom.optional(),
 });
 
-const parsed = envSchema.safeParse(process.env);
+/**
+ * Whether this process prints its emails instead of sending them.
+ *
+ * Deliberately not a straight read of MAIL_TRANSPORT: `console` outside
+ * development is ignored, so staging and production always need real SMTP
+ * settings.
+ */
+function printsMailInstead(env: { NODE_ENV: string; MAIL_TRANSPORT: string }): boolean {
+  return env.NODE_ENV === "development" && env.MAIL_TRANSPORT === "console";
+}
+
+/**
+ * The SMTP settings, checked together rather than field by field.
+ *
+ * TLS is the whole reason this is a refinement. A mail server offers two ways
+ * in and they are not interchangeable: 465 is TLS from the first byte
+ * (`secure: true`), 587 starts in the clear and upgrades with STARTTLS
+ * (`secure: false`, plus `requireTLS` so an upgrade that does not happen is a
+ * failure rather than a plaintext send). Mixing the two either hangs or sends
+ * the password in the open, and both are quiet, so the pairing is enforced
+ * here instead of being left to whoever writes the .env.
+ */
+function checkSmtp(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx): void {
+  // Nothing to send with and nothing to send: tests never reach a real server
+  // (see the mailer), and the console transport does not need an account.
+  if (env.NODE_ENV === "test" || printsMailInstead(env)) return;
+
+  const required = ["SMTP_HOST", "SMTP_PORT", "SMTP_SECURE", "SMTP_USER", "SMTP_PASS", "MAIL_FROM"] as const;
+
+  let missing = false;
+  for (const key of required) {
+    if (env[key] === undefined) {
+      missing = true;
+      ctx.addIssue({
+        code: "custom",
+        path: [key],
+        message:
+          "required to send email. Set it, or in development set MAIL_TRANSPORT=console to print messages to the log instead.",
+      });
+    }
+  }
+  if (missing) return;
+
+  if (env.SMTP_SECURE === "true" && env.SMTP_PORT !== 465) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["SMTP_PORT"],
+      message: 'must be 465 when SMTP_SECURE is "true" (implicit TLS)',
+    });
+  }
+
+  if (env.SMTP_SECURE === "false" && env.SMTP_PORT !== 587) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["SMTP_PORT"],
+      message: 'must be 587 when SMTP_SECURE is "false" (STARTTLS)',
+    });
+  }
+}
+
+const parsed = envSchema.superRefine(checkSmtp).safeParse(process.env);
 
 if (!parsed.success) {
   const issues = parsed.error.issues
@@ -73,3 +179,6 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export type Env = typeof env;
+
+/** True when email is printed to the log instead of sent. See the mailer. */
+export const MAIL_TO_CONSOLE: boolean = printsMailInstead(env);
