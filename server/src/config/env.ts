@@ -6,6 +6,9 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.url(),
   CLIENT_ORIGIN: z.url().default("http://localhost:5173"),
+  // The one account the seed promotes to OWNER. Trimmed and lowercased before
+  // it is checked, because every email in the database is stored lowercase.
+  OWNER_EMAIL: z.string().trim().toLowerCase().pipe(z.email()),
 });
 
 const parsed = envSchema.safeParse(process.env);
