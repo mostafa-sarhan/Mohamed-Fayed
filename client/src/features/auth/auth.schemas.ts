@@ -41,3 +41,17 @@ export const signUpSchema = z.object({
 
 export type SignInValues = z.input<typeof signInSchema>;
 export type SignUpValues = z.input<typeof signUpSchema>;
+
+/** Just the address: the server decides whether anything is sent. */
+export const forgotPasswordSchema = z.object({ email });
+
+export const resetPasswordSchema = z.object({
+  /** The same floor and ceiling as sign-up — a password is a password. */
+  password: z
+    .string()
+    .min(8, "Use at least 8 characters.")
+    .max(128, "Use at most 128 characters."),
+});
+
+export type ForgotPasswordValues = z.input<typeof forgotPasswordSchema>;
+export type ResetPasswordValues = z.input<typeof resetPasswordSchema>;

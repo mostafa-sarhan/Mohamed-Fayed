@@ -9,6 +9,7 @@ import {
   AUTH_SUBHEADING,
 } from "../components/auth/auth-text";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
+import { ForgotPasswordLink } from "../components/auth/ForgotPasswordLink";
 import { GoogleButton } from "../components/auth/GoogleButton";
 import { PasswordField } from "../components/auth/PasswordField";
 import { SubmitButton } from "../components/auth/SubmitButton";
@@ -60,6 +61,7 @@ export function SignInPage() {
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<SignInValues>({
     resolver: zodResolver(signInSchema),
@@ -136,6 +138,10 @@ export function SignInPage() {
             label="Password"
             placeholder="••••••••"
             autoComplete="current-password"
+            // Watched rather than read on submit: the link has to carry what
+            // is in the field at the moment it is clicked, which is before
+            // any submit has happened.
+            labelAction={<ForgotPasswordLink email={watch("email")} />}
             error={errors.password?.message ?? server.fieldError("password")}
             {...register("password")}
           />

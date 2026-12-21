@@ -7,9 +7,12 @@ import { RequireAuth } from "./features/auth/RequireAuth";
 import { AccountPage } from "./pages/AccountPage";
 import { DeviceLimitPage } from "./pages/DeviceLimitPage";
 import { ComingSoon } from "./pages/ComingSoon";
+import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { HomePage } from "./pages/HomePage";
+import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SignUpPage } from "./pages/SignUpPage";
+import { VerifyEmailPage } from "./pages/VerifyEmailPage";
 
 // A way to look at the holding page without touching .env. IS_DEV folds to
 // false in a production build, so this route does not exist there.
@@ -41,6 +44,19 @@ const authRoutes: RouteObject[] = [
         element: <RequireAuth />,
         children: [{ path: "/account", element: <AccountPage /> }],
       },
+      /**
+       * The three pages reached from a link in an inbox, behind no guard at
+       * all — and deliberately not behind `RedirectIfAuthenticated`.
+       *
+       * Both of the others would be wrong here. Someone signed in can still
+       * have a reset link to spend (the server revokes every session when
+       * they do), and confirming an address is most often done *while* signed
+       * in, straight after signing up. Bouncing either of them to the home
+       * page would make a link in their inbox do nothing.
+       */
+      { path: "/forgot-password", element: <ForgotPasswordPage /> },
+      { path: "/reset-password", element: <ResetPasswordPage /> },
+      { path: "/verify-email", element: <VerifyEmailPage /> },
     ],
   },
 ];

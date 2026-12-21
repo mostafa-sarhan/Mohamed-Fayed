@@ -1,4 +1,5 @@
 import { Link, Outlet } from "react-router-dom";
+import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
 import { BRAND_NAME } from "./nav-links";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -28,6 +29,11 @@ export function AuthLayout() {
           <ThemeToggle />
         </div>
       </header>
+
+      {/* Same place as on the public pages: under the top bar, full width.
+          It draws nothing for a signed-out visitor, which is most of the
+          pages in here — /account is the one it is for. */}
+      <ConfirmEmailBar />
 
       <main className="grid flex-1 place-items-start justify-items-center px-5 pb-8 pt-6 nav:place-items-center nav:pb-[72px]">
         <div className="w-full max-w-[400px]">

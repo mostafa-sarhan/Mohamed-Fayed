@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
+import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
 import { prefersReducedMotion } from "../../lib/motion";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
@@ -24,6 +25,9 @@ export function SiteLayout() {
   return (
     <div className="flex min-h-dvh flex-col">
       <Navbar />
+      {/* Directly under the bar, full width, and nothing at all unless the
+          signed-in account still has an address to confirm. */}
+      <ConfirmEmailBar />
       <main className="flex-1">
         <Outlet />
       </main>
