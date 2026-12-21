@@ -9,6 +9,8 @@ import {
 import { hashPassword } from "../../src/lib/password.js";
 import { SignJWT } from "jose";
 import { env } from "../../src/config/env.js";
+import { afterResponseIdle } from "../../src/lib/after-response.js";
+import { type MailMessage, setMailer } from "../../src/lib/mailer.js";
 
 /**
  * Empties every table between tests.
@@ -16,8 +18,16 @@ import { env } from "../../src/config/env.js";
  * Truncate rather than delete, so the order of the foreign keys does not
  * matter and each test starts from genuinely nothing. The migrations table is
  * left alone — dropping it would mean re-running every migration.
+ *
+ * It waits for `afterResponse` work first. Sign-up answers before it has
+ * written its confirmation token, so without this the previous test's token
+ * write and this test's TRUNCATE reach the database together — which Postgres
+ * resolves by picking one of them to kill, and the error lands on whichever
+ * test was unlucky.
  */
 export async function resetDatabase(): Promise<void> {
+  await afterResponseIdle();
+
   const tables = await prisma.$queryRaw<{ tablename: string }[]>`
     SELECT tablename FROM pg_tables
     WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
@@ -215,4 +225,79 @@ export function activeSessionCount(userId: string): Promise<number> {
   return prisma.session.count({
     where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
   });
+}
+
+/* -- email ---------------------------------------------------------------- */
+
+/**
+ * A mailer that keeps what it was given instead of sending it.
+ *
+ * The suite's default mailer discards silently (see src/lib/mailer.ts), which
+ * is the safety rail — the test .env has working credentials. This is the
+ * opposite: a test that wants to read the subject, the recipient or the link
+ * installs one of these and gets the messages back.
+ */
+export type FakeMailer = {
+  sent: MailMessage[];
+  /** The last message, or undefined if nothing was sent. */
+  last(): MailMessage | undefined;
+  /** Every message sent to one address. */
+  to(address: string): MailMessage[];
+  /** The first link in the text part of the last message. */
+  link(): string;
+  /** The token in that link. */
+  token(): string;
+};
+
+export function useFakeMailer(options: { failWith?: string } = {}): FakeMailer {
+  const sent: MailMessage[] = [];
+
+  setMailer({
+    send(message) {
+      // Recorded before the failure, because a send that got as far as the
+      // server and then failed is still a send that happened.
+      sent.push(message);
+      return options.failWith === undefined
+        ? Promise.resolve()
+        : Promise.reject(new Error(options.failWith));
+    },
+  });
+
+  const last = (): MailMessage | undefined => sent.at(-1);
+
+  const link = (): string => {
+    const text = last()?.text ?? "";
+    const found = /https?:\/\/\S+/.exec(text)?.[0];
+    if (!found) throw new Error("The last email has no link in its text part.");
+    return found;
+  };
+
+  return {
+    sent,
+    last,
+    to: (address) => sent.filter((message) => message.to === address),
+    link,
+    token: () => new URL(link()).searchParams.get("token") ?? "",
+  };
+}
+
+/** Puts the real mailer back. Call it in afterEach alongside resetDatabase. */
+export function clearFakeMailer(): void {
+  setMailer(null);
+}
+
+/**
+ * Waits for the work the endpoints deliberately do after answering.
+ *
+ * Issuing a token and sending the message both happen behind
+ * `afterResponse`, so the 200 arrives first on purpose. A test that asserts
+ * on either has to wait for it; one that asserts on *timing* must not.
+ */
+export async function settleEmail(): Promise<void> {
+  await afterResponseIdle();
+}
+
+/** How many unused tokens of one purpose an account has. */
+export function liveTokenCount(userId: string, purpose: "VERIFY_EMAIL" | "RESET_PASSWORD") {
+  return prisma.emailToken.count({ where: { userId, purpose, usedAt: null } });
 }
