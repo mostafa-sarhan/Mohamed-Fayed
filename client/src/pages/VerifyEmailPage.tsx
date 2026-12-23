@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AUTH_ALT_LINE, AUTH_HEADING, AUTH_SUBHEADING } from "../components/auth/auth-text";
+import { Email } from "../components/auth/Email";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { Spinner } from "../components/auth/Spinner";
 import { StatusBadge } from "../components/auth/StatusBadge";
@@ -12,17 +13,20 @@ import {
 } from "../features/auth/email.api";
 import { useAuth } from "../features/auth/useAuth";
 import { useResendLock } from "../features/auth/use-resend-lock";
+import { useI18n } from "../i18n/useI18n";
+import { formatNumber } from "../lib/relative-time";
+import { localisedNext } from "../routes/paths";
+import { useLinks } from "../routes/use-links";
 import { useLinkToken } from "../lib/use-link-token";
 import { useNoReferrer } from "../lib/use-no-referrer";
-import { safeNextPath } from "../lib/safe-next";
 import { usePageTitle } from "../lib/use-page-title";
 
 /**
  * Where the confirmation link lands.
  *
  * It confirms on load rather than behind a button: the person already pressed
- * one, in their inbox, and asking them to press another to make it count would
- * be asking twice for the same decision.
+ * one, in their inbox, and asking them to press another to make it count
+ * would be asking twice for the same decision.
  *
  * The request must happen exactly once. The token is single-use, so a second
  * call would spend a token that the first call already spent and turn a
@@ -32,7 +36,8 @@ import { usePageTitle } from "../lib/use-page-title";
  * simulates, which is what makes them the right tool here rather than state.
  */
 export function VerifyEmailPage() {
-  usePageTitle("Confirm your email");
+  const { t, lang, locale } = useI18n();
+  usePageTitle(t.auth.verify.title);
   useNoReferrer();
 
   const token = useLinkToken();
@@ -40,12 +45,14 @@ export function VerifyEmailPage() {
   const [params] = useSearchParams();
   const { status, refresh } = useAuth();
   const resend = useResendLock();
+  const { to } = useLinks();
 
   const [state, setState] = useState<"working" | "done" | "expired">(
     token === null ? "expired" : "working",
   );
   const [email, setEmail] = useState<string | null>(null);
-  const [banner, setBanner] = useState<string | null>(null);
+  /* Kept as a key, not a sentence, so it follows a language switch. */
+  const [banner, setBanner] = useState<"rateLimited" | "generic" | null>(null);
 
   const asked = useRef(false);
 
@@ -77,11 +84,7 @@ export function VerifyEmailPage() {
       try {
         await postResendVerification();
       } catch (error) {
-        setBanner(
-          isRateLimited(error)
-            ? "Too many attempts. Try again in a few minutes."
-            : "Something went wrong. Please try again.",
-        );
+        setBanner(isRateLimited(error) ? "rateLimited" : "generic");
       }
     })();
   }, [resend]);
@@ -90,7 +93,7 @@ export function VerifyEmailPage() {
     return (
       <div className="flex items-center gap-2.5 text-[14px] text-muted">
         <Spinner className="h-[18px] w-[18px]" />
-        Confirming your email…
+        {t.auth.verify.working}
       </div>
     );
   }
@@ -99,10 +102,9 @@ export function VerifyEmailPage() {
     return (
       <>
         <StatusBadge icon="check" />
-        <h1 className={AUTH_HEADING}>Email confirmed</h1>
+        <h1 className={AUTH_HEADING}>{t.auth.verify.doneHeading}</h1>
         <p className={AUTH_SUBHEADING}>
-          Thanks, <span className="font-semibold text-ink">{email}</span> is confirmed. You can
-          enrol in the course now.
+          {t.auth.verify.doneLead} <Email>{email ?? ""}</Email> {t.auth.verify.doneTail}
         </p>
 
         <div className="mt-7">
@@ -111,32 +113,37 @@ export function VerifyEmailPage() {
             pending={false}
             pendingLabel=""
             onClick={() =>
-              void navigate(safeNextPath(params.get("next")), { replace: true })
+              void navigate(localisedNext(lang, params.get("next")), { replace: true })
             }
           >
-            Continue
+            {t.common.continue}
           </SubmitButton>
         </div>
       </>
     );
   }
 
+  const bannerText =
+    banner === "rateLimited"
+      ? t.errors.banners.rateLimited
+      : banner === "generic"
+        ? t.errors.generic
+        : null;
+
   return (
     <>
       <StatusBadge icon="clock" />
-      <h1 className={AUTH_HEADING}>This link doesn&rsquo;t work any more</h1>
-      <p className={AUTH_SUBHEADING}>
-        Confirmation links work for 24 hours and only once. Send yourself a new one.
-      </p>
+      <h1 className={AUTH_HEADING}>{t.auth.verify.expiredHeading}</h1>
+      <p className={AUTH_SUBHEADING}>{t.auth.verify.expiredSubheading}</p>
 
       <div className="mt-5">
-        <ErrorBanner message={banner} />
+        <ErrorBanner message={bannerText} />
       </div>
 
       <div className="mt-7">
         {/* Signed in, so we can send one from here. Signed out, there is no
-            account to send it to until they sign in — and /account is where
-            the bar offering a resend lives. */}
+            account to send it to until they sign in — and the account page is
+            where the bar offering a resend lives. */}
         {status === "authenticated" ? (
           <SubmitButton
             type="button"
@@ -145,23 +152,28 @@ export function VerifyEmailPage() {
             disabled={resend.locked}
             onClick={onResend}
           >
-            {resend.locked ? `Sent — try again in ${resend.secondsLeft}s` : "Send a new link"}
+            {resend.locked
+              ? t.auth.verify.resentIn(formatNumber(resend.secondsLeft, locale))
+              : t.auth.verify.resend}
           </SubmitButton>
         ) : (
           <SubmitButton
             type="button"
             pending={false}
             pendingLabel=""
-            onClick={() => void navigate("/login?next=%2Faccount")}
+            onClick={() => void navigate(to("login", { next: to("account") }))}
           >
-            Send a new link
+            {t.auth.verify.resend}
           </SubmitButton>
         )}
       </div>
 
       <p className={`mt-7 ${AUTH_ALT_LINE}`}>
-        <Link to="/" className="font-medium text-muted transition-colors duration-200 hover:text-ink">
-          Go to the site
+        <Link
+          to={to("home")}
+          className="font-medium text-muted transition-colors duration-200 hover:text-ink"
+        >
+          {t.auth.verify.goToSite}
         </Link>
       </p>
     </>

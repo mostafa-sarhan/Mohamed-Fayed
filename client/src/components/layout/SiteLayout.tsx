@@ -23,7 +23,10 @@ export function SiteLayout() {
   }, [pathname, hash]);
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    // The phone's buy bar is fixed to the bottom of the screen, so the page
+    // keeps its height out from under it. Nothing to reserve on a desktop,
+    // where the offer rides above the bar instead.
+    <div className="flex min-h-dvh flex-col pb-[86px] nav:pb-0">
       <Navbar />
       {/* Directly under the bar, full width, and nothing at all unless the
           signed-in account still has an address to confirm. */}

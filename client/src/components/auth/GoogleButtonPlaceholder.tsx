@@ -10,7 +10,11 @@
  * which is the honest thing to announce: content is on its way. Reading out a
  * "Continue with Google" that cannot be activated would be worse than silence.
  */
+import { useI18n } from "../../i18n/useI18n";
+
 export function GoogleButtonPlaceholder({ width }: { width: number }) {
+  const { t } = useI18n();
+
   return (
     <div
       aria-busy="true"
@@ -20,7 +24,7 @@ export function GoogleButtonPlaceholder({ width }: { width: number }) {
     >
       {/* Where the logo will be. A plain circle, not a stand-in for theirs. */}
       <span className="h-[18px] w-[18px] flex-none rounded-full bg-line" />
-      <span className="text-[14px] font-medium text-muted">Continue with Google</span>
+      <span className="text-[14px] font-medium text-muted">{t.auth.continueWithGoogle}</span>
 
       {/* The sweep. Still under prefers-reduced-motion, where a repeating
           animation is exactly what someone has asked not to see. */}

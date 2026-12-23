@@ -1,9 +1,9 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback, useState } from "react";
 import { useForm } from "react-hook-form";
 import { useSearchParams } from "react-router-dom";
 import { AUTH_HEADING, AUTH_SUBHEADING } from "../components/auth/auth-text";
 import { BackToSignIn } from "../components/auth/BackToSignIn";
+import { Email } from "../components/auth/Email";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { GhostButton } from "../components/auth/GhostButton";
 import { InfoNote } from "../components/auth/InfoNote";
@@ -11,9 +11,15 @@ import { StatusBadge } from "../components/auth/StatusBadge";
 import { SubmitButton } from "../components/auth/SubmitButton";
 import { TextField } from "../components/auth/TextField";
 import { forgotPasswordSchema, type ForgotPasswordValues } from "../features/auth/auth.schemas";
+import {
+  useLocalisedResolver,
+  useRevalidateOnLanguageChange,
+} from "../features/auth/use-localised-form";
 import { postForgotPassword } from "../features/auth/email.api";
 import { useResendLock } from "../features/auth/use-resend-lock";
 import { useServerError } from "../features/auth/use-server-error";
+import { useI18n } from "../i18n/useI18n";
+import { formatNumber } from "../lib/relative-time";
 import { usePageTitle } from "../lib/use-page-title";
 
 /**
@@ -27,7 +33,8 @@ import { usePageTitle } from "../lib/use-page-title";
  * never arrives is a typo, and seeing it is how anyone notices.
  */
 export function ForgotPasswordPage() {
-  usePageTitle("Forgot password");
+  const { t, locale } = useI18n();
+  usePageTitle(t.auth.forgot.title);
 
   const [params] = useSearchParams();
   const server = useServerError();
@@ -40,15 +47,18 @@ export function ForgotPasswordPage() {
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    trigger,
+    formState: { errors, isSubmitting, isSubmitted },
   } = useForm<ForgotPasswordValues>({
-    resolver: zodResolver(forgotPasswordSchema),
+    resolver: useLocalisedResolver<ForgotPasswordValues>(forgotPasswordSchema),
     mode: "onSubmit",
     reValidateMode: "onChange",
     // Arriving from "Forgot password?" on the sign-in form, which passes along
     // whatever was typed there. No reason to make them type it twice.
     defaultValues: { email: params.get("email") ?? "" },
   });
+
+  useRevalidateOnLanguageChange(trigger, isSubmitted);
 
   const onSubmit = handleSubmit(async (values) => {
     clear();
@@ -82,24 +92,22 @@ export function ForgotPasswordPage() {
     return (
       <>
         <StatusBadge icon="mail" />
-        <h1 className={AUTH_HEADING}>Check your email</h1>
+        <h1 className={AUTH_HEADING}>{t.auth.forgot.sentHeading}</h1>
         <p className={AUTH_SUBHEADING}>
-          If an account exists for <span className="font-semibold text-ink">{sentTo}</span>,
-          you&rsquo;ll get a link in a few minutes. It works for 30 minutes.
+          {t.auth.forgot.sentLead} <Email>{sentTo}</Email> {t.auth.forgot.sentTail}
         </p>
 
         <div className="mt-5">
           <ErrorBanner message={server.banner} />
         </div>
 
-        <InfoNote>
-          Can&rsquo;t find it? Check your spam folder, or make sure you typed the email you signed
-          up with.
-        </InfoNote>
+        <InfoNote>{t.auth.forgot.note}</InfoNote>
 
         <div className="mt-6">
           <GhostButton disabled={resend.locked} onClick={onResend}>
-            {resend.locked ? `Resend in ${resend.secondsLeft}s` : "Resend link"}
+            {resend.locked
+              ? t.auth.forgot.resendIn(formatNumber(resend.secondsLeft, locale))
+              : t.auth.forgot.resend}
           </GhostButton>
         </div>
 
@@ -110,10 +118,8 @@ export function ForgotPasswordPage() {
 
   return (
     <>
-      <h1 className={AUTH_HEADING}>Forgot your password?</h1>
-      <p className={AUTH_SUBHEADING}>
-        Enter the email you signed up with and we&rsquo;ll send you a link to choose a new one.
-      </p>
+      <h1 className={AUTH_HEADING}>{t.auth.forgot.heading}</h1>
+      <p className={AUTH_SUBHEADING}>{t.auth.forgot.subheading}</p>
 
       <form
         onSubmit={(event) => void onSubmit(event)}
@@ -125,17 +131,17 @@ export function ForgotPasswordPage() {
 
         <TextField
           id="email"
-          label="Email"
+          label={t.auth.fields.email}
           type="email"
-          placeholder="you@example.com"
+          placeholder={t.auth.fields.emailPlaceholder}
           autoComplete="email"
           error={errors.email?.message ?? server.fieldError("email")}
           {...register("email")}
         />
 
         <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel="Sending…">
-            Send reset link
+          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.forgot.pending}>
+            {t.auth.forgot.submit}
           </SubmitButton>
         </div>
       </form>

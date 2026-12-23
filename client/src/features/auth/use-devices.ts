@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { describeDeviceError } from "./device-errors";
 import { deleteDevice, getDevices } from "./devices.api";
 import type { DeviceEntry } from "./devices.types";
 
@@ -8,10 +7,16 @@ type State = {
   loading: boolean;
   /** Which device is being signed out, so only its own pill goes quiet. */
   removing: string | null;
-  banner: string | null;
+  /**
+   * What went wrong, kept as the error itself rather than as the sentence it
+   * turns into. The list works the wording out when it draws it, from the
+   * language being read, so a message already on screen changes language with
+   * the page rather than being stuck in the one it was born in.
+   */
+  failure: unknown;
 };
 
-const EMPTY: State = { devices: [], loading: true, removing: null, banner: null };
+const EMPTY: State = { devices: [], loading: true, removing: null, failure: null };
 
 /**
  * The signed-in device list, and signing one of them out.
@@ -40,7 +45,7 @@ export function useDevices() {
       }
     } catch (error) {
       if (mounted.current) {
-        setState((previous) => ({ ...previous, loading: false, banner: describeDeviceError(error) }));
+        setState((previous) => ({ ...previous, loading: false, failure: error }));
       }
     }
   }, []);
@@ -51,13 +56,13 @@ export function useDevices() {
 
   const remove = useCallback(
     async (id: string): Promise<void> => {
-      setState((previous) => ({ ...previous, removing: id, banner: null }));
+      setState((previous) => ({ ...previous, removing: id, failure: null }));
       try {
         await deleteDevice(id);
         await load();
       } catch (error) {
         if (mounted.current) {
-          setState((previous) => ({ ...previous, banner: describeDeviceError(error) }));
+          setState((previous) => ({ ...previous, failure: error }));
         }
       } finally {
         if (mounted.current) setState((previous) => ({ ...previous, removing: null }));

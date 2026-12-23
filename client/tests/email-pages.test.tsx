@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import { AccountPage } from "../src/pages/AccountPage";
 import { ForgotPasswordPage } from "../src/pages/ForgotPasswordPage";
@@ -73,24 +74,36 @@ function Address() {
   return <output data-testid="address">{`${location.pathname}${location.search}`}</output>;
 }
 
+/**
+ * These tests were written before the site had languages in its addresses.
+ * Rather than rewrite every call, the helper puts the language on: a test
+ * that asks for "/login" means the English sign-in page, which is now
+ * "/en/login". A route that already names a language is left alone.
+ */
+function at(route: string): string {
+  return route.startsWith("/en") || route.startsWith("/ar") ? route : `/en${route === "/" ? "" : route}`;
+}
+
 function renderApp(route: string, { strict = false } = {}) {
-  const [pathname = "/", search = ""] = route.split("?");
+  const [pathname = "/", search = ""] = at(route).split("?");
 
   const tree = (
     <MemoryRouter initialEntries={[{ pathname, ...(search ? { search: `?${search}` } : {}) }]}>
       <ThemeProvider>
-        <AuthProvider>
+        <WithLanguage>
+          <AuthProvider>
           <Address />
           <Routes>
-            <Route path="/login" element={<SignInPage />} />
-            <Route path="/account" element={<AccountPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/verify-email" element={<VerifyEmailPage />} />
-            <Route path="/" element={<p>the site</p>} />
-            <Route path="/course" element={<p>the course</p>} />
+            <Route path="/en/login" element={<SignInPage />} />
+            <Route path="/en/account" element={<AccountPage />} />
+            <Route path="/en/forgot-password" element={<ForgotPasswordPage />} />
+            <Route path="/en/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/en/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/en" element={<p>the site</p>} />
+            <Route path="/en/course" element={<p>the course</p>} />
           </Routes>
         </AuthProvider>
+        </WithLanguage>
       </ThemeProvider>
     </MemoryRouter>
   );
@@ -146,7 +159,7 @@ describe("/forgot-password", () => {
 
   it("prefills the address the sign-in page passed along", async () => {
     mockApi(() => json(200, { ok: true }));
-    renderApp("/forgot-password?email=sara%40example.com");
+    renderApp("/en/forgot-password?email=sara%40example.com");
 
     expect(await screen.findByLabelText("Email")).toHaveValue("sara@example.com");
   });
@@ -210,7 +223,7 @@ describe("/reset-password", () => {
     expect(await screen.findByText("Choose a new password")).toBeInTheDocument();
     // Gone from the bar, so it is not in history, in a screenshot, or in the
     // Referer of anything this page goes on to request.
-    expect(addressNow()).toBe("/reset-password");
+    expect(addressNow()).toBe("/en/reset-password");
     expect(addressNow()).not.toContain("secret-token");
   });
 
@@ -349,7 +362,7 @@ describe("/verify-email", () => {
     renderApp("/verify-email?token=secret-token");
 
     await screen.findByText("Email confirmed");
-    expect(addressNow()).toBe("/verify-email");
+    expect(addressNow()).toBe("/en/verify-email");
   });
 
   it("continues to the site, or to where they were heading", async () => {
@@ -416,7 +429,7 @@ describe("/verify-email", () => {
     await user.click(screen.getByRole("button", { name: "Send a new link" }));
 
     expect(await screen.findByText("Welcome back")).toBeInTheDocument();
-    expect(addressNow()).toBe("/login?next=%2Faccount");
+    expect(addressNow()).toBe("/en/login?next=%2Fen%2Faccount");
     expect(calls.filter((call) => call.includes("/auth/resend-verification"))).toEqual([]);
   });
 });
@@ -432,7 +445,7 @@ describe("the sign-in form", () => {
     await user.type(await screen.findByLabelText("Email"), "sara@example.com");
 
     const link = screen.getByRole("link", { name: "Forgot password?" });
-    expect(link).toHaveAttribute("href", "/forgot-password?email=sara%40example.com");
+    expect(link).toHaveAttribute("href", "/en/forgot-password?email=sara%40example.com");
 
     await user.click(link);
     expect(await screen.findByLabelText("Email")).toHaveValue("sara@example.com");
@@ -444,7 +457,7 @@ describe("the sign-in form", () => {
 
     expect(await screen.findByRole("link", { name: "Forgot password?" })).toHaveAttribute(
       "href",
-      "/forgot-password",
+      "/en/forgot-password",
     );
   });
 });

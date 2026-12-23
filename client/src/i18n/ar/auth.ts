@@ -1,0 +1,109 @@
+import type { AuthDict } from "../types";
+
+export const auth = {
+  backToSite: "ارجع للموقع",
+  backToSignIn: "ارجع لتسجيل الدخول",
+
+  or: "أو",
+  continueWithGoogle: "كمل بحساب جوجل",
+
+  fields: {
+    name: "الاسم بالكامل",
+    namePlaceholder: "اسمك",
+    email: "الإيميل",
+    emailPlaceholder: "you@example.com",
+    password: "كلمة السر",
+    passwordPlaceholder: "••••••••",
+    newPassword: "كلمة السر الجديدة",
+    passwordMinPlaceholder: "8 حروف على الأقل",
+    passwordHint: "استخدم 8 حروف على الأقل.",
+    forgot: "نسيت كلمة السر؟",
+  },
+
+  validation: {
+    emailRequired: "اكتب الإيميل بتاعك.",
+    emailInvalid: "اكتب إيميل صحيح.",
+    passwordRequired: "اكتب كلمة السر.",
+    nameTooShort: "استخدم حرفين على الأقل.",
+    nameTooLong: "استخدم 80 حرف على الأكثر.",
+    passwordTooShort: "استخدم 8 حروف على الأقل.",
+    passwordTooLong: "استخدم 128 حرف على الأكثر.",
+  },
+
+  signIn: {
+    title: "تسجيل الدخول",
+    heading: "أهلاً بيك تاني",
+    subheading: "سجل دخولك وكمل الكورس.",
+    submit: "تسجيل الدخول",
+    pending: "بنسجل دخولك…",
+    noAccount: "أول مرة هنا؟",
+    createAccount: "اعمل حساب",
+  },
+
+  signUp: {
+    title: "إنشاء حساب",
+    heading: "اعمل حسابك",
+    subheading: "حساب واحد للكورس، على جهازين على الأكثر.",
+    submit: "إنشاء حساب",
+    pending: "بنعمل الحساب…",
+    signInInstead: "سجل دخولك بدل كده",
+    haveAccount: "عندك حساب بالفعل؟",
+    signIn: "تسجيل الدخول",
+    termsLead: "بإنشاء الحساب إنت موافق على",
+    termsAnd: "و",
+    termsTail: ".",
+    terms: "شروط الاستخدام",
+    privacy: "سياسة الخصوصية",
+  },
+
+  forgot: {
+    title: "نسيت كلمة السر",
+    heading: "نسيت كلمة السر؟",
+    subheading: "اكتب الإيميل اللي سجلت بيه وهنبعتلك لينك تختار منه كلمة سر جديدة.",
+    submit: "ابعت لينك",
+    pending: "بنبعت…",
+    sentHeading: "بص على إيميلك",
+    sentLead: "لو في حساب على",
+    sentTail: "هيوصلك لينك خلال دقايق. اللينك شغال 30 دقيقة.",
+    note: "مش لاقيه؟ بص في الـ spam، أو اتأكد إنك كتبت الإيميل اللي سجلت بيه.",
+    resend: "ابعت اللينك تاني",
+    resendIn: (seconds: string) => `ابعت تاني بعد ${seconds} ثانية`,
+  },
+
+  reset: {
+    title: "اختار كلمة سر جديدة",
+    heading: "اختار كلمة سر جديدة",
+    forLead: "لحساب",
+    subheading: "هنسجل خروجك من كل أجهزتك.",
+    submit: "احفظ كلمة السر",
+    pending: "بنحفظ…",
+    doneHeading: "اتغيرت كلمة السر",
+    doneSubheading: "سجلنا خروجك من كل أجهزتك. سجل دخولك بكلمة السر الجديدة.",
+    doneAction: "تسجيل الدخول",
+    expiredHeading: "اللينك ده انتهى",
+    expiredSubheading: "لينكات تغيير كلمة السر شغالة 30 دقيقة ومرة واحدة بس. اطلب لينك جديد واستخدمه على طول.",
+    expiredAction: "ابعت لينك جديد",
+  },
+
+  verify: {
+    title: "تأكيد الإيميل",
+    working: "بنأكد الإيميل…",
+    doneHeading: "الإيميل اتأكد",
+    doneLead: "شكراً،",
+    doneTail: "اتأكد. تقدر تشترك في الكورس دلوقتي.",
+    expiredHeading: "اللينك ده مابقاش شغال",
+    expiredSubheading: "لينكات التأكيد شغالة 24 ساعة ومرة واحدة بس. ابعت لنفسك لينك جديد.",
+    resend: "ابعت لينك جديد",
+    resentIn: (seconds: string) => `اتبعت — جرب تاني بعد ${seconds} ثانية`,
+    goToSite: "روح للموقع",
+  },
+
+  confirmBar: {
+    lead: "أكد إيميلك عشان تقدر تشترك. بعتنا لينك على",
+    tail: ".",
+    resend: "ابعت اللينك تاني",
+    sent: "اتبعت ✓",
+    tryLater: "جرب بعدين",
+    failed: "مااتبعتش",
+  },
+} satisfies AuthDict;

@@ -1,0 +1,89 @@
+import { Route, Routes } from "react-router-dom";
+import { AuthLayout } from "../components/layout/AuthLayout";
+import { SiteLayout } from "../components/layout/SiteLayout";
+import { IS_DEV } from "../config/env";
+import { RedirectIfAuthenticated } from "../features/auth/RedirectIfAuthenticated";
+import { RequireAuth } from "../features/auth/RequireAuth";
+import { AccountPage } from "../pages/AccountPage";
+import { ComingSoon } from "../pages/ComingSoon";
+import { DeviceLimitPage } from "../pages/DeviceLimitPage";
+import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
+import { HomePage } from "../pages/HomePage";
+import { ResetPasswordPage } from "../pages/ResetPasswordPage";
+import { SignInPage } from "../pages/SignInPage";
+import { SignUpPage } from "../pages/SignUpPage";
+import { VerifyEmailPage } from "../pages/VerifyEmailPage";
+import { PAGES } from "./paths";
+import { LangHomeRedirect } from "./redirects";
+
+/**
+ * Every public and student page, inside whichever language is in the address.
+ *
+ * These are routed here, in a nested table, rather than as children of
+ * "/:lang" in the main one, and the reason is how the router ranks paths
+ * rather than any preference for nesting. It scores a static segment far
+ * above a parameter, so a child called "login" would make "/:lang/login" beat
+ * "/admin/*" — and "/admin/login", the dashboard's own front door, would be
+ * read as a language called "admin" and sent to the home page. Keeping the
+ * page names down here leaves the main table with nothing but "/:lang/*",
+ * which cannot outrank the dashboard whatever pages are added.
+ *
+ * It is also how AdminApp already routes itself, so there is one pattern in
+ * this codebase rather than two.
+ *
+ * The paths still come from the one list in ./paths, so the two languages are
+ * built from the same source and cannot fall out of step.
+ */
+export function SitePages({ open }: { open: boolean }) {
+  // The holding build serves the holding page at every address inside a
+  // language, and still at a language's own address.
+  if (!open) return <ComingSoon />;
+
+  return (
+    <Routes>
+      <Route element={<SiteLayout />}>
+        <Route index element={<HomePage />} />
+      </Route>
+
+      {/* Signing in and out, under their own bare layout. The guards sit
+          between the layout and the pages so their spinner appears where the
+          form would, instead of the chrome flashing in after it. */}
+      <Route element={<AuthLayout />}>
+        <Route element={<RedirectIfAuthenticated />}>
+          <Route path={PAGES.login} element={<SignInPage />} />
+          <Route path={PAGES.register} element={<SignUpPage />} />
+          {/* Not signed in — that is the whole problem — so it belongs with
+              the pages for people who are not. */}
+          <Route path={PAGES.devices} element={<DeviceLimitPage />} />
+        </Route>
+
+        <Route element={<RequireAuth />}>
+          <Route path={PAGES.account} element={<AccountPage />} />
+        </Route>
+
+        {/**
+         * The three pages reached from a link in an inbox, behind no guard at
+         * all — and deliberately not behind `RedirectIfAuthenticated`.
+         *
+         * Both of the others would be wrong here. Someone signed in can still
+         * have a reset link to spend (the server revokes every session when
+         * they do), and confirming an address is most often done *while*
+         * signed in, straight after signing up. Bouncing either of them to the
+         * home page would make a link in their inbox do nothing.
+         */}
+        <Route path={PAGES.forgotPassword} element={<ForgotPasswordPage />} />
+        <Route path={PAGES.resetPassword} element={<ResetPasswordPage />} />
+        <Route path={PAGES.verifyEmail} element={<VerifyEmailPage />} />
+      </Route>
+
+      {/* A way to look at the holding page without touching .env. IS_DEV
+          folds to false in a production build, so this route is dropped
+          there rather than shipped. */}
+      {IS_DEV && <Route path={PAGES.comingSoon} element={<ComingSoon />} />}
+
+      {/* An address that is not a page, inside a language, is that language's
+          home page — not the other language's, and not a bare "/". */}
+      <Route path="*" element={<LangHomeRedirect />} />
+    </Routes>
+  );
+}

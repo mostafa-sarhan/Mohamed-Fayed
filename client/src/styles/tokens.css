@@ -1,52 +1,62 @@
 /* Fayed Course Platform — design tokens. THIS FILE IS THE SOURCE OF TRUTH.
 
-   Light values sit on :root and [data-theme="light"], dark on
-   [data-theme="dark"]; switching that one attribute on <html> re-colours the
-   whole site. The static handoff files in designs/ still show the original
-   cream background — the light theme is pure white here, and this file wins. */
+   Two palettes, chosen by area rather than by route:
 
+     [data-area="site"]   the public and student pages — cream, with green
+                          as the one accent
+     [data-area="admin"]  the dashboard — exactly the values it has always
+                          had, black on white, untouched by any of this
+
+   `data-area` and `data-theme` are both set on <html> by the inline script in
+   index.html before the first paint, and kept right afterwards by
+   LanguageProvider and AdminDocument. Switching either attribute re-colours
+   everything, because every colour in the client is one of these variables.
+
+   Order matters below: the admin blocks come last and name both attributes,
+   so they win over the public pair whatever the theme. */
+
+/* ── Public site, light ─────────────────────────────────────────────────── */
 :root,
 [data-theme="light"] {
-  --bg: #ffffff;
+  --bg: #f3f1eb;
   --surface: #ffffff;
   --ink: #111110;
   --muted: #565650;
-  --line: #eaeae7;
+  --line: #d5d4cf;
+  /* The footer's top edge: a full-strength rule, not the hairline. */
   --rule-strong: #111110;
   --control: #111110;
-  --chip: #f2f2f0;
-  /* Form fields: the resting input border, and the wash a focused one sits
-     in. A focused or invalid border uses --ink or --danger instead. */
-  /* The highlight that sweeps a loading placeholder. Light on light. */
+  --chip: #e6e4dd;
+  --soft: #f8f7f3;
+  --field: #7d7c76;
+
+  /* Green is the accent and nothing else — it is never the page, never a
+     surface, and never body text. */
+  --accent: #006039;
+  --accent-2: #004a2c;
+  --on-accent: #f3f1eb;
+  /* The wash inside the accent button's arrow circle. */
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  /* Green used as text on the page's own background, where the accent itself
+     would be too dark to read at small sizes in the dark theme. */
+  --green-text: #006039;
+
   --shimmer: rgba(255, 255, 255, 0.7);
-  --field: #8c8b85;
   --ring: rgba(17, 17, 16, 0.08);
   --danger: #b42318;
   --danger-bg: #fef1f0;
-  --accent: #111110;
-  --accent-2: #2a2a27;
-  --on-accent: #ffffff;
-  --accent-soft: rgba(255, 255, 255, 0.16);
   --shadow: rgba(17, 17, 16, 0.14);
-  --scrim: rgba(255, 255, 255, 0.72);
-  /* The dashboard only. --canvas sits behind the panel and behind the phone
-     page; --soft is the tint on the authenticator row inside a card. */
+  --scrim: rgba(243, 241, 235, 0.72);
   --canvas: #f3f3f1;
-  --soft: #f8f8f6;
   --ok: #067647;
   --ok-bg: #ecfdf3;
-  /* Flagged devices, the cooldown, and the warning line on a student's page:
-     a caution, not a refusal. The site's danger red says "this failed"; this
-     says "look at this". */
   --warn: #b54708;
   --warn-bg: #fffaeb;
-  /* Behind a dialog or the drawer. Not --scrim, which is a near-opaque wash
-     used to fade the page under the site's own overlays; this one is a dark
-     veil that leaves the page readable behind it. */
   --overlay: rgba(17, 17, 16, 0.32);
   color-scheme: light;
 }
 
+/* ── Public site, dark ──────────────────────────────────────────────────── */
 [data-theme="dark"] {
   --bg: #111110;
   --surface: #1a1a18;
@@ -56,20 +66,92 @@
   --rule-strong: #2e2e2b;
   --control: #8c8b85;
   --chip: #262624;
-  /* Barely there: on a dark surface a bright sweep reads as a flash. */
-  --shimmer: rgba(255, 255, 255, 0.06);
+  --soft: #161614;
   --field: #6b6a65;
+
+  --accent: #17704a;
+  --accent-2: #1f8458;
+  --on-accent: #f3f1eb;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  --green-text: #47cd89;
+
+  --shimmer: rgba(255, 255, 255, 0.06);
   --ring: rgba(243, 241, 235, 0.1);
   --danger: #f97066;
   --danger-bg: rgba(249, 112, 102, 0.12);
+  --shadow: rgba(0, 0, 0, 0.55);
+  --scrim: rgba(17, 17, 16, 0.72);
+  --canvas: #0a0a09;
+  --ok: #47cd89;
+  --ok-bg: rgba(71, 205, 137, 0.12);
+  --warn: #fdb022;
+  --warn-bg: rgba(253, 176, 34, 0.12);
+  --overlay: rgba(0, 0, 0, 0.6);
+  color-scheme: dark;
+}
+
+/* ── The dashboard, light. Unchanged values. ────────────────────────────── */
+[data-area="admin"][data-theme="light"] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --ink: #111110;
+  --muted: #565650;
+  --line: #eaeae7;
+  --rule-strong: #111110;
+  --control: #111110;
+  --chip: #f2f2f0;
+  --soft: #f8f8f6;
+  --field: #8c8b85;
+
+  --accent: #111110;
+  --accent-2: #2a2a27;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(255, 255, 255, 0.16);
+  /* The dashboard has no green text; it is given the "On" green so the token
+     resolves to something sensible if it is ever reached from in there. */
+  --green-text: #067647;
+
+  --shimmer: rgba(255, 255, 255, 0.7);
+  --ring: rgba(17, 17, 16, 0.08);
+  --danger: #b42318;
+  --danger-bg: #fef1f0;
+  --shadow: rgba(17, 17, 16, 0.14);
+  --scrim: rgba(255, 255, 255, 0.72);
+  --canvas: #f3f3f1;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
+  --overlay: rgba(17, 17, 16, 0.32);
+  color-scheme: light;
+}
+
+/* ── The dashboard, dark. Unchanged values. ─────────────────────────────── */
+[data-area="admin"][data-theme="dark"] {
+  --bg: #111110;
+  --surface: #1a1a18;
+  --ink: #f3f1eb;
+  --muted: #a9a8a2;
+  --line: #2a2a27;
+  --rule-strong: #2e2e2b;
+  --control: #8c8b85;
+  --chip: #262624;
+  --soft: #161614;
+  --field: #6b6a65;
+
   --accent: #f3f1eb;
   --accent-2: #ffffff;
   --on-accent: #111110;
   --accent-soft: rgba(17, 17, 16, 0.1);
+  --green-text: #47cd89;
+
+  --shimmer: rgba(255, 255, 255, 0.06);
+  --ring: rgba(243, 241, 235, 0.1);
+  --danger: #f97066;
+  --danger-bg: rgba(249, 112, 102, 0.12);
   --shadow: rgba(0, 0, 0, 0.55);
   --scrim: rgba(17, 17, 16, 0.72);
   --canvas: #0a0a09;
-  --soft: #161614;
   --ok: #47cd89;
   --ok-bg: rgba(71, 205, 137, 0.12);
   --warn: #fdb022;
@@ -79,7 +161,10 @@
 }
 
 :root {
+  /* Latin everywhere. The Arabic face is added in front of this under
+     html[lang="ar"], in globals.css. */
   --font-sans: "Instrument Sans", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-arabic: "IBM Plex Sans Arabic";
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1); /* hover, press, reveals */
   --ease-inout: cubic-bezier(0.65, 0, 0.35, 1); /* open/close, theme swap */

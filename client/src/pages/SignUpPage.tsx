@@ -1,4 +1,3 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -14,55 +13,58 @@ import { PasswordField } from "../components/auth/PasswordField";
 import { SubmitButton } from "../components/auth/SubmitButton";
 import { TextField } from "../components/auth/TextField";
 import { signUpSchema, type SignUpValues } from "../features/auth/auth.schemas";
+import {
+  useLocalisedResolver,
+  useRevalidateOnLanguageChange,
+} from "../features/auth/use-localised-form";
 import { useAuth } from "../features/auth/useAuth";
 import { useServerError } from "../features/auth/use-server-error";
 import { devicesFrom, isDeviceLimit } from "../features/auth/devices.api";
-import { safeNextPath } from "../lib/safe-next";
+import { useI18n } from "../i18n/useI18n";
+import { localisedNext } from "../routes/paths";
+import { useLinks } from "../routes/use-links";
 import { usePageTitle } from "../lib/use-page-title";
 
 export function SignUpPage() {
-  usePageTitle("Create account");
+  const { t, lang } = useI18n();
+  usePageTitle(t.auth.signUp.title);
 
   const { signUp, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const server = useServerError();
   const { capture, clear } = server;
+  const { to } = useLinks();
 
-  /**
-   * Where to go once the server has accepted the credentials.
-   *
-   * A device limit is not a failed sign-in: the password was right and
-   * the refusal came with both the list of devices and a challenge
-   * cookie. The list travels in router state rather than the URL —
-   * it is about the account, and it has no business in history or in a
-   * shared link.
-   */
+  /** See SignInPage: a device limit is a redirect, not a form error. */
   const afterCredentials = useCallback(
     async (error: unknown): Promise<void> => {
       if (!isDeviceLimit(error)) {
         capture(error);
         return;
       }
-      await navigate("/devices", {
+      await navigate(to("devices"), {
         replace: true,
-        state: { devices: devicesFrom(error), next: safeNextPath(params.get("next")) },
+        state: { devices: devicesFrom(error), next: localisedNext(lang, params.get("next")) },
       });
     },
-    [capture, navigate, params],
+    [capture, navigate, params, lang, to],
   );
 
   const {
     register,
     handleSubmit,
     getValues,
-    formState: { errors, isSubmitting },
+    trigger,
+    formState: { errors, isSubmitting, isSubmitted },
   } = useForm<SignUpValues>({
-    resolver: zodResolver(signUpSchema),
+    resolver: useLocalisedResolver<SignUpValues>(signUpSchema),
     mode: "onSubmit",
     reValidateMode: "onChange",
     defaultValues: { name: "", email: "", password: "" },
   });
+
+  useRevalidateOnLanguageChange(trigger, isSubmitted);
 
   const onSubmit = handleSubmit(async (values) => {
     clear();
@@ -72,7 +74,7 @@ export function SignUpPage() {
         email: values.email.trim(),
         password: values.password,
       });
-      await navigate(safeNextPath(params.get("next")), { replace: true });
+      await navigate(localisedNext(lang, params.get("next")), { replace: true });
     } catch (error) {
       await afterCredentials(error);
     }
@@ -84,33 +86,28 @@ export function SignUpPage() {
       void (async () => {
         try {
           await signInWithGoogle(credential);
-          await navigate(safeNextPath(params.get("next")), { replace: true });
+          await navigate(localisedNext(lang, params.get("next")), { replace: true });
         } catch (error) {
           await afterCredentials(error);
         }
       })();
     },
-    // clear is stable; `server` itself is rebuilt each render.
-    [signInWithGoogle, navigate, params, clear, afterCredentials],
+    [signInWithGoogle, navigate, params, clear, afterCredentials, lang],
   );
 
   const next = params.get("next");
 
   function signInHref(withEmail: boolean): string {
-    const query = new URLSearchParams();
-    if (withEmail) {
-      const email = getValues("email").trim();
-      if (email) query.set("email", email);
-    }
-    if (next) query.set("next", next);
-    const suffix = query.toString();
-    return suffix ? `/login?${suffix}` : "/login";
+    return to("login", {
+      email: withEmail ? getValues("email").trim() : null,
+      next,
+    });
   }
 
   return (
     <>
-      <h1 className={AUTH_HEADING}>Create your account</h1>
-      <p className={AUTH_SUBHEADING}>One account for the course, on up to two devices.</p>
+      <h1 className={AUTH_HEADING}>{t.auth.signUp.heading}</h1>
+      <p className={AUTH_SUBHEADING}>{t.auth.signUp.subheading}</p>
 
       <form
         onSubmit={(event) => void onSubmit(event)}
@@ -124,9 +121,9 @@ export function SignUpPage() {
 
         <TextField
           id="name"
-          label="Full name"
+          label={t.auth.fields.name}
           type="text"
-          placeholder="Your name"
+          placeholder={t.auth.fields.namePlaceholder}
           autoComplete="name"
           error={errors.name?.message ?? server.fieldError("name")}
           {...register("name")}
@@ -135,9 +132,9 @@ export function SignUpPage() {
         <div className="mt-[18px]">
           <TextField
             id="email"
-            label="Email"
+            label={t.auth.fields.email}
             type="email"
-            placeholder="you@example.com"
+            placeholder={t.auth.fields.emailPlaceholder}
             autoComplete="email"
             error={errors.email?.message ?? server.fieldError("email")}
             errorAction={
@@ -146,7 +143,7 @@ export function SignUpPage() {
                   to={signInHref(true)}
                   className="font-semibold text-ink underline underline-offset-2"
                 >
-                  Sign in instead
+                  {t.auth.signUp.signInInstead}
                 </Link>
               ) : null
             }
@@ -157,40 +154,47 @@ export function SignUpPage() {
         <div className="mt-[18px]">
           <PasswordField
             id="password"
-            label="Password"
-            placeholder="At least 8 characters"
+            label={t.auth.fields.password}
+            placeholder={t.auth.fields.passwordMinPlaceholder}
             autoComplete="new-password"
-            hint="Use at least 8 characters."
+            hint={t.auth.fields.passwordHint}
             error={errors.password?.message ?? server.fieldError("password")}
             {...register("password")}
           />
         </div>
 
         <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel="Creating account…">
-            Create account
+          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.signUp.pending}>
+            {t.auth.signUp.submit}
           </SubmitButton>
         </div>
 
         <p className="mt-4 text-center text-[12.5px] leading-[1.5] text-muted">
-          By creating an account you agree to the{" "}
-          <Link to="/terms" className="text-ink underline underline-offset-2">
-            Terms
-          </Link>{" "}
-          and{" "}
-          <Link to="/privacy" className="text-ink underline underline-offset-2">
-            Privacy policy
-          </Link>
-          .
+          {t.auth.signUp.termsLead} <LegalName>{t.auth.signUp.terms}</LegalName>{" "}
+          {t.auth.signUp.termsAnd} <LegalName>{t.auth.signUp.privacy}</LegalName>
+          {t.auth.signUp.termsTail}
         </p>
       </form>
 
       <p className={`mt-6 ${AUTH_ALT_LINE}`}>
-        Already have an account?{" "}
+        {t.auth.signUp.haveAccount}{" "}
         <Link to={signInHref(false)} className={AUTH_INLINE_LINK}>
-          Sign in
+          {t.auth.signUp.signIn}
         </Link>
       </p>
     </>
   );
+}
+
+/**
+ * The terms and the privacy policy, named but not linked.
+ *
+ * Neither page exists yet. A link to a page that is not there would be worse
+ * than none at all on this line in particular: it is the line someone reads
+ * when they want to know what they are agreeing to. They are named in
+ * emphasis so the sentence still reads, and become links in the stage that
+ * writes the two pages — see config/site.ts, which already holds their slots.
+ */
+function LegalName({ children }: { children: string }) {
+  return <span className="font-medium text-ink">{children}</span>;
 }

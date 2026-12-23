@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthLayout } from "../src/components/layout/AuthLayout";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import type { GoogleIdApi } from "../src/lib/google-identity";
 import { SignInPage } from "../src/pages/SignInPage";
@@ -61,15 +62,17 @@ function fakeApi({ paints = true } = {}) {
 
 function renderLogin() {
   return render(
-    <MemoryRouter initialEntries={["/login"]}>
+    <MemoryRouter initialEntries={["/en/login"]}>
       <ThemeProvider>
-        <AuthProvider>
+        <WithLanguage>
+          <AuthProvider>
           <Routes>
             <Route element={<AuthLayout />}>
-              <Route path="/login" element={<SignInPage />} />
+              <Route path="/en/login" element={<SignInPage />} />
             </Route>
           </Routes>
         </AuthProvider>
+        </WithLanguage>
       </ThemeProvider>
     </MemoryRouter>,
   );

@@ -1,0 +1,276 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Footer } from "../src/components/layout/Footer";
+import { Navbar } from "../src/components/layout/Navbar";
+import { AuthProvider } from "../src/features/auth/AuthProvider";
+import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import type { Lang } from "../src/i18n/lang";
+import { resetRefreshState } from "../src/lib/api";
+import { WithLanguage } from "./helpers/i18n";
+
+/** Both states of the bar: a visitor, and someone signed in. */
+
+const USER = {
+  id: "u1",
+  name: "Youssef Hassan",
+  email: "youssef@example.com",
+  avatarUrl: null,
+  role: "STUDENT",
+  emailVerified: true,
+};
+
+function mockSession(user: typeof USER | null) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/auth/me") && user) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "no" } }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }),
+  );
+}
+
+function renderChrome(lang: Lang = "en", at = `/${lang}`) {
+  return render(
+    <MemoryRouter initialEntries={[at]}>
+      <ThemeProvider>
+        <WithLanguage lang={lang}>
+          <AuthProvider>
+            <Navbar />
+            <Footer />
+            <Routes>
+              <Route path="/:lang" element={<p>home</p>} />
+              <Route path="/:lang/login" element={<p>sign in</p>} />
+              <Route path="/:lang/account" element={<p>account</p>} />
+            </Routes>
+          </AuthProvider>
+        </WithLanguage>
+      </ThemeProvider>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  resetRefreshState();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the bar, signed out", () => {
+  beforeEach(() => mockSession(null));
+
+  it("offers sign in, enrol, and both switches", async () => {
+    renderChrome("en");
+
+    expect(await screen.findAllByRole("link", { name: "Sign in" })).not.toHaveLength(0);
+    expect(screen.getAllByRole("link", { name: "Enrol now" })).not.toHaveLength(0);
+    expect(screen.getAllByRole("link", { name: "العربية" })).not.toHaveLength(0);
+    expect(screen.getAllByRole("switch", { name: "Dark theme" })).not.toHaveLength(0);
+  });
+
+  it("shows no account menu", async () => {
+    renderChrome("en");
+    await screen.findAllByRole("link", { name: "Sign in" });
+
+    expect(screen.queryByRole("button", { name: /My account/ })).not.toBeInTheDocument();
+  });
+
+  it("states the launch offer without linking anywhere", async () => {
+    renderChrome("en");
+
+    const strip = await screen.findByText(/Launch offer/);
+    expect(strip).toHaveTextContent("EGP 4,000");
+    expect(strip).toHaveTextContent("6,000");
+    expect(strip).toHaveTextContent("for the first 50 students");
+    expect(within(strip.closest("div")!).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("writes the offer in Arabic with Western digits", async () => {
+    renderChrome("ar");
+
+    const strip = await screen.findByText(/عرض الإطلاق/);
+    expect(strip).toHaveTextContent("4,000 جنيه");
+    expect(strip).toHaveTextContent("لأول 50 مشترك");
+    expect(strip.textContent).not.toMatch(/[\u0660-\u0669]/);
+  });
+
+  it("names the four sections in the bar and the fifth in the phone menu", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    await screen.findAllByRole("link", { name: "Sign in" });
+    for (const label of ["Gallery", "Instructor", "Pricing"]) {
+      expect(screen.getAllByRole("link", { name: label })).not.toHaveLength(0);
+    }
+
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.getAllByRole("link", { name: "FAQ" })).not.toHaveLength(0);
+  });
+});
+
+describe("the curriculum menu", () => {
+  beforeEach(() => mockSession(null));
+
+  it("opens on the button and lists the eight modules", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    const button = await screen.findByRole("button", { name: /Curriculum/ });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("AI Video Production")).toBeInTheDocument();
+    expect(screen.getByText("8 modules, from the basics to your first client")).toBeInTheDocument();
+  });
+
+  it("closes on Escape and gives focus back to the button", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    const button = await screen.findByRole("button", { name: /Curriculum/ });
+    await user.click(button);
+    expect(screen.getByText("AI Video Production")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(button).toHaveAttribute("aria-expanded", "false"));
+    expect(screen.queryByText("AI Video Production")).not.toBeInTheDocument();
+    expect(button).toHaveFocus();
+  });
+
+  it("closes on a click outside", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    const button = await screen.findByRole("button", { name: /Curriculum/ });
+    await user.click(button);
+    expect(screen.getByText("AI Video Production")).toBeInTheDocument();
+
+    await user.click(document.body);
+    await waitFor(() => expect(screen.queryByText("AI Video Production")).not.toBeInTheDocument());
+  });
+
+  it("is in Arabic on an Arabic page", async () => {
+    const user = userEvent.setup();
+    renderChrome("ar");
+
+    await user.click(await screen.findByRole("button", { name: /محتوى البرنامج/ }));
+    expect(screen.getByText("إنتاج الفيديو بالذكاء الاصطناعي")).toBeInTheDocument();
+  });
+});
+
+describe("the bar, signed in", () => {
+  beforeEach(() => mockSession(USER));
+
+  it("replaces the switches and sign-in with the account button", async () => {
+    renderChrome("en");
+
+    expect(await screen.findByRole("button", { name: /My account/ })).toBeInTheDocument();
+    // Scoped to the bar: the footer has a "Sign in" of its own, and it stays.
+    const bar = screen.getByRole("banner");
+    expect(within(bar).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    // Enrol stays.
+    expect(within(bar).getAllByRole("link", { name: "Enrol now" })).not.toHaveLength(0);
+  });
+
+  /** The rule: the account is its email address and nothing else. */
+  it("shows the email and never the name", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    await user.click(await screen.findByRole("button", { name: /My account/ }));
+
+    expect(screen.getByText("youssef@example.com")).toBeInTheDocument();
+    expect(screen.queryByText(/Youssef/)).not.toBeInTheDocument();
+    expect(screen.queryByText("YH")).not.toBeInTheDocument();
+  });
+
+  it("carries the language and theme switches inside the menu", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    await user.click(await screen.findByRole("button", { name: /My account/ }));
+
+    expect(screen.getByRole("link", { name: /Language/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("switch", { name: /Dark theme/ })).not.toHaveLength(0);
+    expect(screen.getByRole("button", { name: /Sign out/ })).toBeInTheDocument();
+  });
+
+  /** The page does not exist yet, so the entry is left out rather than dead. */
+  it("leaves Payments out", async () => {
+    const user = userEvent.setup();
+    renderChrome("en");
+
+    await user.click(await screen.findByRole("button", { name: /My account/ }));
+    expect(screen.queryByText("Payments")).not.toBeInTheDocument();
+  });
+});
+
+describe("the footer", () => {
+  beforeEach(() => mockSession(null));
+
+  it("names the columns that have somewhere to go", async () => {
+    renderChrome("en");
+
+    expect(await screen.findByRole("navigation", { name: "Course" })).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Help" })).toBeInTheDocument();
+  });
+
+  /** Neither has a real address yet, so neither is drawn. */
+  it("leaves out the socials and the legal column until they exist", async () => {
+    renderChrome("en");
+
+    await screen.findByRole("navigation", { name: "Course" });
+    expect(screen.queryByRole("navigation", { name: "Legal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Instagram" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "WhatsApp" })).not.toBeInTheDocument();
+  });
+
+  it("points sign-in at the sign-in page, in this language", async () => {
+    renderChrome("ar");
+
+    const help = await screen.findByRole("navigation", { name: "المساعدة" });
+    expect(within(help).getByRole("link", { name: "تسجيل الدخول" })).toHaveAttribute(
+      "href",
+      "/ar/login",
+    );
+  });
+
+  /**
+   * A year is not a quantity. Running it through the number formatter, which
+   * is what every other figure on the page needs, prints "2,026".
+   */
+  it("writes the year plainly, in Western digits, in both languages", async () => {
+    const year = String(new Date().getFullYear());
+
+    renderChrome("ar");
+    const arabic = await screen.findByText(/كل الحقوق محفوظة/);
+    expect(arabic).toHaveTextContent(year);
+    expect(arabic.textContent).not.toMatch(/[\u0660-\u0669]/);
+    expect(arabic.textContent).not.toContain(",");
+
+    cleanup();
+
+    renderChrome("en");
+    const english = await screen.findByText(/All rights reserved/);
+    expect(english).toHaveTextContent(year);
+    expect(english.textContent).not.toContain(",");
+  });
+});

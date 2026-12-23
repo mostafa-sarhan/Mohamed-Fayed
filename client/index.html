@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-GB" data-theme="light">
+<html lang="ar" dir="rtl" data-theme="light" data-area="site">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -9,8 +9,8 @@
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <!-- One tag, kept in step with the active theme (not with the OS). -->
-    <meta name="theme-color" content="#FFFFFF" />
+    <!-- One tag, kept in step with the active theme and area (not with the OS). -->
+    <meta name="theme-color" content="#F3F1EB" />
 
     <link
       rel="preload"
@@ -20,19 +20,69 @@
       crossorigin
     />
     <script>
-      // Sets the theme before first paint, so there is no flash of the wrong one.
-      // The visitor's choice wins; otherwise light. The OS setting is not consulted.
+      /*
+       * Language, direction, theme and palette, all before the first paint.
+       *
+       * Everything here is read from the address, which is why it can run this
+       * early: the language is the first segment of every public route, and
+       * /admin is its own area. Doing it in React instead would mean the first
+       * frame is drawn left-to-right in the wrong palette and then corrected,
+       * which is exactly the flash this avoids.
+       *
+       * Keep in step with src/i18n/lang.ts, src/i18n/storage.ts,
+       * src/features/theme/theme.ts and src/routes/paths.ts.
+       */
       (function () {
-        var theme = "light";
-        try {
-          var stored = localStorage.getItem("theme");
-          if (stored === "light" || stored === "dark") theme = stored;
-        } catch (e) {
-          /* storage blocked; light it is */
+        var root = document.documentElement;
+        var segment = location.pathname.split("/")[1] || "";
+        var isAdmin = segment === "admin";
+
+        function stored(key, a, b) {
+          try {
+            var value = localStorage.getItem(key);
+            return value === a || value === b ? value : null;
+          } catch (e) {
+            return null; /* private mode or storage blocked */
+          }
         }
-        document.documentElement.dataset.theme = theme;
+
+        /* The dashboard is English and left to right, whatever the site is in.
+           Elsewhere: the language in the address, or the remembered one for
+           "/" and the old language-less addresses, which are about to be
+           redirected to exactly that language. */
+        var lang = isAdmin
+          ? "en"
+          : segment === "ar" || segment === "en"
+            ? segment
+            : stored("lang", "ar", "en") || "ar";
+
+        var theme = stored("theme", "light", "dark") || "light";
+
+        root.lang = lang;
+        root.dir = !isAdmin && lang === "ar" ? "rtl" : "ltr";
+        root.dataset.theme = theme;
+        root.dataset.area = isAdmin ? "admin" : "site";
+
+        /* The dashboard keeps the white it has always had; the public site is
+           cream. Both go black in the dark theme. */
+        var colour = theme === "dark" ? "#111110" : isAdmin ? "#FFFFFF" : "#F3F1EB";
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute("content", theme === "dark" ? "#111110" : "#FFFFFF");
+        if (meta) meta.setAttribute("content", colour);
+
+        /* The Arabic face is a quarter of a megabyte and no English page ever
+           draws a glyph from it, so it is fetched only where it is used. The
+           @font-face rule is declared for both — a browser downloads a face
+           only when something matches it — and this preload is what stops the
+           Arabic one arriving a round trip late on the pages that do. */
+        if (!isAdmin && lang === "ar") {
+          var preload = document.createElement("link");
+          preload.rel = "preload";
+          preload.as = "font";
+          preload.type = "font/woff2";
+          preload.href = "/fonts/IBMPlexSansArabic-Regular.woff2";
+          preload.crossOrigin = "anonymous";
+          document.head.appendChild(preload);
+        }
       })();
     </script>
   </head>

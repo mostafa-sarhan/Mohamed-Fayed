@@ -1,57 +1,60 @@
 import { z } from "zod";
+import type { Dictionary } from "../../i18n/types";
 
 /**
  * The client's copy of the server's rules.
  *
- * It exists to answer quickly and in place, not to decide anything: the server
- * validates every request again and its answer wins. Keep these in step with
- * server/src/modules/auth/auth.schema.ts — when they drift, the server returns
- * 422 and the form falls back to its per-field wording.
+ * It exists to answer quickly and in place, not to decide anything: the
+ * server validates every request again and its answer wins. Keep these in
+ * step with server/src/modules/auth/auth.schema.ts — when they drift, the
+ * server returns 422 and the form falls back to its per-field wording.
+ *
+ * Each schema is built from the dictionary rather than carrying its messages,
+ * so the same rule can complain in either language. The forms rebuild theirs
+ * when the language changes and re-run validation, which is what lets a
+ * message that is already on screen change language with the page.
  */
 
-const email = z
-  .string()
-  .trim()
-  .min(1, "Enter your email address.")
-  .pipe(z.email("Enter a valid email address."));
+type Messages = Dictionary["auth"]["validation"];
 
-export const signInSchema = z.object({
-  email,
-  /**
-   * Required, and nothing more. Telling someone at sign-in that their password
-   * is too short would confirm the length rule to anyone guessing, and would
-   * be wrong anyway for an account made before the rule existed. A password
-   * that does not match is simply wrong.
-   */
-  password: z.string().min(1, "Enter your password."),
-});
+function emailField(m: Messages) {
+  return z.string().trim().min(1, m.emailRequired).pipe(z.email(m.emailInvalid));
+}
 
-export const signUpSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Use at least 2 characters.")
-    .max(80, "Use at most 80 characters."),
-  email,
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters.")
-    .max(128, "Use at most 128 characters."),
-});
+export function signInSchema(m: Messages) {
+  return z.object({
+    email: emailField(m),
+    /**
+     * Required, and nothing more. Telling someone at sign-in that their
+     * password is too short would confirm the length rule to anyone guessing,
+     * and would be wrong anyway for an account made before the rule existed.
+     * A password that does not match is simply wrong.
+     */
+    password: z.string().min(1, m.passwordRequired),
+  });
+}
 
-export type SignInValues = z.input<typeof signInSchema>;
-export type SignUpValues = z.input<typeof signUpSchema>;
+export function signUpSchema(m: Messages) {
+  return z.object({
+    name: z.string().trim().min(2, m.nameTooShort).max(80, m.nameTooLong),
+    email: emailField(m),
+    password: z.string().min(8, m.passwordTooShort).max(128, m.passwordTooLong),
+  });
+}
 
 /** Just the address: the server decides whether anything is sent. */
-export const forgotPasswordSchema = z.object({ email });
+export function forgotPasswordSchema(m: Messages) {
+  return z.object({ email: emailField(m) });
+}
 
-export const resetPasswordSchema = z.object({
-  /** The same floor and ceiling as sign-up — a password is a password. */
-  password: z
-    .string()
-    .min(8, "Use at least 8 characters.")
-    .max(128, "Use at most 128 characters."),
-});
+export function resetPasswordSchema(m: Messages) {
+  return z.object({
+    /** The same floor and ceiling as sign-up — a password is a password. */
+    password: z.string().min(8, m.passwordTooShort).max(128, m.passwordTooLong),
+  });
+}
 
-export type ForgotPasswordValues = z.input<typeof forgotPasswordSchema>;
-export type ResetPasswordValues = z.input<typeof resetPasswordSchema>;
+export type SignInValues = z.input<ReturnType<typeof signInSchema>>;
+export type SignUpValues = z.input<ReturnType<typeof signUpSchema>>;
+export type ForgotPasswordValues = z.input<ReturnType<typeof forgotPasswordSchema>>;
+export type ResetPasswordValues = z.input<ReturnType<typeof resetPasswordSchema>>;

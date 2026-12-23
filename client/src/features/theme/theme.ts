@@ -3,11 +3,23 @@ export type Theme = "light" | "dark";
 /** Shared with the inline script in index.html — keep both in step. */
 const STORAGE_KEY = "theme";
 
-/** The browser chrome colour for each theme, mirrored into <meta name="theme-color">. */
-const THEME_COLOUR: Record<Theme, string> = {
-  light: "#FFFFFF",
-  dark: "#111110",
+/**
+ * The browser chrome colour, mirrored into <meta name="theme-color">.
+ *
+ * It follows the palette, so it has to follow the area as well: the public
+ * site opens on cream and the dashboard on white. Both go black in the dark
+ * theme. Keep in step with the inline script in index.html and with
+ * styles/tokens.css — the three say the same thing in three places because
+ * the first of them has to run before any module is parsed.
+ */
+const THEME_COLOUR: Record<"site" | "admin", Record<Theme, string>> = {
+  site: { light: "#F3F1EB", dark: "#111110" },
+  admin: { light: "#FFFFFF", dark: "#111110" },
 };
+
+function currentArea(): "site" | "admin" {
+  return document.documentElement.dataset["area"] === "admin" ? "admin" : "site";
+}
 
 function isTheme(value: unknown): value is Theme {
   return value === "light" || value === "dark";
@@ -40,7 +52,7 @@ export function applyTheme(theme: Theme): void {
   document.documentElement.dataset["theme"] = theme;
 
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", THEME_COLOUR[theme]);
+  if (meta) meta.setAttribute("content", THEME_COLOUR[currentArea()][theme]);
 
   try {
     localStorage.setItem(STORAGE_KEY, theme);

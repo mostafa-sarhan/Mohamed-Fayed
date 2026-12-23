@@ -1,14 +1,21 @@
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/useI18n";
+import { useLinks } from "../../routes/use-links";
+import { BackArrow } from "./BackArrow";
 
-/** "← Back to sign in", the quiet way off these pages. */
-export function BackToSignIn({ label = "← Back to sign in" }: { label?: string }) {
+/** The quiet way off these pages, back to the sign-in form. */
+export function BackToSignIn() {
+  const { t } = useI18n();
+  const { to } = useLinks();
+
   return (
     <p className="mt-7 text-center text-[14px] text-muted">
       <Link
-        to="/login"
-        className="font-medium text-muted transition-colors duration-200 hover:text-ink"
+        to={to("login")}
+        className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors duration-200 hover:text-ink"
       >
-        {label}
+        <BackArrow />
+        {t.auth.backToSignIn}
       </Link>
     </p>
   );

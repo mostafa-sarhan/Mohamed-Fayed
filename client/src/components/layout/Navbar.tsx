@@ -1,237 +1,426 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { ThemeToggle } from "./ThemeToggle";
-import { BRAND_NAME, ENROL_HREF, MAIN_LINKS, SECTION_IDS, type SectionId } from "./nav-links";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { OFFER } from "../../config/site";
+import { useAuth } from "../../features/auth/useAuth";
+import { useI18n } from "../../i18n/useI18n";
+import { formatNumber } from "../../lib/relative-time";
+import { useLinks } from "../../routes/use-links";
+import { ENROL_SECTION } from "../../routes/sections";
+import { AccountMenu } from "./AccountMenu";
+import { CurriculumMenu } from "./CurriculumMenu";
+import { LanguageButton } from "./LanguageButton";
+import { LaunchStrip } from "./LaunchStrip";
+import {
+  ArrowIcon,
+  ChevronIcon,
+  CloseIcon,
+  MenuIcon,
+  PersonIcon,
+} from "./nav-icons";
+import { NAV_ITEMS } from "./nav-items";
+import { SiteThemeToggle } from "./SiteThemeToggle";
+import { useActiveSection } from "./use-active-section";
+import { useDismissable } from "./use-dismissable";
+import { useHideOnScroll } from "./use-hide-on-scroll";
 
-const ArrowIcon = ({ size = 14, width = 1.6 }: { size?: number; width?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true">
-    <path
-      d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={width}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
+const PILL =
+  "inline-flex h-11 items-center justify-center rounded-[10px] px-3 xl:px-5 text-[15px] font-semibold whitespace-nowrap transition-colors duration-200";
+const OUTLINE = `${PILL} border border-field hover:bg-chip`;
+const FILLED = `${PILL} bg-accent text-on-accent hover:bg-accent-2`;
 
-/**
- * Highlights whichever section is in view. Only runs on the home page; on any
- * other route nothing is current.
- */
-function useActiveSection(enabled: boolean): SectionId | null {
-  const [active, setActive] = useState<SectionId | null>(null);
+/** The enrol button: filled, with the arrow that turns around in Arabic. */
+function EnrolButton({
+  onClick,
+  className = "",
+}: {
+  onClick?: () => void;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const { section } = useLinks();
 
-  useEffect(() => {
-    if (!enabled) {
-      setActive(null);
-      return;
-    }
-
-    const sections = SECTION_IDS.map((id) => document.getElementById(id)).filter(
-      (element): element is HTMLElement => element !== null,
-    );
-    if (sections.length === 0) return;
-
-    const ratios = new Map<string, number>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          ratios.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
-        }
-        let best: SectionId | null = null;
-        let bestRatio = 0;
-        for (const id of SECTION_IDS) {
-          const ratio = ratios.get(id) ?? 0;
-          if (ratio > bestRatio) {
-            bestRatio = ratio;
-            best = id;
-          }
-        }
-        setActive(best);
-      },
-      // Discount the sticky bar at the top and the bottom half of the viewport,
-      // so the section you are reading is the one that counts.
-      { rootMargin: "-76px 0px -45% 0px", threshold: [0, 0.2, 0.5, 0.8, 1] },
-    );
-
-    sections.forEach((section) => observer.observe(section));
-    return () => observer.disconnect();
-  }, [enabled]);
-
-  return active;
+  return (
+    <Link
+      to={section(ENROL_SECTION)}
+      onClick={onClick}
+      className={`${FILLED} group gap-2 rounded-xl pe-[5px] ps-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_10px_20px_-12px_var(--accent)] xl:gap-3.5 xl:ps-5 ${className}`}
+    >
+      <span>{t.nav.enrol}</span>
+      <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-accent-soft transition-transform duration-300 ease-out group-hover:translate-x-[3px] rtl:group-hover:-translate-x-[3px]">
+        <ArrowIcon />
+      </span>
+    </Link>
+  );
 }
 
 export function Navbar() {
+  const { t, locale } = useI18n();
+  const { to, section } = useLinks();
   const location = useLocation();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const activeSection = useActiveSection(location.pathname === "/");
+  const navigate = useNavigate();
+  const { status, user, signOut } = useAuth();
 
-  // Close on route change.
+  const [curriculumOpen, setCurriculumOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [barHasFocus, setBarHasFocus] = useState(false);
+
+  const curriculumId = useId();
+  const accountId = useId();
+  const sheetId = useId();
+
+  const curriculumButton = useRef<HTMLButtonElement>(null);
+  const curriculumPanel = useRef<HTMLDivElement>(null);
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const accountPanel = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const sheetPanel = useRef<HTMLDivElement>(null);
+
+  const closeCurriculum = useCallback(() => setCurriculumOpen(false), []);
+  const closeAccount = useCallback(() => setAccountOpen(false), []);
+  const closeSheet = useCallback(() => setSheetOpen(false), []);
+
+  useDismissable({
+    open: curriculumOpen,
+    close: closeCurriculum,
+    container: curriculumPanel,
+    trigger: curriculumButton,
+  });
+  useDismissable({
+    open: accountOpen,
+    close: closeAccount,
+    container: accountPanel,
+    trigger: accountButton,
+  });
+  useDismissable({
+    open: sheetOpen,
+    close: closeSheet,
+    container: sheetPanel,
+    trigger: menuButton,
+  });
+
+  const activeSection = useActiveSection(
+    location.hash === "" || location.hash.length > 1,
+  );
+
+  // Every menu closes on a move, including a move to the same page in the
+  // other language — the switch is in two of them.
   useEffect(() => {
-    setMenuOpen(false);
+    setCurriculumOpen(false);
+    setAccountOpen(false);
+    setSheetOpen(false);
   }, [location.pathname, location.hash]);
 
-  // Escape closes; the body does not scroll behind the sheet.
+  // The page does not scroll behind the phone sheet.
   useEffect(() => {
-    if (!menuOpen) return;
-
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape") return;
-      setMenuOpen(false);
-      // The sheet becomes inert, so focus inside it would be dropped on the
-      // body. Hand it back to the button that opened it.
-      menuButtonRef.current?.focus();
-    };
-    document.addEventListener("keydown", onKeyDown);
-
-    const previousOverflow = document.body.style.overflow;
+    if (!sheetOpen) return;
+    const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-
     return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.body.style.overflow = previousOverflow;
+      document.body.style.overflow = previous;
     };
-  }, [menuOpen]);
+  }, [sheetOpen]);
 
-  const isCurrent = (sectionId?: SectionId): boolean =>
-    sectionId !== undefined && sectionId === activeSection;
+  const anyMenuOpen = curriculumOpen || accountOpen || sheetOpen;
+  const hidden = useHideOnScroll(anyMenuOpen || barHasFocus);
+
+  const signedIn = status === "authenticated" && user !== null;
+
+  const onSignOut = useCallback(() => {
+    setAccountOpen(false);
+    setSheetOpen(false);
+    void (async () => {
+      await signOut();
+      await navigate(to("login"), { replace: true });
+    })();
+  }, [signOut, navigate, to]);
+
+  const desktopItems = NAV_ITEMS.filter((item) => !item.phoneOnly);
 
   return (
     <>
-      {/* ---- Desktop (≥ 900px) ---------------------------------------- */}
-      <header className="sticky top-0 z-40 hidden h-[76px] grid-cols-[1fr_auto_1fr] items-center border-b border-line bg-bg px-[72px] [transition:background-color_.35s,border-color_.35s] nav:grid">
-        <Link
-          to="/"
-          className="justify-self-start text-[18px] font-semibold tracking-[-0.025em]"
-        >
-          {BRAND_NAME}
-        </Link>
-
-        <nav aria-label="Main" className="flex gap-1 text-[15px]">
-          {MAIN_LINKS.map((link) => (
-            <Link
-              key={link.href}
-              to={link.href}
-              {...(isCurrent(link.sectionId) ? { "aria-current": "true" as const } : {})}
-              className={`inline-flex h-10 items-center rounded-[10px] px-[14px] font-medium [transition:background-color_.2s,color_.2s] hover:bg-chip hover:text-ink ${
-                isCurrent(link.sectionId) ? "text-ink" : "text-muted"
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="flex items-center justify-self-end gap-3">
-          <ThemeToggle />
-          <Link
-            to={ENROL_HREF}
-            className="group inline-flex h-11 items-center gap-3 whitespace-nowrap rounded-full bg-accent pl-5 pr-1.5 text-[15px] font-semibold text-on-accent transition-colors duration-200 hover:bg-accent-2"
-          >
-            Enrol now
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-accent-soft transition-transform duration-300 ease-out group-hover:translate-x-[3px]">
-              <ArrowIcon />
-            </span>
-          </Link>
-        </div>
-      </header>
-
-      {/* ---- Phone (< 900px) ------------------------------------------ */}
-      <header className="sticky top-0 z-40 nav:hidden">
-        <div className="relative z-20 flex h-[68px] items-center justify-between border-b border-line bg-bg pl-5 pr-3 [transition:background-color_.35s,border-color_.35s]">
-          <Link to="/" className="text-[17px] font-semibold tracking-[-0.025em]">
-            {BRAND_NAME}
-          </Link>
-
-          <div className="flex items-center gap-2">
-            <Link
-              to={ENROL_HREF}
-              className="inline-flex h-10 items-center whitespace-nowrap rounded-full bg-accent px-4 text-sm font-semibold text-on-accent"
-            >
-              Enrol
-            </Link>
-
-            <button
-              type="button"
-              id="menu-button"
-              ref={menuButtonRef}
-              aria-label={menuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={menuOpen}
-              aria-controls="menu-sheet"
-              onClick={() => setMenuOpen((open) => !open)}
-              className="relative h-11 w-11 cursor-pointer rounded-full border-0 bg-chip"
-            >
-              {[0, 1, 2].map((line) => (
-                <span
-                  key={line}
-                  aria-hidden="true"
-                  className={[
-                    "absolute left-[13px] h-[1.6px] w-[18px] rounded-[2px] bg-ink",
-                    "[transition:transform_.35s_var(--ease-inout),opacity_.2s]",
-                    line === 0 ? "top-[15px]" : line === 1 ? "top-[21px]" : "top-[27px]",
-                    menuOpen && line === 0 ? "translate-y-[6px] rotate-45" : "",
-                    menuOpen && line === 1 ? "opacity-0" : "",
-                    menuOpen && line === 2 ? "-translate-y-[6px] -rotate-45" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                />
-              ))}
-            </button>
-          </div>
-        </div>
-
-        <div
-          id="menu-sheet"
-          className={[
-            "absolute inset-x-0 top-full z-10 rounded-b-[24px] border-b border-line bg-bg p-2 pb-3",
-            "shadow-[0_24px_40px_-28px_var(--shadow)]",
-            "[transition:opacity_.3s,transform_.4s_var(--ease-out)]",
-            menuOpen ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-3 opacity-0",
-          ].join(" ")}
-          {...(menuOpen ? {} : { inert: "" })}
-        >
-          <nav aria-label="Main">
-            {MAIN_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                to={link.href}
-                onClick={() => setMenuOpen(false)}
-                className="flex h-16 items-center justify-between rounded-2xl px-4 text-[28px] font-medium tracking-[-0.04em] transition-colors duration-200 hover:bg-chip"
-              >
-                {link.label}
-                <span className="text-muted">
-                  <ArrowIcon size={18} width={1.4} />
-                </span>
-              </Link>
-            ))}
-          </nav>
-
-          <div className="mx-2 mt-2 flex items-center justify-between border-t border-line px-2 pb-[6px] pt-[14px]">
-            <span className="text-[15px] font-medium text-muted">Appearance</span>
-            <ThemeToggle />
-          </div>
-
-          <Link
-            to={ENROL_HREF}
-            onClick={() => setMenuOpen(false)}
-            className="mx-2 mt-3 grid h-[52px] place-items-center rounded-full bg-accent text-[15px] font-semibold text-on-accent"
-          >
-            Enrol now →
-          </Link>
-        </div>
-      </header>
-
-      <div
-        aria-hidden="true"
-        onClick={() => setMenuOpen(false)}
-        className={`fixed inset-0 z-30 bg-scrim transition-opacity duration-300 nav:hidden ${
-          menuOpen ? "opacity-100" : "pointer-events-none opacity-0"
+      <header
+        // Focus anywhere inside pins the bar in place: it must not slide away
+        // under someone who is tabbing through it.
+        onFocus={() => setBarHasFocus(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setBarHasFocus(false);
+        }}
+        className={`sticky top-0 z-40 [transition:transform_.35s_var(--ease-inout)] motion-reduce:transition-none ${
+          hidden ? "-translate-y-full" : "translate-y-0"
         }`}
-      />
+      >
+        {/* ---- Desktop (≥ 900px) ---------------------------------------- */}
+        <div className="hidden nav:block">
+          <LaunchStrip />
+
+          <div className="relative border-b border-line bg-surface">
+            <div className="relative mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-2 px-4 xl:gap-6 xl:px-20">
+              <Link
+                to={to("home")}
+                className="inline-flex shrink-0 items-center whitespace-nowrap text-lg font-semibold tracking-[-0.02em] xl:text-2xl rtl:tracking-normal"
+              >
+                {t.common.brand}
+              </Link>
+
+              <nav
+                aria-label={t.common.mainNavLabel}
+                className="flex gap-0.5 text-[15px] font-medium xl:gap-3 xl:text-base"
+              >
+                {desktopItems.map((item) => {
+                  const current = activeSection === item.section;
+                  const label = item.label(t);
+                  const classes = `inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-[10px] border-0 bg-transparent px-2 font-medium transition-colors duration-200 hover:bg-chip xl:px-3.5 ${
+                    current ? "font-semibold text-green-text" : ""
+                  }`;
+
+                  if (!item.hasMenu) {
+                    return (
+                      <Link
+                        key={item.section}
+                        to={section(item.section)}
+                        {...(current
+                          ? { "aria-current": "true" as const }
+                          : {})}
+                        className={classes}
+                      >
+                        {label}
+                      </Link>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={item.section}
+                      type="button"
+                      ref={curriculumButton}
+                      aria-expanded={curriculumOpen}
+                      aria-controls={curriculumId}
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setCurriculumOpen((open) => !open);
+                      }}
+                      className={`${classes} cursor-pointer ${curriculumOpen ? "bg-chip" : ""}`}
+                    >
+                      {label}
+                      <ChevronIcon />
+                    </button>
+                  );
+                })}
+              </nav>
+
+              <div className="relative flex shrink-0 items-center gap-1 xl:gap-3">
+                {signedIn ? (
+                  <button
+                    type="button"
+                    ref={accountButton}
+                    aria-expanded={accountOpen}
+                    aria-controls={accountId}
+                    onClick={() => {
+                      setCurriculumOpen(false);
+                      setAccountOpen((open) => !open);
+                    }}
+                    className={`${OUTLINE} cursor-pointer gap-1.5 px-2.5 xl:gap-2 xl:px-3.5`}
+                  >
+                    <PersonIcon />
+                    <span>{t.nav.account.label}</span>
+                    <ChevronIcon />
+                  </button>
+                ) : (
+                  <>
+                    <div className="flex">
+                      <LanguageButton />
+                      <SiteThemeToggle />
+                    </div>
+                    <Link to={to("login")} className={OUTLINE}>
+                      {t.nav.signIn}
+                    </Link>
+                  </>
+                )}
+
+                <EnrolButton />
+
+                {signedIn && accountOpen ? (
+                  <AccountMenu
+                    id={accountId}
+                    ref={accountPanel}
+                    email={user.email}
+                    onSignOut={onSignOut}
+                    onChoose={closeAccount}
+                  />
+                ) : null}
+              </div>
+            </div>
+
+            {curriculumOpen ? (
+              <CurriculumMenu id={curriculumId} ref={curriculumPanel} />
+            ) : null}
+          </div>
+        </div>
+
+        {/* ---- Phone (< 900px) ------------------------------------------ */}
+        <div className="nav:hidden">
+          <div className="relative z-10 border-b border-line bg-surface">
+            <div className="flex h-16 items-center justify-between px-4">
+              <Link
+                to={to("home")}
+                className="text-xl font-semibold tracking-[-0.02em] rtl:tracking-normal"
+              >
+                {t.common.brand}
+              </Link>
+
+              <button
+                type="button"
+                ref={menuButton}
+                aria-label={sheetOpen ? t.common.closeMenu : t.common.openMenu}
+                aria-expanded={sheetOpen}
+                aria-controls={sheetId}
+                onClick={() => setSheetOpen((open) => !open)}
+                className="grid h-[42px] w-[42px] cursor-pointer place-items-center rounded-xl border-0 bg-chip text-ink"
+              >
+                {sheetOpen ? <CloseIcon /> : <MenuIcon />}
+              </button>
+            </div>
+
+            {sheetOpen ? (
+              <div
+                id={sheetId}
+                ref={sheetPanel}
+                className="border-t border-line px-4 pb-4 pt-1"
+              >
+                <nav aria-label={t.common.mainNavLabel}>
+                  {NAV_ITEMS.map((item) => (
+                    <Link
+                      key={item.section}
+                      to={section(item.section)}
+                      onClick={closeSheet}
+                      className="flex min-h-[54px] items-center justify-between border-b border-line px-1.5 text-[17px] font-medium"
+                    >
+                      <span>{item.label(t)}</span>
+                      <span className="text-muted">
+                        <ArrowIcon size={18} />
+                      </span>
+                    </Link>
+                  ))}
+                </nav>
+
+                {signedIn ? (
+                  <div className="py-1.5">
+                    <AccountSheetItems
+                      email={user.email}
+                      onSignOut={onSignOut}
+                      onChoose={closeSheet}
+                    />
+                  </div>
+                ) : (
+                  <div className="mt-3 grid grid-cols-[56px_56px_1fr] gap-2">
+                    <LanguageButton className="h-[50px] w-full rounded-xl bg-chip" />
+                    <SiteThemeToggle className="h-[50px] w-full rounded-xl bg-chip" />
+                    <Link
+                      to={to("login")}
+                      onClick={closeSheet}
+                      className="flex h-[50px] items-center justify-center rounded-xl bg-accent text-base font-semibold text-on-accent"
+                    >
+                      {t.nav.signIn}
+                    </Link>
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </header>
+
+      {/**
+       * The veil and the buy bar, outside the bar rather than inside it.
+       *
+       * Both are fixed to the viewport, and a transformed ancestor becomes
+       * the containing block for anything fixed inside it. The bar carries a
+       * transform at all times — that is how it slides out of the way on
+       * scroll — so in there "bottom: 0" means the bottom of the bar, and the
+       * buy bar lands across the top of the screen on top of the brand.
+       */}
+      <div className="nav:hidden">
+        {/* The veil over the page while the sheet is open. */}
+        <div
+          aria-hidden="true"
+          onClick={closeSheet}
+          className={`fixed inset-0 top-16 z-20 bg-overlay transition-opacity duration-300 motion-reduce:transition-none ${
+            sheetOpen ? "opacity-100" : "pointer-events-none opacity-0"
+          }`}
+        />
+
+        {/* The offer, where a thumb already is. The desktop strip carries it
+            above the bar; on a phone the design puts it down here with the
+            button it belongs to. */}
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
+          <div className="min-w-0 flex-1">
+            <b className="block text-[17px] font-semibold leading-[1.35] xs:text-[19px]">
+              {t.nav.money(formatNumber(OFFER.price, locale))}
+            </b>
+            <small className="block truncate text-[12px] text-muted xs:text-[13px]">
+              <del className="opacity-75">
+                {formatNumber(OFFER.oldPrice, locale)}
+              </del>{" "}
+              {t.nav.offer.tail(formatNumber(OFFER.seats, locale))}
+            </small>
+          </div>
+          <EnrolButton className="h-[50px] flex-none rounded-xl pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base" />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** The account rows, inside the phone sheet rather than in a popup. */
+function AccountSheetItems({
+  email,
+  onSignOut,
+  onChoose,
+}: {
+  email: string;
+  onSignOut: () => void;
+  onChoose: () => void;
+}) {
+  const { t } = useI18n();
+  const { to, other, switchTo } = useLinks();
+  const row =
+    "flex min-h-11 w-full items-center gap-3 rounded-[10px] border-0 bg-transparent px-1.5 text-start text-[15px] font-medium";
+
+  return (
+    <>
+      <p className="px-1.5 pb-1 text-[13px] text-muted">
+        {t.nav.account.signedInAs}{" "}
+        <bdi dir="ltr" className="font-medium text-ink">
+          {email}
+        </bdi>
+      </p>
+
+      <Link to={to("account")} onClick={onChoose} className={row}>
+        <PersonIcon />
+        <span>{t.nav.account.details}</span>
+      </Link>
+
+      <Link to={switchTo(other)} onClick={onChoose} className={row}>
+        <span className="flex-1">{t.common.languageRowLabel}</span>
+        <b lang={other} className="text-[14px] font-semibold text-muted">
+          {t.common.languageLabel[other]}
+        </b>
+      </Link>
+
+      <div className={row}>
+        <span className="flex-1">{t.common.darkThemeShort}</span>
+        <SiteThemeToggle />
+      </div>
+
+      <button
+        type="button"
+        onClick={onSignOut}
+        className={`${row} text-danger`}
+      >
+        <span>{t.nav.account.signOut}</span>
+      </button>
     </>
   );
 }

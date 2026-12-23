@@ -1,4 +1,6 @@
 import { Link } from "react-router-dom";
+import { useI18n } from "../../i18n/useI18n";
+import { useLinks } from "../../routes/use-links";
 
 /**
  * "Forgot password?", for the password field's label row.
@@ -10,15 +12,15 @@ import { Link } from "react-router-dom";
  * being revealed by passing it along.
  */
 export function ForgotPasswordLink({ email }: { email?: string }) {
-  const trimmed = email?.trim() ?? "";
-  const to = trimmed ? `/forgot-password?email=${encodeURIComponent(trimmed)}` : "/forgot-password";
+  const { t } = useI18n();
+  const { to } = useLinks();
 
   return (
     <Link
-      to={to}
+      to={to("forgotPassword", { email: email?.trim() })}
       className="text-[13px] font-normal text-muted transition-colors duration-200 hover:text-ink"
     >
-      Forgot password?
+      {t.auth.fields.forgot}
     </Link>
   );
 }

@@ -1,0 +1,70 @@
+{
+  "ar": [
+    {
+      "title": "المقدمة",
+      "summary": "هتعرف البرنامج معمول إزاي وإزاي تستفيد منه ومن المجتمع الخاص."
+    },
+    {
+      "title": "أساسيات الذكاء الاصطناعي",
+      "summary": "هنفهم الأساسيات والمصطلحات اللي بنسمعها كل يوم."
+    },
+    {
+      "title": "أدوات الذكاء الاصطناعي",
+      "summary": "هتعرف الفرق بين المنصات والاشتراكات وإمتى تختار كل أداة."
+    },
+    {
+      "title": "إنتاج الصور بالذكاء الاصطناعي",
+      "summary": "هنطبق على مشاريع تجارية متنوعة من الفكرة لحد الصورة النهائية."
+    },
+    {
+      "title": "إنتاج الفيديو بالذكاء الاصطناعي",
+      "summary": "هتتعلم طرق صناعة الفيديو من أبسط توليد لحد الإعلانات المعتمدة على مراجع متعددة."
+    },
+    {
+      "title": "إزاي تجيب عملاء",
+      "summary": "هتتعلم تحدد خدماتك وتوصل للعملاء وتبني نظام Outreach باستخدام Claude."
+    },
+    {
+      "title": "شرح المشاريع",
+      "summary": "هنفكك مشاريع حقيقية من شغلي ونفهم القرارات اللي ورا كل مرحلة."
+    },
+    {
+      "title": "Bonus — محتوى إضافي",
+      "summary": "نصائح وتطبيقات تساعدك تبني حضورك وتطور طريقة شغلك."
+    }
+  ],
+  "en": [
+    {
+      "title": "Introduction",
+      "summary": "Get to know the program, how to learn effectively, and how to make the most of the community."
+    },
+    {
+      "title": "AI Fundamentals",
+      "summary": "Understand the basics of generative AI and the terminology behind it."
+    },
+    {
+      "title": "AI Tools",
+      "summary": "Compare platforms, subscription plans and tools, and learn which to choose for each task."
+    },
+    {
+      "title": "AI Image Production",
+      "summary": "Create professional commercial images through practical projects and structured workflows."
+    },
+    {
+      "title": "AI Video Production",
+      "summary": "Explore the different ways to produce AI videos, from simple generations to advanced reference-driven commercials."
+    },
+    {
+      "title": "How to Get Clients",
+      "summary": "Learn how to position your services, find prospects and build an outreach system using Claude."
+    },
+    {
+      "title": "Project Breakdowns",
+      "summary": "Explore my real commercial projects and the decisions behind them, from brief to final delivery."
+    },
+    {
+      "title": "Bonus",
+      "summary": "Practical resources to help you build your presence and work more effectively."
+    }
+  ]
+}

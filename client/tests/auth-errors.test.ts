@@ -1,11 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { describeAuthError, EMAIL_TAKEN_MESSAGE } from "../src/features/auth/auth-errors";
+import { describeAuthError } from "../src/features/auth/auth-errors";
+import { en } from "../src/i18n/en";
 import { ApiError } from "../src/lib/api";
 
-const GENERIC = "Something went wrong. Please try again.";
+/* The wording lives in the dictionary now, so the expectations read from the
+   same place the code does — these tests are about which message is chosen
+   for which code, not about how any one of them is spelled. */
+const GENERIC = en.errors.generic;
+const EMAIL_TAKEN_MESSAGE = en.errors.emailTaken;
 
 const from = (status: number, code: string, issues?: { path: string; message: string }[]) =>
-  describeAuthError(new ApiError(status, code, "server wording that must not be shown", issues));
+  describeAuthError(new ApiError(status, code, "server wording that must not be shown", issues), en);
 
 describe("describeAuthError", () => {
   it("maps 401 to the banner and marks both credential fields", () => {
@@ -78,8 +83,8 @@ describe("describeAuthError", () => {
     expect(from(500, "INTERNAL_ERROR").banner).toBe(GENERIC);
     expect(from(0, "NETWORK_ERROR").banner).toBe(GENERIC);
     expect(from(418, "SOMETHING_NEW").banner).toBe(GENERIC);
-    expect(describeAuthError(new Error("a bug in our own code")).banner).toBe(GENERIC);
-    expect(describeAuthError("not even an error").banner).toBe(GENERIC);
+    expect(describeAuthError(new Error("a bug in our own code"), en).banner).toBe(GENERIC);
+    expect(describeAuthError("not even an error", en).banner).toBe(GENERIC);
   });
 
   it("never puts a server message or code on screen", () => {
@@ -113,28 +118,28 @@ describe("failures that are not about the fields", () => {
    * and the fields are left alone.
    */
   it("marks no field when the server fails", () => {
-    const result = describeAuthError(new ApiError(500, "INTERNAL", "boom"));
+    const result = describeAuthError(new ApiError(500, "INTERNAL", "boom"), en);
 
     expect(result.banner).toBeTruthy();
     expect(result.fields).toEqual({});
   });
 
   it("marks no field when the request never leaves", () => {
-    const result = describeAuthError(new ApiError(0, "NETWORK", "offline"));
+    const result = describeAuthError(new ApiError(0, "NETWORK", "offline"), en);
 
     expect(result.banner).toBeTruthy();
     expect(result.fields).toEqual({});
   });
 
   it("marks no field for something it has never heard of", () => {
-    const result = describeAuthError(new ApiError(403, "ORIGIN_REFUSED", "no"));
+    const result = describeAuthError(new ApiError(403, "ORIGIN_REFUSED", "no"), en);
 
     expect(result.banner).toBeTruthy();
     expect(result.fields).toEqual({});
   });
 
   it("still marks both when the credentials really were refused", () => {
-    const result = describeAuthError(new ApiError(401, "INVALID_CREDENTIALS", "no"));
+    const result = describeAuthError(new ApiError(401, "INVALID_CREDENTIALS", "no"), en);
 
     expect(result.fields).toEqual({ email: "", password: "" });
   });

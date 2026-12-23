@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n/useI18n";
 import { relativeTime } from "../../lib/relative-time";
 import { DeviceIcon } from "./DeviceIcon";
 
@@ -27,14 +28,16 @@ export function DeviceCard({
   note?: string;
   action?: ReactNode;
 }) {
+  const { t, locale } = useI18n();
+
   return (
     <div className={`${CARD} ${selected ? "border-ink" : "border-line"}`}>
       <DeviceIcon label={label} />
 
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[15px] font-semibold text-ink">{label}</div>
+        <bdi className="block truncate text-[15px] font-semibold text-ink">{label}</bdi>
         <div className="mt-0.5 text-[13px] text-muted">
-          {note ?? `Last active ${relativeTime(lastSeenAt)}`}
+          {note ?? t.devices.lastActive(relativeTime(lastSeenAt, locale))}
         </div>
       </div>
 

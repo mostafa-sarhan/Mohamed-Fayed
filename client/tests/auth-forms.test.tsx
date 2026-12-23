@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import { SignInPage } from "../src/pages/SignInPage";
 import { SignUpPage } from "../src/pages/SignUpPage";
@@ -55,19 +56,32 @@ function mockApi(responder: Responder) {
   );
 }
 
+/**
+ * These tests were written before the site had languages in its addresses.
+ * Rather than rewrite every call, the helper puts the language on: a test
+ * that asks for "/login" means the English sign-in page, which is now
+ * "/en/login". A route that already names a language is left alone.
+ */
+function at(route: string): string {
+  return route.startsWith("/en") || route.startsWith("/ar") ? route : `/en${route === "/" ? "" : route}`;
+}
+
 function renderAuth(route: string) {
+  const entry = at(route);
   return render(
-    <MemoryRouter initialEntries={[route]}>
+    <MemoryRouter initialEntries={[entry]}>
       {/* The Google button reads the theme, so the pages need the provider
           the real app wraps them in. */}
       <ThemeProvider>
-        <AuthProvider>
+        <WithLanguage>
+          <AuthProvider>
           <Routes>
-            <Route path="/login" element={<SignInPage />} />
-            <Route path="/register" element={<SignUpPage />} />
-            <Route path="/" element={<p>the site</p>} />
+            <Route path="/en/login" element={<SignInPage />} />
+            <Route path="/en/register" element={<SignUpPage />} />
+            <Route path="/en" element={<p>the site</p>} />
           </Routes>
         </AuthProvider>
+        </WithLanguage>
       </ThemeProvider>
     </MemoryRouter>,
   );
@@ -249,7 +263,7 @@ describe("the sign-up form", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     const link = within(message).getByRole("link", { name: "Sign in instead" });
-    expect(link).toHaveAttribute("href", "/login?email=nadia%40example.com");
+    expect(link).toHaveAttribute("href", "/en/login?email=nadia%40example.com");
   });
 
   it("shows the closed-for-sign-up banner", async () => {

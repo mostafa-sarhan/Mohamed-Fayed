@@ -6,6 +6,7 @@ import { GOOGLE_CLIENT_ID } from "../src/config/env";
 import { AuthLayout } from "../src/components/layout/AuthLayout";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import type { GoogleIdApi } from "../src/lib/google-identity";
 import { SignInPage } from "../src/pages/SignInPage";
@@ -112,22 +113,35 @@ function fakeGoogleApi() {
   };
 }
 
+/**
+ * These tests were written before the site had languages in its addresses.
+ * Rather than rewrite every call, the helper puts the language on: a test
+ * that asks for "/login" means the English sign-in page, which is now
+ * "/en/login". A route that already names a language is left alone.
+ */
+function at(route: string): string {
+  return route.startsWith("/en") || route.startsWith("/ar") ? route : `/en${route === "/" ? "" : route}`;
+}
+
 function renderAt(route: string) {
+  const entry = at(route);
   return render(
-    <MemoryRouter initialEntries={[route]}>
+    <MemoryRouter initialEntries={[entry]}>
       <ThemeProvider>
-        <AuthProvider>
+        <WithLanguage>
+          <AuthProvider>
           <Routes>
             {/* The real layout, so the theme toggle under test is the one
                 people actually press. */}
             <Route element={<AuthLayout />}>
-              <Route path="/login" element={<SignInPage />} />
-              <Route path="/register" element={<SignUpPage />} />
+              <Route path="/en/login" element={<SignInPage />} />
+              <Route path="/en/register" element={<SignUpPage />} />
             </Route>
-            <Route path="/" element={<p>the site</p>} />
-            <Route path="/account" element={<p>the account page</p>} />
+            <Route path="/en" element={<p>the site</p>} />
+            <Route path="/en/account" element={<p>the account page</p>} />
           </Routes>
         </AuthProvider>
+        </WithLanguage>
       </ThemeProvider>
     </MemoryRouter>,
   );

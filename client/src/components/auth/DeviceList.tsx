@@ -1,3 +1,5 @@
+import { describeDeviceError } from "../../features/auth/device-errors";
+import { useI18n } from "../../i18n/useI18n";
 import { DeviceCard, DevicePill } from "./DeviceCard";
 import { ErrorBanner } from "./ErrorBanner";
 import { InfoNote } from "./InfoNote";
@@ -11,20 +13,21 @@ import { useDevices } from "../../features/auth/use-devices";
  * button does, and it costs none of the one device change a week.
  */
 export function DeviceList() {
-  const { devices, loading, removing, banner, remove } = useDevices();
+  const { t, locale } = useI18n();
+  const { devices, loading, removing, failure, remove } = useDevices();
 
   return (
     <section className="mt-10">
-      <h2 className="m-0 text-[15px] font-semibold text-ink">Your devices</h2>
+      <h2 className="m-0 text-[15px] font-semibold text-ink">{t.devices.listHeading}</h2>
 
       <div className="mt-3">
-        <ErrorBanner message={banner} />
+        <ErrorBanner message={failure === null ? null : describeDeviceError(failure, t, locale)} />
       </div>
 
       {loading ? (
         <div className="mt-3 flex h-[76px] items-center gap-2.5 text-[13px] text-muted">
           <Spinner className="h-[18px] w-[18px]" />
-          Loading your devices…
+          {t.devices.loading}
         </div>
       ) : (
         <ul className="mt-3 flex list-none flex-col gap-2.5 p-0">
@@ -33,15 +36,15 @@ export function DeviceList() {
               <DeviceCard
                 label={device.label}
                 lastSeenAt={device.lastSeenAt}
-                {...(device.current ? { note: "This device" } : {})}
+                {...(device.current ? { note: t.devices.thisDevice } : {})}
                 action={
                   device.current ? undefined : (
                     <DevicePill
                       disabled={removing !== null}
-                      aria-label={`Sign out ${device.label}`}
+                      aria-label={t.devices.signOutNamed(device.label)}
                       onClick={() => void remove(device.id)}
                     >
-                      {removing === device.id ? "Signing out…" : "Sign out"}
+                      {removing === device.id ? t.devices.signingOut : t.devices.signOut}
                     </DevicePill>
                   )
                 }
@@ -51,9 +54,7 @@ export function DeviceList() {
         </ul>
       )}
 
-      <InfoNote>
-        You can be signed in on two devices. Removing one is possible once every 7 days.
-      </InfoNote>
+      <InfoNote>{t.devices.listNote}</InfoNote>
     </section>
   );
 }
