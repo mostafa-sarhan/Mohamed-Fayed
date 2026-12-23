@@ -3,6 +3,7 @@ import { requireAdmin } from "../../middlewares/require-admin.js";
 import { adminAccountRoutes } from "./account.routes.js";
 import { adminAuthRoutes } from "./auth.routes.js";
 import { adminSetupRoutes } from "./setup.routes.js";
+import { adminCourseRoutes } from "./course.routes.js";
 import { adminStudentRoutes } from "./students.routes.js";
 
 /**
@@ -35,3 +36,4 @@ adminRoutes.use("/setup", adminSetupRoutes);
 adminRoutes.use("/auth", adminAuthRoutes);
 adminRoutes.use("/account", requireAdmin, adminAccountRoutes);
 adminRoutes.use("/students", requireAdmin, adminStudentRoutes);
+adminRoutes.use("/course", requireAdmin, adminCourseRoutes);

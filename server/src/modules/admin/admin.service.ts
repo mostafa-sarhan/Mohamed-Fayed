@@ -449,12 +449,27 @@ async function lockAccountCodes(context: AdminActionContext): Promise<AppError> 
   return codeLocked(until);
 }
 
-/** Puts a freshly generated secret away as pending. */
+/**
+ * Puts a freshly generated secret away as pending.
+ *
+ * `pendingLastUsedStep` is cleared with it. That column records the thirty-
+ * second step a pending secret has already spent, so the same code cannot be
+ * replayed; a new secret has spent nothing. Left behind, the step belonging to
+ * the secret this one replaces would carry over, and the first code the owner
+ * typed from a freshly scanned QR could be refused as already used — for a
+ * reason nothing on the screen could explain.
+ */
 export async function storePendingSecret(userId: string, secret: string): Promise<void> {
+  const pending = {
+    pendingSecretEncrypted: seal(secret),
+    pendingStartedAt: new Date(),
+    pendingLastUsedStep: null,
+  };
+
   await prisma.adminTwoFactor.upsert({
     where: { userId },
-    create: { userId, pendingSecretEncrypted: seal(secret), pendingStartedAt: new Date() },
-    update: { pendingSecretEncrypted: seal(secret), pendingStartedAt: new Date() },
+    create: { userId, ...pending },
+    update: pending,
   });
 }
 

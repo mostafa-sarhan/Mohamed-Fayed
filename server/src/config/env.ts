@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 /**
@@ -103,6 +104,26 @@ const totpEncKey = z
     { message: "must be 32 bytes, base64 — generate one with `openssl rand -base64 32`" },
   );
 
+/**
+ * Where uploaded bytes live.
+ *
+ * A path on disk, resolved absolute, created at startup. It must sit outside
+ * anything the web server hands out directly: everything in it is reached
+ * only through a guarded endpoint that checks who is asking, and a directory
+ * served as static files would hand the same bytes to anybody who guessed a
+ * key. Keep it out of the repository too — it is data, not code, and it is
+ * the one directory a backup has to include that `git clone` will not give
+ * you back.
+ *
+ * The default is `server/storage`, which .gitignore covers.
+ */
+const storageDir = z
+  .string()
+  .trim()
+  .min(1)
+  .default("storage")
+  .transform((value) => resolve(value));
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -117,6 +138,7 @@ const envSchema = z.object({
   TRUST_PROXY: trustProxy,
   GOOGLE_CLIENT_ID: googleClientId,
   TOTP_ENC_KEY: totpEncKey,
+  STORAGE_DIR: storageDir,
 
   /** Shown in the emails: the brand line, and who the message is about. */
   APP_NAME: z.string().trim().min(1).max(80).default("Mohamed Fayed"),

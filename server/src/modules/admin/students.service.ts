@@ -1115,8 +1115,10 @@ export async function signOutStudentDevice(
  * **Neutralising** is about the spreadsheet, not the format. Excel and Sheets
  * treat a cell beginning `=`, `+`, `-`, `@` or a tab as a formula, so a name
  * of `=HYPERLINK("http://…")` runs when the owner opens their own export.
- * A leading apostrophe is the usual fix but is visible in the data; a space
- * in front is not, and is enough — the cell is then text, and reads the same.
+ * The fix below is a leading apostrophe, which is the documented escape: it
+ * survives the quoting, a reopened file and a paste into another sheet. A
+ * leading space does not — a spreadsheet that trims before it parses sees the
+ * formula again — so the apostrophe is what this does.
  */
 function csvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
@@ -1131,8 +1133,14 @@ function csvCell(value: string | number | null | undefined): string {
    * An apostrophe rather than a leading space. A space works until it does
    * not: Excel drops leading spaces when the file is pasted, when "Text to
    * Columns" is used, and in several of its CSV import paths — and the
-   * formula comes back. The apostrophe is the documented escape, it survives
-   * all of those, and it is not shown in the cell.
+   * formula comes back. The apostrophe is the documented escape and it
+   * survives all of those.
+   *
+   * It is not free: Excel hides a leading apostrophe it added itself, but a
+   * file it is merely opening shows the character in the cell. The cell reads
+   * `'=1+1` rather than `=1+1`. That is the trade — a visible apostrophe on
+   * the handful of cells that start with one of these characters, against a
+   * formula running when the owner opens their own export.
    *
    * The leading spaces are looked past for the same reason: "   =cmd" is a
    * formula to anything that trims first.

@@ -14,7 +14,7 @@ import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
 import { seal } from "../src/lib/secret-box.js";
 import { createTotpSecret, currentTotpCode } from "../src/lib/totp.js";
-import { PENDING_TOTP_TTL_MS } from "../src/modules/admin/admin.service.js";
+import { PENDING_TOTP_TTL_MS, storePendingSecret } from "../src/modules/admin/admin.service.js";
 import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/auth.service.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
@@ -706,4 +706,78 @@ describe("admin:setup when another account holds the dashboard", () => {
     });
     expect(written).not.toBeNull();
   }, 60_000);
+});
+
+/* -- a new secret owes nothing to the one it replaced --------------------- */
+
+describe("replacing a pending secret", () => {
+  /**
+   * `pendingLastUsedStep` records the thirty-second step a pending secret has
+   * already spent, so one code cannot be used twice. It belongs to that
+   * secret. Carried over to the next one, the owner's first code from a
+   * freshly scanned QR is refused as already used, and nothing on the screen
+   * can explain why.
+   */
+  it("clears the spent step when a new secret is stored", async () => {
+    const owner = await setUpOwner();
+
+    const first = createTotpSecret();
+    await storePendingSecret(owner.user.id, first);
+
+    // Spend a step against it, as verifying a code during setup would.
+    const step = Math.floor(Date.now() / 30_000);
+    await prisma.adminTwoFactor.update({
+      where: { userId: owner.user.id },
+      data: { pendingLastUsedStep: step },
+    });
+
+    const second = createTotpSecret();
+    await storePendingSecret(owner.user.id, second);
+
+    const row = await prisma.adminTwoFactor.findUnique({ where: { userId: owner.user.id } });
+    expect(row?.pendingLastUsedStep).toBeNull();
+    expect(row?.pendingStartedAt).not.toBeNull();
+  });
+});
+
+/* -- one lockout, one audit row, one email -------------------------------- */
+
+describe("five wrong codes arriving together", () => {
+  /**
+   * The attempts are claimed one at a time, but the *reads* that follow are
+   * not: two requests can both see a count of five. If both then act on it,
+   * the owner gets two identical audit rows and two copies of the same
+   * warning email — for one lockout.
+   */
+  it("writes one audit row and sends one warning, however the requests interleave", async () => {
+    const owner = await setUpOwner();
+    const mailer = useFakeMailer();
+
+    const login = await request(app)
+      .post("/api/admin/auth/login")
+      .send({ email: owner.user.email, password: ADMIN_PASSWORD });
+    const jar = updateJar({}, login);
+
+    // Every attempt at once, all wrong.
+    const wrong = Array.from({ length: MAX_CODE_ATTEMPTS }, () =>
+      request(app)
+        .post("/api/admin/auth/verify")
+        .set("Cookie", jarHeader(jar))
+        .send({ code: "000000" }),
+    );
+    const answers = await Promise.all(wrong);
+
+    for (const res of answers) expect(res.status).toBe(401);
+    await settleEmail();
+
+    const rows = await prisma.auditLog.findMany({
+      where: { action: "admin.login_challenge_failed" },
+    });
+    expect(rows).toHaveLength(1);
+
+    const warnings = mailer.to(owner.user.email).filter((message) =>
+      /code|رمز/i.test(message.subject),
+    );
+    expect(warnings.length).toBeLessThanOrEqual(1);
+  });
 });

@@ -6,6 +6,8 @@
  * the development database by accident would quietly empty it.
  */
 import "dotenv/config";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const developmentUrl = process.env.DATABASE_URL;
 const testUrl = process.env.DATABASE_URL_TEST;
@@ -26,3 +28,14 @@ if (testUrl === developmentUrl) {
 
 process.env.DATABASE_URL = testUrl;
 process.env.NODE_ENV = "test";
+
+/*
+ * Uploads go to a throwaway directory, never to the one in .env.
+ *
+ * The file tests write real bytes and delete them again, so pointing them at
+ * a developer's own STORAGE_DIR would mean a test run quietly removing files
+ * belonging to real lessons. A fresh directory under the OS temporary folder,
+ * named for this process, is impossible to confuse with anything real and is
+ * cleaned up by the suite's teardown.
+ */
+process.env.STORAGE_DIR = join(tmpdir(), `course-platform-test-storage-${String(process.pid)}`);

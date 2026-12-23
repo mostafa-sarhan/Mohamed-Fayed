@@ -38,8 +38,15 @@ database before anything else, so a new migration is picked up automatically.
   `DATABASE_URL` at `DATABASE_URL_TEST`. It refuses to run if the two are the
   same, which is the guard that stops a stray run from emptying your
   development data.
+- **`test-env.ts` also points `STORAGE_DIR` at a throwaway directory** under
+  the OS temporary folder, named for the process. The lesson-file tests write
+  real bytes and delete them again, so a run pointed at a developer's own
+  `STORAGE_DIR` would be a run that quietly removes files belonging to real
+  lessons.
 - **`resetDatabase()`** truncates every table except `_prisma_migrations`, in
   `beforeEach`. Each test starts from nothing and builds only what it needs.
+  The file tests clear the storage directory alongside it: otherwise "nothing
+  was written" is measured against whatever the last test left behind.
 - **`resetRateLimits()`** empties the rate-limit buckets in `beforeEach`. Every
   request in the suite comes from the same loopback address, so without this
   the sixth sign-in of the run would get a 429 instead of the test's answer.

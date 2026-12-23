@@ -196,22 +196,34 @@ export async function verifyAdminLogin(
       select: { attempts: true },
     });
 
-    // Claims are serialised and the count only rises, so exactly one request
-    // sees the last of the five. That one closes the challenge and writes.
+    // Claims are serialised, so the five attempts go to five requests. The
+    // *reads* below are not serialised with them: by the time the fourth
+    // request looks, the fifth may have incremented, so more than one request
+    // can see a count of five and enter this branch.
+    //
+    // Which is why the write that closes the challenge is the one that
+    // decides. `updateMany` with `consumedAt: null` can succeed exactly once,
+    // whatever the order; the request it succeeds for owns the audit row and
+    // the warning email, and the others fall through to the same refusal
+    // without writing anything. Otherwise five wrong codes could mean five
+    // identical audit rows and five copies of the same email.
     if (after !== null && after.attempts >= MAX_CODE_ATTEMPTS) {
-      await prisma.adminSignInChallenge.updateMany({
+      const closed = await prisma.adminSignInChallenge.updateMany({
         where: { id: challenge.id, consumedAt: null },
         data: { consumedAt: new Date() },
       });
-      await writeAuditLog({
-        action: "admin.login_challenge_failed",
-        actorId: user.id,
-        targetType: "User",
-        targetId: user.id,
-        meta: { reason: "too_many_codes", deviceLabel: context.device.label },
-        origin: context.origin,
-      });
-      await warnAboutGuessing(user, context);
+
+      if (closed.count > 0) {
+        await writeAuditLog({
+          action: "admin.login_challenge_failed",
+          actorId: user.id,
+          targetType: "User",
+          targetId: user.id,
+          meta: { reason: "too_many_codes", deviceLabel: context.device.label },
+          origin: context.origin,
+        });
+        await warnAboutGuessing(user, context);
+      }
     }
 
     throw adminSignInFailed();

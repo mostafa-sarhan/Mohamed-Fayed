@@ -428,7 +428,12 @@ model Lesson {
   durationSec  Int?
   /// Watchable without an enrollment, for the public course page.
   isPreview    Boolean  @default(false)
-  isPublished  Boolean  @default(true)
+  /// A new lesson starts hidden. The owner writes it, films it and then
+  /// decides — rather than the other way round, where a lesson is live from
+  /// the moment the title is typed and the question is how fast it can be
+  /// hidden again. Rows made before this default was changed keep the value
+  /// they have; the migration only changes what new rows get.
+  isPublished  Boolean  @default(false)
   /// The main video. Detaching the asset must not delete the lesson, so this
   /// one is SetNull rather than part of the cascading content chain.
   videoAssetId String?  @unique

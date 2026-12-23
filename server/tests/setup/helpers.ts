@@ -1,4 +1,4 @@
-import { EmailTokenPurpose, Role, SessionKind, type User, UserStatus } from "@prisma/client";
+import { AssetKind, AssetStatus, EmailTokenPurpose, Role, SessionKind, type User, UserStatus } from "@prisma/client";
 import request from "supertest";
 import { app } from "../../src/app.js";
 import { replaceRecoveryCodes } from "../../src/lib/recovery-codes.js";
@@ -448,4 +448,71 @@ export async function adminCookies(owner: OwnerAccount): Promise<string> {
     throw new Error(`Admin sign-in failed: ${verify.status} ${JSON.stringify(verify.body)}`);
   }
   return jarHeader(jar);
+}
+
+/* -- the course ----------------------------------------------------------- */
+
+/**
+ * A course with nothing in it, as `db:seed` would leave one.
+ *
+ * Content is never seeded here: these tests are about what the endpoints do
+ * to a course, so each one builds the shape it needs and nothing arrives by
+ * surprise.
+ */
+export async function createCourse(overrides: { isPublished?: boolean } = {}) {
+  return prisma.course.create({
+    data: {
+      slug: `course-${Math.random().toString(36).slice(2, 10)}`,
+      title: "AI Commercials",
+      priceCents: 250_000,
+      ...(overrides.isPublished === undefined ? {} : { isPublished: overrides.isPublished }),
+    },
+  });
+}
+
+export async function createModule(courseId: string, title: string, position: number) {
+  return prisma.module.create({ data: { courseId, title, position } });
+}
+
+export async function createLesson(
+  moduleId: string,
+  title: string,
+  position: number,
+  overrides: { isPublished?: boolean; isPreview?: boolean } = {},
+) {
+  return prisma.lesson.create({
+    data: {
+      moduleId,
+      title,
+      position,
+      ...(overrides.isPublished === undefined ? {} : { isPublished: overrides.isPublished }),
+      ...(overrides.isPreview === undefined ? {} : { isPreview: overrides.isPreview }),
+    },
+  });
+}
+
+/** A ready video on a lesson, for the rule that both halves have to hold. */
+export async function giveLessonVideo(
+  lessonId: string,
+  uploadedById: string,
+  status: AssetStatus = AssetStatus.READY,
+) {
+  const asset = await prisma.asset.create({
+    data: {
+      kind: AssetKind.VIDEO,
+      storageKey: `videos/${Math.random().toString(36).slice(2)}`,
+      originalName: "lesson.mp4",
+      mimeType: "video/mp4",
+      sizeBytes: BigInt(1024),
+      status,
+      uploadedById,
+    },
+  });
+
+  await prisma.lesson.update({
+    where: { id: lessonId },
+    data: { videoAssetId: asset.id, durationSec: 742 },
+  });
+
+  return asset;
 }

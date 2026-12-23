@@ -61,6 +61,20 @@ of whenever a token happens to expire.
 | POST | `/api/admin/students/:id/suspend` | `requireAdmin` |
 | POST | `/api/admin/students/:id/unsuspend` | `requireAdmin` |
 | POST | `/api/admin/students/:id/devices/reset` | `requireAdmin` |
+| GET | `/api/admin/course` | `requireAdmin` |
+| PATCH | `/api/admin/course` | `requireAdmin` |
+| PUT | `/api/admin/course/order` | `requireAdmin` |
+| POST | `/api/admin/course/modules` | `requireAdmin` |
+| PATCH | `/api/admin/course/modules/:moduleId` | `requireAdmin` |
+| DELETE | `/api/admin/course/modules/:moduleId` | `requireAdmin` |
+| POST | `/api/admin/course/lessons` | `requireAdmin` |
+| GET | `/api/admin/course/lessons/:lessonId` | `requireAdmin` |
+| PATCH | `/api/admin/course/lessons/:lessonId` | `requireAdmin` |
+| DELETE | `/api/admin/course/lessons/:lessonId` | `requireAdmin` |
+| POST | `/api/admin/course/lessons/:lessonId/files` | `requireAdmin` |
+| GET | `/api/admin/course/lessons/:lessonId/files/:attachmentId` | `requireAdmin` |
+| PATCH | `/api/admin/course/lessons/:lessonId/files/:attachmentId` | `requireAdmin` |
+| DELETE | `/api/admin/course/lessons/:lessonId/files/:attachmentId` | `requireAdmin` |
 | DELETE | `/api/admin/students/:id/devices/:sessionId` | `requireAdmin` |
 
 Only `STUDENT` accounts are reachable under `/students`: the owner's own id
@@ -458,7 +472,11 @@ a proxy really is in front.
 `admin.login_failed`, `admin.login_challenge_failed`, `admin.new_device`,
 `admin.logout`, `admin.password_changed`, `admin.recovery_codes_regenerated`,
 `admin.totp_rotation_started`, `admin.totp_rotated`, `admin.session_revoked`
-`admin.sessions_revoked` and `admin.code_lock`. Never a password, a
+`admin.sessions_revoked` and `admin.code_lock`. The course section adds
+`course.published`, `course.unpublished`, `course.module_created`, `course.module_renamed`,
+`course.module_deleted`, `course.lesson_created`, `course.lesson_updated`,
+`course.lesson_deleted`, `course.reordered`, `course.file_added`,
+`course.file_renamed` and `course.file_removed`. Never a password, a
 token or a cookie: these rows are meant to be read by a person and they outlive
 the request. A failed write is logged and swallowed — losing a log line is bad,
 failing a sign-in that already succeeded is worse.

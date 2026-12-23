@@ -17,6 +17,9 @@ server/src/generated/
 # uploaded media: lesson videos and lesson files never belong in git
 server/uploads/
 uploads/
+# STORAGE_DIR, and wherever anyone points it
+server/storage/
+storage/
 
 # logs
 *.log

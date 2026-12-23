@@ -73,6 +73,7 @@ refuses to start if anything is missing or malformed.
 | `SMTP_USER` / `SMTP_PASS` | Gmail needs an App Password, not the account password |
 | `MAIL_FROM` | an address, or `Name <address>` |
 | `TOTP_ENC_KEY` | encrypts the owner's authenticator secret and keys the recovery-code hashes. 32 bytes, base64: `openssl rand -base64 32` |
+| `STORAGE_DIR` | where uploaded lesson files are written. Defaults to `server/storage`. Not served statically, ignored by git, and **the one thing a backup must include that `git clone` will not restore** &mdash; see [Backing up](#backing-up) |
 
 To walk through the email flows without an SMTP account:
 
@@ -211,6 +212,83 @@ Their addresses all end in `@demo.invalid`. It refuses to run when
 `NODE_ENV` is `production`, never touches an account that is not its own, and
 sends no email.
 
+## The course
+
+`/admin/course` is the whole course &mdash; its modules, its lessons and the
+order they are in &mdash; and `/admin/course/lessons/:lessonId` is one lesson.
+
+**One request reads it.** `GET /api/admin/course` answers with every module
+and every lesson, including each lesson's file count, video status and
+duration, in two queries whatever the course's size. Not two plus one per
+lesson: the file counts come from a single grouped query rather than a
+per-row `_count`, because this is read on every visit to the section.
+
+**Order is written whole.** `PUT /api/admin/course/order` takes every module
+id with its lesson ids. In one transaction, with the course row locked, it
+checks that the ids are exactly the ones that exist and then writes positions
+from zero. Missing, extra, repeated or foreign ids &mdash; or an order built
+from a list that has since changed &mdash; all answer `409 COURSE_CHANGED` and
+write nothing. Creating, moving and deleting take the same lock, so positions
+never repeat.
+
+The page shows a move at once and saves behind it. Only one save is ever in
+flight: quick repeated nudges collapse into "send the current order next", so
+four presses are two requests and the server is never told an order the owner
+passed through. A failed save puts the list back to the last order the server
+is known to hold, and says so.
+
+**Moving things.** Dragging with a mouse, Move up and Move down everywhere,
+and a `Module` select on the lesson page. The drag is the browser's own drag
+and drop and no library: what a drag library would add on top of
+`draggable` and four event handlers is a keyboard story and an announcement
+story, and the Move buttons are both of those &mdash; and unlike dragging they
+work on a phone, where the handle is hidden because HTML5 drag and drop has
+no touch support at all. After a move the focus stays on the row that moved
+and the new place is announced &mdash; on the button that was pressed, or on
+the one beside it when the move was to an end and that button is now
+disabled, since a disabled control cannot hold focus and the browser would
+otherwise drop the keyboard back to the top of the page.
+
+**Visibility has one definition**, in `lib/visibility.ts`, which later stages
+reuse: a student sees a lesson when the lesson is published *and* its video is
+`READY`. Publishing never fails for a missing video &mdash; the lesson page
+explains why students cannot see it yet instead. Unpublishing the *course*
+closes buying and hides it from new visitors; students who already have access
+keep everything, and the dialog says so before the switch moves.
+
+A new lesson starts hidden. See
+[Migrations waiting to be applied](#migrations-waiting-to-be-applied).
+
+### Lesson files
+
+Allowed: pdf, zip, docx, xlsx, pptx, txt, csv, png, jpg, webp. At most 200 MB
+each and 20 a lesson. SVG, HTML and anything executable are refused: an SVG is
+a document that can carry script, and a browser shown one from this origin
+runs it as this origin.
+
+The extension is checked, and so is the content where the format has a
+signature &mdash; a `.pdf` whose first bytes are `<html>` is refused. The
+request body goes straight to disk: nothing is held in memory, and the bytes
+are counted as they arrive rather than trusted from `Content-Length`, which a
+chunked upload does not send at all. A file is written under a temporary name
+and renamed into place, so a cancelled or failed upload leaves no file and no
+row.
+
+Files live under a random key in `STORAGE_DIR`, behind a small interface that
+stage 8b will reuse for video. The name the owner uploaded lives only in the
+database and never becomes part of a path. Downloads go only through the
+guarded endpoint, as an attachment, with `nosniff` and a filename header in
+both spellings so Arabic names survive.
+
+Removing a file deletes the row first and the bytes after the transaction
+commits. A file that will not delete is logged, not turned into an error: the
+owner's action succeeded, and "we could not reclaim some disk space" is not
+something to put in front of them.
+
+Deleting a lesson takes its files and its students' progress with it. The
+answer that opens the dialog says how many students have progress in it, so
+the warning is on screen before the button is pressed rather than after.
+
 ## Database
 
 Postgres through Prisma: 22 models covering users and access, the owner's
@@ -249,6 +327,52 @@ new `NOT NULL` column is the usual place where the generated answer and the
 true one part company.
 
 `prisma.config.ts` holds the CLI configuration, including where the seed lives.
+
+### Migrations waiting to be applied
+
+`20261223132432_lesson_starts_hidden` changes the default of
+`Lesson.isPublished` from `true` to `false`, so a lesson the owner has just
+created is not already live. It changes **the default only**: rows that
+already exist keep the value they have, because changing them would take
+lessons that are on the site today off it, and a migration that quietly
+unpublishes a course is not one anybody wants to run twice.
+
+Apply it with:
+
+```bash
+cd server
+npx prisma migrate deploy
+```
+
+## Backing up
+
+Two things, and both are needed:
+
+**The database** holds everything except the bytes of uploaded files &mdash;
+accounts, enrolments, payments, the course, and the name and size of every
+lesson file.
+
+**`STORAGE_DIR`** holds those bytes. It is deliberately outside anything
+served publicly and it is ignored by git, which means a fresh `git clone` and
+a restored database will leave every download link pointing at a file that is
+not there. Nothing in the application can notice this: the rows are intact and
+the page looks right until somebody clicks.
+
+```bash
+# the database
+docker compose exec db pg_dump -U course course_platform > backup.sql
+
+# the files, which pg_dump knows nothing about
+tar -czf storage.tar.gz -C server storage
+```
+
+Restore both or neither. A file that cannot be found is logged when it is
+removed and is otherwise silent, so a half restore shows up as broken
+downloads weeks later rather than as an error at the time.
+
+Abandoned temporary files are swept at startup, but only when they are over a
+day old: an upload still arriving is a file nothing should delete, and 200 MB
+on a slow connection takes minutes.
 
 ## The owner's account
 
@@ -310,14 +434,16 @@ course-platform/
 │   │   ├── schema.prisma     the source of truth for the database
 │   │   └── migrations/       generated SQL; read before applying
 │   ├── prisma.config.ts      Prisma CLI config: schema path, seed command
+│   ├── storage/              uploaded lesson files; ignored by git, back it up
 │   ├── tests/                one file per area, against a real database
 │   └── src/
 │       ├── config/           Zod-validated env, Prisma client
 │       ├── db/seed.ts        idempotent seed
 │       ├── lib/              tokens, cookies, email, argon2, TOTP, crypto
+│       │                     storage.ts, upload.ts, file-types.ts, visibility.ts
 │       ├── middlewares/      guards, validation, rate limits, error handler
 │       ├── modules/          one folder per feature
-│       │   ├── admin/        the owner: setup, sign-in, account, devices
+│       │   ├── admin/        the owner: setup, sign-in, account, students, course
 │       │   ├── auth/         students: register, sign in, devices, email
 │       │   └── health/       routes → controller → service
 │       ├── types/            Express request augmentation
