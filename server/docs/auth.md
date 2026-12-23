@@ -733,10 +733,19 @@ they are the way back in when the phone is gone, and silently invalidating
 them while swapping phones is how someone ends up locked out holding a list
 that no longer works.
 
+## What calls this
+
+The owner's setup and sign-in screens do: `/admin/setup`, `/admin/login` and
+`/admin`, each loaded on demand so a student never downloads them. They keep
+their own session, separate from the student one, and their own refresh: a
+browser can hold both at once, which is why the guard answers 404 rather than
+401 to a signed-in student, and why the client tries one refresh on a 404 from
+`/admin/account` before deciding the owner is signed out.
+
 ## Not built yet
 
-The dashboard's own screens — everything above is the API they will call. The
-owner's device screens are not built either, though the service functions they
-will call — `getDeviceStats`, `listUsersByDeviceUsage`, `resetDevices` — are,
-and are tested. `requireVerifiedEmail` is written and tested but not mounted;
-checkout is what will use it.
+The dashboard itself — everything above is the API its screens will call. The
+owner's account-security and device screens are not built either, though the
+service functions they will call — `getDeviceStats`, `listUsersByDeviceUsage`,
+`resetDevices` — are, and are tested. `requireVerifiedEmail` is written and
+tested but not mounted; checkout is what will use it.

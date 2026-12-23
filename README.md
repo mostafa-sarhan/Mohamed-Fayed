@@ -8,9 +8,11 @@ video lessons with optional files; students pay, then watch.
 | Part | State |
 | --- | --- |
 | Design system and site chrome | navbar, footer, theme switch, holding page |
+| Student screens | sign-up, sign-in, Google, email confirmation, password reset, the device limit |
+| Owner screens | first-run setup and two-step sign-in, behind a placeholder dashboard |
 | Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset, the owner's two-step dashboard sign-in |
 | Database | full schema and migration, seeded |
-| Payments, video, dashboard | not started |
+| Payments, video, the dashboard itself | not started |
 
 The public site is behind a coming-soon flag, and a production deploy shows the
 holding page unless it is explicitly switched off. See
@@ -91,6 +93,10 @@ npm run admin:setup -- --reset  # start again on an account already set up
 Open the link, set a password, scan the QR code with an authenticator app, and
 write down the ten recovery codes — they are shown once. After that the owner
 signs in at `/admin/login` with the password and a six-digit code.
+
+Every page under `/admin` is loaded on demand, so a student never downloads
+it, and carries a `noindex` tag. `/admin` itself is a placeholder for now: the
+owner's name, the word Dashboard and a way out.
 
 **`client/.env`**
 
