@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1-sign-in (desktop)</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+
+body{margin:0}
+.fy *{box-sizing:border-box}
+.fy a{text-decoration:none;color:inherit}
+.fy button{font:inherit;letter-spacing:inherit}
+.tg{position:relative;width:76px;height:40px;border:0;border-radius:999px;background:var(--chip);padding:0 4px;display:flex;align-items:center;cursor:pointer}
+.tg .k{position:absolute;top:4px;left:4px;width:32px;height:32px;border-radius:50%;background:var(--surface);box-shadow:0 1px 4px var(--shadow);transition:transform .35s cubic-bezier(.65,0,.35,1)}
+.tg.dk .k{transform:translateX(36px)}
+.tg span{position:relative;width:34px;display:grid;place-items:center;transition:color .3s}
+.h1{margin:0;font-weight:500;letter-spacing:-.045em;line-height:1.05;color:var(--ink)}
+.sub{margin:12px 0 0;font-size:15px;line-height:1.5;color:var(--muted)}
+.lbl{display:flex;justify-content:space-between;align-items:baseline;margin:0 0 8px;font-size:14px;font-weight:500;color:var(--ink)}
+.lbl a{font-size:13px;color:var(--muted);transition:color .2s}.lbl a:hover{color:var(--ink)}
+.field{position:relative}
+.in{width:100%;height:52px;padding:0 16px;border-radius:14px;border:1px solid var(--field);background:var(--surface);color:var(--ink);font:inherit;font-size:15px;letter-spacing:-.01em;outline:none;transition:border-color .2s,box-shadow .2s}
+.in::placeholder{color:var(--muted);opacity:.8}
+.in:focus{border-color:var(--ink);box-shadow:0 0 0 4px var(--ring)}
+.in.bad{border-color:var(--danger)}
+.in.pw{padding-right:72px}
+.eye{position:absolute;right:6px;top:6px;height:40px;padding:0 12px;border:0;border-radius:10px;background:transparent;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;transition:background .2s,color .2s}
+.eye:hover{background:var(--chip);color:var(--ink)}
+.hint{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.err{margin:8px 0 0;font-size:13px;color:var(--danger)}
+.btn{width:100%;height:52px;border:0;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer;transition:background .2s,opacity .2s}
+.btn:hover{background:var(--accent-2)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.gbtn{width:100%;height:52px;border-radius:999px;border:1px solid var(--field);background:var(--surface);color:var(--ink);font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;transition:background .2s}
+.gbtn:hover{background:var(--chip)}
+.gmark{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--ink);display:grid;place-items:center;font-size:12px;font-weight:700;line-height:1}
+.or{display:flex;align-items:center;gap:14px;margin:24px 0;font-size:13px;color:var(--muted)}
+.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.alt{margin:28px 0 0;text-align:center;font-size:14px;color:var(--muted)}
+.alt a{color:var(--ink);font-weight:600;background:linear-gradient(currentColor,currentColor) 0 100%/100% 1px no-repeat;padding-bottom:1px}
+.banner{display:flex;gap:10px;align-items:flex-start;margin:0 0 20px;padding:14px 16px;border-radius:14px;background:var(--danger-bg);color:var(--danger);font-size:14px;font-weight:500;line-height:1.4}
+.note{display:flex;gap:10px;align-items:flex-start;margin:20px 0 0;padding:14px 16px;border-radius:14px;background:var(--chip);color:var(--muted);font-size:13px;line-height:1.45}
+.small{margin:16px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);text-align:center}
+.small a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.dev{display:flex;align-items:center;gap:14px;padding:16px;border-radius:16px;border:1px solid var(--line);background:var(--surface);transition:border-color .2s,background .2s}
+.dev.sel{border-color:var(--ink)}
+.dev .ic{width:44px;height:44px;border-radius:50%;background:var(--chip);display:grid;place-items:center;color:var(--ink);flex:none}
+.dev .t{font-size:15px;font-weight:600;color:var(--ink)}
+.dev .m{font-size:13px;color:var(--muted);margin-top:2px}
+.pill{height:36px;padding:0 14px;border-radius:999px;border:0;background:var(--chip);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;flex:none;transition:background .2s,color .2s}
+.pill:hover{background:var(--line)}
+.pill.on{background:var(--ink);color:var(--bg)}
+.badge{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;border-radius:999px;background:var(--chip);font-size:12px;font-weight:600;color:var(--ink);letter-spacing:0}
+.otp{display:flex;gap:10px}
+.otp input{width:100%;height:64px;border-radius:14px;border:1px solid var(--field);background:var(--surface);color:var(--ink);text-align:center;font:inherit;font-size:24px;font-weight:500;outline:none;transition:border-color .2s,box-shadow .2s}
+.otp input:focus{border-color:var(--ink);box-shadow:0 0 0 4px var(--ring)}
+.link{background:none;border:0;padding:0;color:var(--muted);font-size:14px;cursor:pointer;transition:color .2s}
+.link:hover{color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.fy *{transition:none !important}}
+
+</style>
+</head>
+<body>
+<div data-dc-tpl="3" class="fy" style="width: 1440px; height: 900px; overflow: hidden; display: flex; flex-direction: column; font-family: &quot;Instrument Sans&quot;, system-ui, sans-serif; letter-spacing: -0.01em; background: var(--bg); color: var(--ink); transition: background 0.35s, color 0.35s; --bg: #FFFFFF; --surface: #FFFFFF; --ink: #111110; --muted: #565650; --line: #EAEAE7; --chip: #F2F2F0; --field: #8C8B85; --ring: rgba(17,17,16,.08); --accent: #111110; --accent-2: #2A2A27; --on-accent: #FFFFFF; --danger: #B42318; --danger-bg: #FEF1F0; --shadow: rgba(17,17,16,.14);">
+    <header data-dc-tpl="4" style="display: flex; align-items: center; justify-content: space-between; height: 76px; padding: 0px 72px; flex: 0 0 auto;">
+      <a data-dc-tpl="5" href="#" style="display: flex; align-items: center; gap: 10px;"><span data-dc-tpl="6" style="font-weight: 600; font-size: 18px; letter-spacing: -0.025em;">Mohamed Fayed</span></a>
+      <div data-dc-tpl="7" style="display: flex; align-items: center; gap: 20px;"><button data-dc-tpl="8" type="button" class="tg " role="switch" aria-checked="false" aria-label="Dark theme">
+          <span data-dc-tpl="9" class="k" aria-hidden="true"></span>
+          <span data-dc-tpl="10" style="color: rgb(17, 17, 16);"><svg data-dc-tpl="11" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle data-dc-tpl="12" cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path data-dc-tpl="13" d="M10 1.75v2.5M10 15.75v2.5M1.75 10h2.5M15.75 10h2.5M4.2 4.2l1.75 1.75M14.05 14.05l1.75 1.75M4.2 15.8l1.75-1.75M14.05 5.95l1.75-1.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></span>
+          <span data-dc-tpl="14" style="color: rgb(86, 86, 80);"><svg data-dc-tpl="15" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path data-dc-tpl="16" d="M16.25 12.6A7 7 0 0 1 7.4 3.75a7 7 0 1 0 8.85 8.85z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path></svg></span>
+        </button></div>
+    </header>
+    <main data-dc-tpl="17" style="flex: 1 1 0%; display: grid; place-items: center; padding: 24px 0px 72px;"><div data-dc-tpl="18" style="width: 400px;">
+      
+        <div data-dc-tpl="20">
+          <h1 data-dc-tpl="21" class="h1" style="font-size: 36px;">Sign in to your dashboard</h1>
+          <p data-dc-tpl="22" class="sub">For the course owner only.</p>
+          <div data-dc-tpl="23" style="margin-top: 32px;">
+            <div data-dc-tpl="24" class="lbl"><label data-dc-tpl="25" for="aem">Email</label></div>
+            <input data-dc-tpl="26" id="aem" class="in" type="email" placeholder="you@example.com" autocomplete="username">
+            <div data-dc-tpl="27" style="height: 18px;"></div>
+            <div data-dc-tpl="28" class="lbl"><label data-dc-tpl="29" for="pw">Password</label></div>
+        <div data-dc-tpl="30" class="field">
+          <input data-dc-tpl="31" id="pw" class="in pw " type="password" placeholder="••••••••" autocomplete="current-password" value="">
+          <button data-dc-tpl="32" type="button" class="eye"><span class="sc-interp">Show</span></button>
+        </div>
+            <div data-dc-tpl="33" style="height: 24px;"></div>
+            <button data-dc-tpl="34" type="button" class="btn">Continue</button>
+          </div>
+        </div>
+      
+      </div></main></div>
+</body>
+</html>

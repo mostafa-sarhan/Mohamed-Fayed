@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6-setup-recovery-codes (phone)</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+
+body{margin:0}
+.ap,.ap *{box-sizing:border-box}
+.ap{width:390px;height:844px;overflow:hidden;position:relative;display:flex;flex-direction:column;font-family:'Instrument Sans',system-ui,sans-serif;letter-spacing:-.01em;background:var(--bg);color:var(--ink);transition:background .3s,color .3s}
+.ap a{text-decoration:none}
+.ap button{font-family:inherit;letter-spacing:inherit;cursor:pointer;border:0;margin:0}
+.ap button:focus-visible,.ap a:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;height:68px;padding:0 20px;font-size:18px;font-weight:600;letter-spacing:-.025em}
+.tg{position:relative;width:76px;height:40px;border-radius:999px;background:var(--chip);padding:0 4px;display:flex;align-items:center}
+.tg .k{position:absolute;top:4px;left:4px;width:32px;height:32px;border-radius:50%;background:var(--surface);box-shadow:0 1px 4px var(--shadow);transition:transform .35s cubic-bezier(.65,0,.35,1)}
+.tg.dk .k{transform:translateX(36px)}
+.tg span{position:relative;width:34px;display:grid;place-items:center}
+.main{flex:1;min-height:0;display:flex;flex-direction:column;padding:24px 20px 32px}
+.prog{display:flex;align-items:center;gap:12px;margin:0 0 20px;font-size:13px;font-weight:500;color:var(--muted)}
+.prog b{display:flex;gap:6px}.prog i{width:28px;height:4px;border-radius:4px;background:var(--line)}.prog i.on{background:var(--ink)}
+.ttl{margin:0;font-weight:500;font-size:32px;line-height:1.05;letter-spacing:-.045em}
+.dek{margin:12px 0 0;font-size:15px;line-height:1.5;color:var(--muted)}
+.lb{display:block;margin:0 0 8px;font-size:14px;font-weight:500;color:var(--ink)}
+.f{position:relative}
+.f input{display:block;width:100%;height:52px;padding:0 16px;border:1px solid var(--field);border-radius:14px;background:var(--surface);color:var(--ink);font:inherit;font-size:16px;letter-spacing:-.01em;outline:none;transition:border-color .2s,box-shadow .2s}
+.f input::placeholder{color:var(--muted);opacity:.8}
+.f input:focus{border-color:var(--ink);box-shadow:0 0 0 4px var(--ring)}
+.f.bad input{border-color:var(--danger)}
+.show{position:absolute;right:6px;top:4px;height:44px;padding:0 12px;border-radius:10px;background:transparent;color:var(--muted);font-size:13px;font-weight:600}
+.go{flex:none;display:flex;align-items:center;justify-content:center;width:100%;height:52px;border-radius:999px;background:var(--ink);font-size:15px;font-weight:600;transition:opacity .2s}
+.ap .go{color:var(--on)}
+.ap .go:disabled{opacity:.4;cursor:not-allowed}
+.sec{display:flex;align-items:center;justify-content:center;height:44px;padding:0;border-radius:999px;background:var(--chip);color:var(--ink);font-size:14px;font-weight:600;transition:background .2s}
+.sec:hover{background:var(--line)}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row{display:flex;justify-content:space-between;margin-top:8px}
+.txt{display:inline-flex;align-items:center;height:44px;padding:0;color:var(--muted);font-size:14px;font-weight:500}
+.fine{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
+.note{display:flex;gap:10px;align-items:flex-start;margin-top:20px;padding:14px 16px;border-radius:14px;background:var(--chip)}
+.note svg{flex:none}
+.msg{margin:0;font-size:13px;line-height:20px;color:var(--danger)}
+.slots{position:relative;display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.slot{height:58px;border-radius:14px;border:1px solid var(--field);background:var(--surface);display:grid;place-items:center;font-size:24px;font-weight:500;transition:border-color .2s,box-shadow .2s}
+.slot.now{border-color:var(--ink);box-shadow:0 0 0 4px var(--ring)}
+.slot.bad{border-color:var(--danger)}
+.slots input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;font-size:16px;cursor:text}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-reduced-motion:reduce){.ap *{transition:none !important}}
+
+</style>
+</head>
+<body>
+<div data-dc-tpl="3" class="ap" style="--bg: #FFFFFF; --surface: #FFFFFF; --ink: #111110; --on: #FFFFFF; --muted: #565650; --line: #EAEAE7; --chip: #F2F2F0; --field: #8C8B85; --ring: rgba(17,17,16,.08); --danger: #B42318; --shadow: rgba(17,17,16,.14);">
+    <header data-dc-tpl="4" class="bar"><span data-dc-tpl="5">Mohamed Fayed</span><button data-dc-tpl="6" type="button" class="tg " role="switch" aria-checked="false" aria-label="Dark theme"><span data-dc-tpl="7" class="k" aria-hidden="true" style="position: absolute; width: 32px;"></span><span data-dc-tpl="8" style="color: var(--ink);"><svg data-dc-tpl="9" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle data-dc-tpl="10" cx="10" cy="10" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"></circle><path data-dc-tpl="11" d="M10 1.75v2.5M10 15.75v2.5M1.75 10h2.5M15.75 10h2.5M4.2 4.2l1.75 1.75M14.05 14.05l1.75 1.75M4.2 15.8l1.75-1.75M14.05 5.95l1.75-1.75" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></span><span data-dc-tpl="12" style="color: var(--muted);"><svg data-dc-tpl="13" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path data-dc-tpl="14" d="M16.25 12.6A7 7 0 0 1 7.4 3.75a7 7 0 1 0 8.85 8.85z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"></path></svg></span></button></header>
+    <main data-dc-tpl="15" class="main">
+      <div data-dc-tpl="16" class="prog"><b data-dc-tpl="17"><i data-dc-tpl="18" class="on"></i><i data-dc-tpl="19" class="on"></i><i data-dc-tpl="20" class="on"></i></b><span data-dc-tpl="21">Step 3 of 3</span></div>
+      <h1 data-dc-tpl="22" class="ttl">Save your recovery codes</h1>
+      <p data-dc-tpl="23" class="dek">If you lose your phone, each code signs you in once. We show them only now.</p>
+      <ul data-dc-tpl="24" class="mono" style="margin: 32px 0px 0px; padding: 20px 0px; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 0px; justify-items: center; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); font-size: 15px; line-height: 22px;"><li data-dc-tpl="25">7KQ4-M2XD</li><li data-dc-tpl="26">P9VA-3RTN</li><li data-dc-tpl="27">C8HW-LZ6E</li><li data-dc-tpl="28">M3YF-QK9B</li><li data-dc-tpl="29">T6NR-8JUP</li><li data-dc-tpl="30">W2GD-V5XC</li><li data-dc-tpl="31">H9LS-4MEA</li><li data-dc-tpl="32">B5TK-R7QY</li><li data-dc-tpl="33">N4PC-2HWZ</li><li data-dc-tpl="34">F8XJ-6DLV</li></ul>
+      <div data-dc-tpl="35" class="duo" style="margin-top: 12px;"><button data-dc-tpl="36" type="button" class="sec"><span class="sc-interp">Copy all</span></button><button data-dc-tpl="37" type="button" class="sec"><span class="sc-interp">Download</span></button></div>
+      <button data-dc-tpl="38" type="button" role="checkbox" aria-checked="false" style="display: flex; align-items: flex-start; gap: 12px; margin-top: 24px; padding: 4px 0px; min-height: 44px; background: transparent; color: var(--ink); text-align: left; font-size: 15px; line-height: 1.4;"><span data-dc-tpl="39" style="flex: 0 0 auto; width: 22px; height: 22px; border-radius: 7px; display: grid; place-items: center; background: transparent; color: var(--bg); box-shadow: inset 0 0 0 1.5px var(--muted); transition: background 0.2s;"><span data-dc-tpl="40" style="display: grid; opacity: 0;"><svg data-dc-tpl="41" width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><path data-dc-tpl="42" d="m2.3 6.3 2.4 2.4 5-5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg></span></span>I’ve saved them somewhere safe, and not only on this phone.</button>
+      <button data-dc-tpl="43" type="button" class="go" disabled="" style="margin-top: 24px;">Finish setup</button>
+    </main></div>
+</body>
+</html>

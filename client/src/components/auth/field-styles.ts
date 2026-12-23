@@ -8,7 +8,10 @@
  */
 export const INPUT_CLASSES = [
   "w-full h-[52px] px-4 rounded-[14px] border bg-surface text-ink",
-  "text-[15px] tracking-[-0.01em] placeholder:text-muted placeholder:opacity-80",
+  // 16px on phones and 15px from 900px up, which is what both sets of design
+  // files say — and the reason they say it: iOS Safari zooms the page when a
+  // focused field is under 16px, and the zoom does not go back on blur.
+  "text-[16px] nav:text-[15px] tracking-[-0.01em] placeholder:text-muted placeholder:opacity-80",
   "transition-[border-color,box-shadow] duration-200",
   "focus:outline-none focus:shadow-[0_0_0_4px_var(--ring)]",
 ].join(" ");

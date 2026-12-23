@@ -1,7 +1,9 @@
-import { createBrowserRouter, Navigate, type RouteObject } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { createBrowserRouter, Navigate, Outlet, type RouteObject } from "react-router-dom";
 import { AuthLayout } from "./components/layout/AuthLayout";
 import { SiteLayout } from "./components/layout/SiteLayout";
 import { COMING_SOON, IS_DEV } from "./config/env";
+import { AuthProvider } from "./features/auth/AuthProvider";
 import { RedirectIfAuthenticated } from "./features/auth/RedirectIfAuthenticated";
 import { RequireAuth } from "./features/auth/RequireAuth";
 import { AccountPage } from "./pages/AccountPage";
@@ -13,6 +15,17 @@ import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SignInPage } from "./pages/SignInPage";
 import { SignUpPage } from "./pages/SignUpPage";
 import { VerifyEmailPage } from "./pages/VerifyEmailPage";
+
+/**
+ * The owner's pages, fetched only by someone who goes looking for them.
+ *
+ * One import, one chunk. Students are the overwhelming majority of visitors
+ * and none of them has any use for the dashboard's sign-in, its QR rendering
+ * or its recovery-code screen, so none of it is in the bundle they wait for.
+ */
+const AdminApp = lazy(() =>
+  import("./pages/admin/AdminApp").then((module) => ({ default: module.AdminApp })),
+);
 
 // A way to look at the holding page without touching .env. IS_DEV folds to
 // false in a production build, so this route does not exist there.
@@ -61,17 +74,49 @@ const authRoutes: RouteObject[] = [
   },
 ];
 
+/**
+ * Every page a student can reach, under the session they might have.
+ *
+ * `AuthProvider` is here rather than around the whole app, which is what
+ * keeps `GET /auth/me` off the owner's pages: the dashboard has its own
+ * session, its own cookies and its own provider, and the two never meet.
+ */
+const studentRoutes: RouteObject[] = [
+  {
+    element: (
+      <AuthProvider>
+        <Outlet />
+      </AuthProvider>
+    ),
+    children: [
+      {
+        path: "/",
+        element: <SiteLayout />,
+        children: [{ index: true, element: <HomePage /> }],
+      },
+      ...authRoutes,
+      ...previewRoutes,
+      { path: "*", element: <Navigate to="/" replace /> },
+    ],
+  },
+];
+
 export const router = createBrowserRouter(
   COMING_SOON
     ? [{ path: "*", element: <ComingSoon /> }]
     : [
         {
-          path: "/",
-          element: <SiteLayout />,
-          children: [{ index: true, element: <HomePage /> }],
+          // A splat, because everything under /admin is routed inside the
+          // lazy module rather than here.
+          path: "/admin/*",
+          element: (
+            // Nothing while it loads. The chunk is small and local, and a
+            // spinner that appears for one frame is worse than a blank one.
+            <Suspense fallback={null}>
+              <AdminApp />
+            </Suspense>
+          ),
         },
-        ...authRoutes,
-        ...previewRoutes,
-        { path: "*", element: <Navigate to="/" replace /> },
+        ...studentRoutes,
       ],
 );

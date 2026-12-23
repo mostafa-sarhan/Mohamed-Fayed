@@ -1,7 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "react-router-dom";
-import { AuthProvider } from "./features/auth/AuthProvider";
 import { watchForGoogleIntent } from "./features/auth/google-intent";
 import { ThemeProvider } from "./features/theme/ThemeProvider";
 import { router } from "./router";
@@ -15,12 +14,14 @@ if (!container) throw new Error("No #root element in index.html");
 // is already on its way when they get there. Does nothing until then.
 watchForGoogleIntent();
 
+// The theme is the whole document's and belongs out here. Who is signed in is
+// not: there are two kinds of session on this site and neither provider has
+// any business running on the other's pages, so both sit inside the router,
+// over their own branch of it.
 createRoot(container).render(
   <StrictMode>
     <ThemeProvider>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      <RouterProvider router={router} />
     </ThemeProvider>
   </StrictMode>,
 );
