@@ -5,6 +5,7 @@ import { AdminProvider } from "../../features/admin/AdminProvider";
 import { DASHBOARD_HOME } from "../../features/admin/dashboard-nav";
 import { RedirectIfAdmin } from "../../features/admin/RedirectIfAdmin";
 import { RequireAdmin } from "../../features/admin/RequireAdmin";
+import { VideoUploadsProvider } from "../../features/admin/VideoUploads";
 import { AccountPage } from "./AccountPage";
 import { AdminLoginPage } from "./AdminLoginPage";
 import { AdminSetupPage } from "./AdminSetupPage";
@@ -56,33 +57,41 @@ export function AdminApp() {
             a sidebar around a session we are not sure exists would be
             furniture over an empty room. */}
         <Route element={<RequireAdmin />}>
-          <Route element={<DashboardLayout />}>
-            <Route index element={<OverviewPage />} />
+          {/* Above the frame, so a video upload survives moving between
+              pages. A 9 GB upload that stopped because the owner went to
+              check a refund would be a bug with no visible cause. */}
+          <Route element={<VideoUploadsProvider />}>
+            <Route element={<DashboardLayout />}>
+              <Route index element={<OverviewPage />} />
 
-            {/* A list and the page of one of its rows. Nested, so the path
-                says what the page is part of, and so Students stays lit in
-                the sidebar while one student is open. */}
-            <Route path="students">
-              <Route index element={<StudentsPage />} />
-              <Route path=":studentId" element={<StudentPage />} />
+              {/* A list and the page of one of its rows. Nested, so the path
+                  says what the page is part of, and so Students stays lit in
+                  the sidebar while one student is open. */}
+              <Route path="students">
+                <Route index element={<StudentsPage />} />
+                <Route path=":studentId" element={<StudentPage />} />
+              </Route>
+
+              <Route path="payments" element={<PaymentsPage />} />
+
+              <Route path="course">
+                <Route index element={<CoursePage />} />
+                <Route path="lessons/:lessonId" element={<LessonPage />} />
+              </Route>
+
+              <Route path="coupons" element={<CouponsPage />} />
+              <Route path="home-page" element={<HomePagePage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="account" element={<AccountPage />} />
+
+              {/* A typo or a stale bookmark under /admin. Inside the guard, so
+                  a signed-out visitor is sent to sign in rather than bounced
+                  to a page they cannot see either. */}
+              <Route
+                path="*"
+                element={<Navigate to={DASHBOARD_HOME} replace />}
+              />
             </Route>
-
-            <Route path="payments" element={<PaymentsPage />} />
-
-            <Route path="course">
-              <Route index element={<CoursePage />} />
-              <Route path="lessons/:lessonId" element={<LessonPage />} />
-            </Route>
-
-            <Route path="coupons" element={<CouponsPage />} />
-            <Route path="home-page" element={<HomePagePage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="account" element={<AccountPage />} />
-
-            {/* A typo or a stale bookmark under /admin. Inside the guard, so
-                a signed-out visitor is sent to sign in rather than bounced
-                to a page they cannot see either. */}
-            <Route path="*" element={<Navigate to={DASHBOARD_HOME} replace />} />
           </Route>
         </Route>
       </Route>

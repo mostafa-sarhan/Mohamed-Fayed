@@ -15,8 +15,9 @@ import {
   patchLesson,
 } from "../../features/admin/course.api";
 import { describeUploadFailure, uploadLessonFile } from "../../features/admin/upload";
+import { getVideo, removeVideo, type VideoState } from "../../features/admin/video.api";
 import { useUnsavedChanges } from "../../features/admin/useUnsavedChanges";
-import { DeleteLessonDialog } from "./CourseDialogs";
+import { DeleteLessonDialog, RemoveVideoDialog } from "./CourseDialogs";
 import { LessonFilesCard } from "./LessonFilesCard";
 import { LessonVideoCard } from "./LessonVideoCard";
 
@@ -60,6 +61,10 @@ export function LessonPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
 
+  const [video, setVideo] = useState<VideoState | null>(null);
+  const [removeVideoOpen, setRemoveVideoOpen] = useState(false);
+  const [removingVideo, setRemovingVideo] = useState(false);
+
   const [uploading, setUploading] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   const [uploadFailure, setUploadFailure] = useState<string | null>(null);
@@ -86,6 +91,16 @@ export function LessonPage() {
     setModuleId(answer.moduleId);
   }, []);
 
+  const loadVideo = useCallback(async (): Promise<void> => {
+    try {
+      const answer = await getVideo(lessonId);
+      if (mounted.current) setVideo(answer);
+    } catch {
+      // The card keeps whatever it last knew. A video state that cannot be
+      // read is not a reason to blank a page the owner is editing text on.
+    }
+  }, [lessonId]);
+
   const load = useCallback(async (): Promise<void> => {
     try {
       const answer = await getLesson(lessonId);
@@ -108,7 +123,55 @@ export function LessonPage() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadVideo();
+  }, [load, loadVideo]);
+
+  /*
+   * Polling, but only while something is moving and the tab is visible.
+   *
+   * An encode can take forty minutes, and a card that asked every five
+   * seconds regardless would make a background tab a steady source of
+   * requests for the whole of it. Both conditions, because either alone
+   * leaves the bad case: a visible tab showing a finished video, or a
+   * hidden tab watching one encode.
+   */
+  const moving =
+    video !== null && (video.status === "PROCESSING" || video.status === "UPLOADING");
+
+  useEffect(() => {
+    if (!moving) return;
+
+    let timer: number | undefined;
+
+    const tick = () => {
+      if (document.visibilityState === "visible") void loadVideo();
+      timer = window.setTimeout(tick, VIDEO_POLL_MS);
+    };
+
+    timer = window.setTimeout(tick, VIDEO_POLL_MS);
+
+    const onVisible = () => {
+      // Coming back to the tab should show the truth at once rather than
+      // after the next tick.
+      if (document.visibilityState === "visible") void loadVideo();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [moving, loadVideo]);
+
+  /* A video that has just become ready changes the lesson's own facts too. */
+  const videoStatus = video?.status ?? null;
+  const previousStatus = useRef(videoStatus);
+  useEffect(() => {
+    if (previousStatus.current !== videoStatus) {
+      previousStatus.current = videoStatus;
+      if (videoStatus === "READY" || videoStatus === null) void load();
+    }
+  }, [videoStatus, load]);
 
   const dirty =
     lesson !== null &&
@@ -486,7 +549,19 @@ export function LessonPage() {
         </form>
 
         <div className="flex flex-col gap-[18px]">
-          <LessonVideoCard lesson={lesson} />
+          <LessonVideoCard
+            lessonId={lesson.id}
+            lessonTitle={lesson.title}
+            video={video ?? EMPTY_VIDEO}
+            busy={busy}
+            onChanged={() => {
+              void loadVideo();
+              void load();
+            }}
+            onRemove={() => {
+              setRemoveVideoOpen(true);
+            }}
+          />
 
           <LessonFilesCard
             lesson={lesson}
@@ -501,6 +576,31 @@ export function LessonPage() {
           />
         </div>
       </div>
+
+      {removeVideoOpen ? (
+        <RemoveVideoDialog
+          pending={removingVideo}
+          onCancel={() => {
+            setRemoveVideoOpen(false);
+          }}
+          onConfirm={() => {
+            setRemovingVideo(true);
+            void removeVideo(lesson.id)
+              .then(async () => {
+                setRemoveVideoOpen(false);
+                await loadVideo();
+                await load();
+                setSaid("The video has been removed.");
+              })
+              .catch((thrown: unknown) => {
+                setNotice(describeAccountError(thrown).message ?? "That didn’t work.");
+              })
+              .finally(() => {
+                setRemovingVideo(false);
+              });
+          }}
+        />
+      ) : null}
 
       {deleteOpen ? (
         <DeleteLessonDialog
@@ -543,6 +643,32 @@ export function LessonPage() {
     </div>
   );
 }
+
+/** How often the card asks again while a video is uploading or encoding. */
+const VIDEO_POLL_MS = 5000;
+
+/**
+ * What the card shows before the first answer comes back.
+ *
+ * A separate constant rather than a null check in twenty places: "no video"
+ * and "we have not asked yet" look identical to the owner for the half
+ * second it takes, and making them the same object keeps the card's own
+ * logic to one shape.
+ */
+const EMPTY_VIDEO: VideoState = {
+  status: null,
+  percent: null,
+  originalName: null,
+  durationSec: null,
+  width: null,
+  height: null,
+  sizeBytes: null,
+  variants: [],
+  hasPoster: false,
+  reason: null,
+  playable: false,
+  upload: null,
+};
 
 const HIDDEN_REASON: Record<"unpublished" | "no_video" | "video_not_ready", string> = {
   unpublished: "Students can’t see this lesson because it isn’t published.",

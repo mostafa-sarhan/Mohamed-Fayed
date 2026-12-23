@@ -342,3 +342,57 @@ export function UnpublishCourseDialog({
     </Dialog>
   );
 }
+
+/**
+ * Taking a lesson's video away.
+ *
+ * The warning is the one sentence that matters, and it is a consequence
+ * rather than a restatement: a published lesson with no video is a lesson
+ * students stop seeing. That follows from the single rule in
+ * `visibility.ts` — published *and* a ready video — and is not decided here;
+ * this dialog only says it out loud before the owner finds out from a
+ * student.
+ */
+export function RemoveVideoDialog({
+  pending,
+  onCancel,
+  onConfirm,
+  failure = null,
+}: {
+  pending: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+  failure?: string | null;
+}) {
+  return (
+    <Dialog
+      title="Remove this video?"
+      onClose={onCancel}
+      footer={
+        <>
+          <DialogSecondary onClick={onCancel} disabled={pending}>
+            Cancel
+          </DialogSecondary>
+          <DialogPrimary pending={pending} pendingLabel="Removing…" onClick={onConfirm} tone="danger">
+            Remove video
+          </DialogPrimary>
+        </>
+      }
+    >
+      <p className="m-0 text-[14px] leading-relaxed text-muted">
+        Students will no longer see this lesson: a lesson needs a video that is ready to watch
+        before anybody can see it, published or not.
+      </p>
+      <p className="mt-3 text-[14px] leading-relaxed text-muted">
+        The prepared video is deleted from the server and cannot be brought back. Uploading it
+        again means preparing it again.
+      </p>
+
+      {failure === null ? null : (
+        <p role="alert" className="mt-4 text-[13px] text-danger">
+          {failure}
+        </p>
+      )}
+    </Dialog>
+  );
+}

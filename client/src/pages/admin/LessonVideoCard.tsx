@@ -1,20 +1,171 @@
-import type { LessonDetail } from "../../features/admin/course.api";
-import { describeVideo, duration } from "../../features/admin/video-status";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { useVideoUploads } from "../../features/admin/VideoUploads";
+import {
+  sameFile,
+  timeLeft,
+  uploadSpeed,
+  videoSize,
+  type UploadPhase,
+} from "../../features/admin/video-upload";
+import {
+  playlistHref,
+  posterHref,
+  VIDEO_ACCEPT,
+  type UploadInProgress,
+  type VideoState,
+} from "../../features/admin/video.api";
+import { duration } from "../../features/admin/video-status";
 
 /**
- * The Video card, which in this stage only reports.
+ * The Video card: the one part of the lesson page with a life of its own.
  *
- * The design has a drop zone here. It is left out on purpose: uploading,
- * processing and playing a video are the next stage, and a drop zone that
- * accepts a file and then does nothing with it is worse than no drop zone —
- * the owner would film something, drag it in, and believe it was on the site.
+ * Every state it can be in is a state the owner can be left looking at for
+ * an hour, so each one has to say what is happening, how far along it is,
+ * and what can be done about it. The states, in the order a video moves
+ * through them: nothing, uploading, paused, processing, ready, failed.
  *
- * So the card says what is true: the real status, "No video" when there is
- * none, and one line saying where video is up to. One line, not a paragraph:
- * it is a note about the product, and it will be deleted in a fortnight.
+ * The upload itself does not live here. It lives in the provider above the
+ * router, so leaving this page does not stop it; this card finds it again by
+ * lesson id when the page comes back.
  */
-export function LessonVideoCard({ lesson }: { lesson: LessonDetail }) {
-  const { tone, label } = describeVideo(lesson.videoStatus);
+
+const VideoPlayer = lazy(() =>
+  import("../../components/admin/VideoPlayer").then((module) => ({ default: module.VideoPlayer })),
+);
+
+type Props = {
+  lessonId: string;
+  lessonTitle: string;
+  video: VideoState;
+  /** Asks the page to read the lesson and the video again. */
+  onChanged: () => void;
+  /** Opens the "remove this video?" dialog. */
+  onRemove: () => void;
+  busy: boolean;
+};
+
+export function LessonVideoCard({
+  lessonId,
+  lessonTitle,
+  video,
+  onChanged,
+  onRemove,
+  busy,
+}: Props) {
+  const uploads = useVideoUploads();
+  const handle = uploads.forLesson(lessonId);
+  const picker = useRef<HTMLInputElement | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const headingId = useId();
+
+  /*
+   * A finished upload hands the card back to the server's answer.
+   *
+   * The engine says "processing" and stops; the status after that comes from
+   * polling, so the handle is cleared and the page asked to re-read. Without
+   * this the card would sit on the engine's last word for ever.
+   */
+  const phase = handle?.phase;
+  useEffect(() => {
+    if (phase?.kind === "processing") {
+      uploads.clear(lessonId);
+      onChanged();
+    }
+  }, [phase?.kind, lessonId, uploads, onChanged]);
+
+  const choose = (file: File | null) => {
+    setRefused(null);
+    if (file === null) return;
+
+    const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+    if (!VIDEO_ACCEPT.includes(`.${extension}`)) {
+      setRefused(`${file.name} is not a kind of video this site can prepare.`);
+      return;
+    }
+
+    /*
+     * A reload offering the same file continues it; a different one is
+     * refused rather than started.
+     *
+     * Starting it would mean cancelling a 9 GB upload the owner cannot see,
+     * because they picked the wrong take from a folder of similarly named
+     * files. The engine sends the name, size and modified time and the
+     * server decides; this check is so the refusal is immediate rather than
+     * a round trip.
+     */
+    const waiting = video.upload;
+    if (waiting && handle === null && !sameFile(file, waiting)) {
+      setRefused(
+        `This lesson is part-way through uploading “${waiting.originalName}”. ` +
+          "Choose that same file to carry on, or cancel it first.",
+      );
+      return;
+    }
+
+    uploads.start(lessonId, file);
+  };
+
+  const pick = () => {
+    picker.current?.click();
+  };
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="rounded-[18px] border border-line bg-surface p-5"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <h2 id={headingId} className="m-0 text-[15px] font-semibold text-ink">
+          Video
+        </h2>
+        <StatusPill phase={handle?.phase} video={video} />
+      </div>
+
+      <input
+        ref={picker}
+        type="file"
+        accept={VIDEO_ACCEPT}
+        className="sr-only"
+        aria-label="Choose a video file"
+        onChange={(event) => {
+          choose(event.target.files?.[0] ?? null);
+          // Cleared so choosing the same file twice in a row still fires.
+          event.target.value = "";
+        }}
+      />
+
+      <div className="mt-4">
+        <Body
+          lessonId={lessonId}
+          lessonTitle={lessonTitle}
+          video={video}
+          phase={handle?.phase}
+          fileName={handle?.fileName ?? null}
+          busy={busy}
+          onPick={pick}
+          onCancel={() => {
+            void uploads.cancel(lessonId).then(onChanged);
+          }}
+          onResume={() => {
+            handle?.resume();
+          }}
+          onRemove={onRemove}
+        />
+      </div>
+
+      {refused === null ? null : (
+        <p role="alert" className="m-0 mt-3 text-[13px] leading-[1.5] text-danger">
+          {refused}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/* -- the status pill -------------------------------------------------------- */
+
+function StatusPill({ phase, video }: { phase: UploadPhase | undefined; video: VideoState }) {
+  const { tone, label } = pillFor(phase, video);
   const colours = {
     ok: "bg-ok-bg text-ok",
     warn: "bg-warn-bg text-warn",
@@ -23,31 +174,499 @@ export function LessonVideoCard({ lesson }: { lesson: LessonDetail }) {
   }[tone];
 
   return (
-    <section
-      aria-labelledby="video-heading"
-      className="rounded-[18px] border border-line bg-surface p-5"
+    <span
+      className={`inline-flex h-7 flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${colours}`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="video-heading" className="m-0 text-[15px] font-semibold text-ink">
-          Video
-        </h2>
-        <span
-          className={`inline-flex h-7 flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${colours}`}
-        >
-          <span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />
-          {label}
-        </span>
+      <span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />
+      {label}
+    </span>
+  );
+}
+
+function pillFor(
+  phase: UploadPhase | undefined,
+  video: VideoState,
+): { tone: "ok" | "warn" | "danger" | "muted"; label: string } {
+  if (phase?.kind === "paused") return { tone: "warn", label: "Paused" };
+  if (phase?.kind === "retrying") return { tone: "warn", label: "Reconnecting" };
+  if (phase?.kind === "sending" || phase?.kind === "starting") {
+    return { tone: "warn", label: "Uploading" };
+  }
+  if (phase?.kind === "failed") return { tone: "danger", label: "Upload failed" };
+
+  switch (video.status) {
+    case "READY":
+      return { tone: "ok", label: "Ready" };
+    case "PROCESSING":
+      return { tone: "warn", label: "Processing" };
+    case "UPLOADING":
+      return { tone: "warn", label: "Uploading" };
+    case "FAILED":
+      return { tone: "danger", label: "Video failed" };
+    default:
+      return { tone: "muted", label: "No video" };
+  }
+}
+
+/* -- the body, one state at a time ------------------------------------------ */
+
+type BodyProps = {
+  lessonId: string;
+  lessonTitle: string;
+  video: VideoState;
+  phase: UploadPhase | undefined;
+  /** The file this tab is sending, when it is this tab doing the sending. */
+  fileName: string | null;
+  busy: boolean;
+  onPick: () => void;
+  onCancel: () => void;
+  onResume: () => void;
+  onRemove: () => void;
+};
+
+/**
+ * The card's body, with the video that is still live kept underneath it.
+ *
+ * `playable` and `status` disagree during a replacement and both are right:
+ * the status is what is being prepared, `playable` is what is being served.
+ * Only the READY branch renders its own player, so every other branch that
+ * has something live gets one added here rather than each remembering to.
+ */
+function Body(props: BodyProps) {
+  const { video, phase } = props;
+  const inner = <BodyFor {...props} />;
+
+  /*
+   * Whether the body is already showing the player, rather than whether the
+   * status says READY.
+   *
+   * Not the same question, and the difference is the whole bug the walk
+   * found the second time: the moment Replace is clicked, this tab has an
+   * upload phase but the state it last fetched still says READY — so a check
+   * on the status alone concluded "the player is already there" and added
+   * nothing, while the body had in fact swapped the player out for a
+   * progress bar. The owner saw the lesson's video vanish again.
+   */
+  const rendersItsOwnPlayer =
+    (phase === undefined || phase.kind === "processing" || phase.kind === "done") &&
+    !video.upload &&
+    video.status === "READY";
+
+  if (!video.playable || rendersItsOwnPlayer) return inner;
+
+  return (
+    <>
+      {inner}
+      <StillPlaying lessonId={props.lessonId} lessonTitle={props.lessonTitle} video={video} />
+    </>
+  );
+}
+
+function BodyFor(props: BodyProps) {
+  const { lessonId, lessonTitle, video, phase, fileName, busy, onPick, onCancel, onResume, onRemove } =
+    props;
+
+  if (phase?.kind === "paused") {
+    return (
+      <Progress
+        name={nameOf(fileName, video)}
+        sent={phase.sentBytes}
+        total={phase.totalBytes}
+        detail={`${phase.why} Nothing has been lost — it will carry on from here.`}
+        action={
+          <>
+            <CardButton onClick={onResume}>Resume</CardButton>
+            <CardLink onClick={onCancel}>Cancel</CardLink>
+          </>
+        }
+      />
+    );
+  }
+
+  if (phase?.kind === "retrying") {
+    return (
+      <Progress
+        name={nameOf(fileName, video)}
+        sent={phase.sentBytes}
+        total={phase.totalBytes}
+        detail={`Connection lost. Trying again in ${String(phase.inSeconds)}s (attempt ${String(phase.attempt)}).`}
+        action={<CardLink onClick={onCancel}>Cancel</CardLink>}
+      />
+    );
+  }
+
+  if (phase?.kind === "sending" || phase?.kind === "starting") {
+    /*
+     * While starting, show what the server already has rather than zero.
+     *
+     * "Starting" is the moment between picking the file and the server
+     * answering with the offset, and for a resumed upload that answer is
+     * most of the file. Showing 0 until it arrives makes the bar snap back
+     * to the left and then jump to 27% — the walk read it mid-snap and
+     * reported a restart that had not happened, which is roughly what an
+     * owner would conclude too.
+     */
+    const sent = phase.kind === "sending" ? phase.sentBytes : (video.upload?.receivedBytes ?? 0);
+    const total = phase.kind === "sending" ? phase.totalBytes : (video.upload?.totalBytes ?? 0);
+    const speed = phase.kind === "sending" ? uploadSpeed(phase.bytesPerSecond) : "";
+    const left = phase.kind === "sending" ? timeLeft(sent, total, phase.bytesPerSecond) : "";
+
+    return (
+      <Progress
+        name={nameOf(fileName, video)}
+        sent={sent}
+        total={total}
+        detail={[speed, left].filter(Boolean).join(" · ") || "Keep this tab open until it finishes."}
+        action={<CardLink onClick={onCancel}>Cancel</CardLink>}
+      />
+    );
+  }
+
+  if (phase?.kind === "failed") {
+    return (
+      <Failed
+        why={phase.why}
+        onTryAgain={onPick}
+        onCancel={onCancel}
+      />
+    );
+  }
+
+  /* An upload this tab did not start: a reload, or another tab's. */
+  if (video.upload) {
+    return <Unfinished upload={video.upload} onContinue={onPick} onCancel={onCancel} />;
+  }
+
+  if (video.status === "PROCESSING") {
+    return (
+      <Progress
+        name={video.originalName ?? "Your video"}
+        sent={video.percent ?? 0}
+        total={100}
+        unit="percent"
+        detail="Preparing it for streaming. You can leave this page; it carries on."
+        action={<CardLink onClick={onCancel}>Cancel</CardLink>}
+      />
+    );
+  }
+
+  if (video.status === "FAILED") {
+    return (
+      <Failed
+        why={video.reason ?? "This video could not be prepared."}
+        onTryAgain={onPick}
+        onCancel={onCancel}
+      />
+    );
+  }
+
+  if (video.status === "READY") {
+    return (
+      <Ready
+        lessonId={lessonId}
+        lessonTitle={lessonTitle}
+        video={video}
+        busy={busy}
+        onReplace={onPick}
+        onRemove={onRemove}
+      />
+    );
+  }
+
+  return <Empty onPick={onPick} busy={busy} />;
+}
+
+/**
+ * What to call the video on the card.
+ *
+ * The tab's own handle first, because it is the only one that knows the name
+ * at the moment it matters. The server's record arrives on the next fetch, so
+ * reading only that showed "Your video" for the whole of an upload the owner
+ * had just picked a file for by name — and then the real name after a reload,
+ * which is the wrong way round.
+ */
+function nameOf(fileName: string | null, video: VideoState): string {
+  return fileName ?? video.upload?.originalName ?? video.originalName ?? "Your video";
+}
+
+/* -- states ---------------------------------------------------------------- */
+
+function Empty({ onPick, busy }: { onPick: () => void; busy: boolean }) {
+  const [over, setOver] = useState(false);
+
+  return (
+    <div
+      onDragOver={(event) => {
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => {
+        setOver(false);
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setOver(false);
+        // Dropping is a convenience on top of the button, never the only
+        // way: it does not exist on a phone and cannot be done from a
+        // keyboard.
+        const file = event.dataTransfer.files[0];
+        if (file) {
+          const input = event.currentTarget
+            .closest("section")
+            ?.querySelector<HTMLInputElement>('input[type="file"]');
+          if (input) {
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            input.files = transfer.files;
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+          }
+        }
+      }}
+      className={`rounded-[12px] border border-dashed px-4 py-6 text-center transition-colors ${
+        over ? "border-accent bg-chip" : "border-line"
+      }`}
+    >
+      <p className="m-0 text-[14px] text-ink">Drag a video here</p>
+      <p className="m-0 mt-1 text-[13px] text-muted">MP4, MOV, M4V, WebM or MKV.</p>
+      <div className="mt-3">
+        <CardButton onClick={onPick} disabled={busy}>
+          Choose file
+        </CardButton>
+      </div>
+    </div>
+  );
+}
+
+type ProgressProps = {
+  name: string;
+  sent: number;
+  total: number;
+  detail: string;
+  action: React.ReactNode;
+  unit?: "bytes" | "percent";
+};
+
+function Progress({ name, sent, total, detail, action, unit = "bytes" }: ProgressProps) {
+  const percent = total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0;
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="m-0 min-w-0 truncate text-[14px] font-semibold text-ink" title={name}>
+          {name}
+        </p>
+        <p className="m-0 flex-none text-[13px] tabular-nums text-muted">
+          {percent}%{unit === "bytes" && total > 0 ? ` · ${videoSize(total)}` : ""}
+        </p>
       </div>
 
-      {lesson.durationSec === null ? null : (
-        <p className="m-0 mt-3 text-[14px] text-muted">
-          <span className="tabular-nums text-ink">{duration(lesson.durationSec)}</span> long.
-        </p>
-      )}
+      <div
+        role="progressbar"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Uploading ${name}`}
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-chip"
+      >
+        <div
+          className="h-full rounded-full bg-ink transition-[inline-size] duration-300"
+          style={{ inlineSize: `${String(percent)}%` }}
+        />
+      </div>
 
-      <p className="m-0 mt-3 text-[13px] leading-[1.5] text-muted">
-        Uploading video is the next thing being built.
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 text-[13px] text-muted">{detail}</p>
+        <div className="flex flex-none items-center gap-2">{action}</div>
+      </div>
+    </div>
+  );
+}
+
+function Unfinished({
+  upload,
+  onContinue,
+  onCancel,
+}: {
+  upload: UploadInProgress;
+  onContinue: () => void;
+  onCancel: () => void;
+}) {
+  const percent =
+    upload.totalBytes > 0
+      ? Math.min(100, Math.round((upload.receivedBytes / upload.totalBytes) * 100))
+      : 0;
+
+  return (
+    <div>
+      <p className="m-0 truncate text-[14px] font-semibold text-ink" title={upload.originalName}>
+        {upload.originalName}
       </p>
-    </section>
+      <p className="m-0 mt-1 text-[13px] leading-[1.5] text-muted">
+        {percent}% of {videoSize(upload.totalBytes)} is already on the server. Choose the same file
+        again to carry on from there.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <CardButton onClick={onContinue}>Choose the file</CardButton>
+        <CardLink onClick={onCancel}>Cancel the upload</CardLink>
+      </div>
+    </div>
+  );
+}
+
+function Failed({
+  why,
+  onTryAgain,
+  onCancel,
+}: {
+  why: string;
+  onTryAgain: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div>
+      <p role="alert" className="m-0 text-[13px] leading-[1.5] text-danger">
+        {why}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <CardButton onClick={onTryAgain}>Try again</CardButton>
+        <CardLink onClick={onCancel}>Clear</CardLink>
+      </div>
+    </div>
+  );
+}
+
+function Ready({
+  lessonId,
+  lessonTitle,
+  video,
+  busy,
+  onReplace,
+  onRemove,
+}: {
+  lessonId: string;
+  lessonTitle: string;
+  video: VideoState;
+  busy: boolean;
+  onReplace: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <div>
+      <Suspense
+        fallback={
+          <div className="aspect-video w-full animate-pulse rounded-[12px] bg-chip" aria-hidden="true" />
+        }
+      >
+        <VideoPlayer
+          src={playlistHref(lessonId)}
+          poster={video.hasPoster ? posterHref(lessonId) : undefined}
+          label={`Video for ${lessonTitle}`}
+        />
+      </Suspense>
+
+      <p className="m-0 mt-3 text-[13px] text-muted">
+        {[
+          video.durationSec === null ? null : duration(video.durationSec),
+          video.height === null ? null : `${String(video.height)}p`,
+          video.sizeBytes === null ? null : videoSize(video.sizeBytes),
+        ]
+          .filter((part): part is string => part !== null)
+          .join(" · ")}
+      </p>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <CardButton onClick={onReplace} disabled={busy}>
+          Replace
+        </CardButton>
+        <CardLink onClick={onRemove} disabled={busy}>
+          Remove video
+        </CardLink>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The video students can still watch, under whatever is being prepared.
+ *
+ * The point of replacing a video without taking the lesson down is lost if
+ * the owner cannot see that it is still there. The server keeps serving the
+ * old one until the new one is ready — this is the part of that the owner
+ * can actually look at.
+ */
+function StillPlaying({
+  lessonId,
+  lessonTitle,
+  video,
+}: {
+  lessonId: string;
+  lessonTitle: string;
+  video: VideoState;
+}) {
+  return (
+    <div className="mt-5 border-t border-line pt-5">
+      <p className="m-0 mb-3 text-[13px] text-muted">
+        Students are still watching the video that is on the lesson now. It stays until the new
+        one is ready.
+      </p>
+      <Suspense
+        fallback={
+          <div
+            className="aspect-video w-full animate-pulse rounded-[12px] bg-chip"
+            aria-hidden="true"
+          />
+        }
+      >
+        <VideoPlayer
+          src={playlistHref(lessonId)}
+          poster={video.hasPoster ? posterHref(lessonId) : undefined}
+          label={`The video currently on ${lessonTitle}`}
+        />
+      </Suspense>
+    </div>
+  );
+}
+
+/* -- small controls --------------------------------------------------------- */
+
+function CardButton({
+  children,
+  onClick,
+  disabled = false,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex h-9 items-center rounded-full bg-chip px-3.5 text-[13px] font-semibold text-ink transition-colors hover:bg-line disabled:opacity-50"
+    >
+      {children}
+    </button>
+  );
+}
+
+function CardLink({
+  children,
+  onClick,
+  disabled = false,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="inline-flex h-9 items-center rounded-full px-2 text-[13px] text-muted underline underline-offset-4 transition-colors hover:text-ink disabled:opacity-50"
+    >
+      {children}
+    </button>
   );
 }

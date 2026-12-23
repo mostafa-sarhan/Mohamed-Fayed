@@ -25,11 +25,25 @@ export function describeVideo(status: VideoStatus | null): {
   }
 }
 
-/** "12:04", or nothing when no video has said how long it is. */
+/**
+ * "12:04", and "1:15:04" rather than "75:04".
+ *
+ * The hours matter here: a masterclass lesson is routinely over an hour, and
+ * "75:04" is a number the reader has to do arithmetic on before it means
+ * anything. Minutes are padded only when there is an hour in front of them,
+ * which is how every video player writes it.
+ */
 export function duration(seconds: number | null): string {
   if (seconds === null) return "";
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return `${String(minutes)}:${rest.toString().padStart(2, "0")}`;
+
+  const whole = Math.max(0, Math.round(seconds));
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor((whole % 3600) / 60);
+  const rest = whole % 60;
+
+  const paddedSeconds = rest.toString().padStart(2, "0");
+  if (hours === 0) return `${String(minutes)}:${paddedSeconds}`;
+
+  return `${String(hours)}:${minutes.toString().padStart(2, "0")}:${paddedSeconds}`;
 }
 

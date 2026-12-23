@@ -22,6 +22,7 @@ export type LessonSummary = {
   durationSec: number | null;
   fileCount: number;
   videoStatus: VideoStatus | null;
+  videoPercent: number | null;
   visibleToStudents: boolean;
 };
 

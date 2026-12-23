@@ -31,6 +31,7 @@ const lesson = (id: string) => ({
   durationSec: null,
   fileCount: 0,
   videoStatus: null,
+  videoPercent: null,
   visibleToStudents: false,
 });
 

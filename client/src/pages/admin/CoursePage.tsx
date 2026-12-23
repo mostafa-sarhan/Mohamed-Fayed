@@ -58,6 +58,9 @@ type Dialog =
   | { kind: "unpublish" }
   | null;
 
+/** How often the list asks again while a video is uploading or encoding. */
+const VIDEO_POLL_MS = 5000;
+
 export function CoursePage() {
   const [course, setCourse] = useState<CourseOverview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -103,6 +106,43 @@ export function CoursePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  /*
+   * While a video is moving, ask again every five seconds.
+   *
+   * Both conditions, and neither is optional. Only while something is
+   * actually uploading or encoding, because a settled course has nothing to
+   * poll for; and only while the tab is visible, because an encode runs for
+   * forty minutes and a background tab asking all the way through is a
+   * request every five seconds that nobody will ever look at the answer to.
+   */
+  const moving =
+    course?.modules.some((module) =>
+      module.lessons.some(
+        (lesson) => lesson.videoStatus === "UPLOADING" || lesson.videoStatus === "PROCESSING",
+      ),
+    ) ?? false;
+
+  useEffect(() => {
+    if (!moving) return;
+
+    let timer: number | undefined;
+    const tick = () => {
+      if (document.visibilityState === "visible") void load();
+      timer = window.setTimeout(tick, VIDEO_POLL_MS);
+    };
+    timer = window.setTimeout(tick, VIDEO_POLL_MS);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [moving, load]);
 
   /**
    * The server says the list is no longer the list.

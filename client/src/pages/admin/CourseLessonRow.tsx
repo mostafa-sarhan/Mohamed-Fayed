@@ -21,9 +21,21 @@ import { describeVideo, duration } from "../../features/admin/video-status";
  * line in the order the design has it.
  */
 
-/** The video tag, which is about the video and nothing else. */
-export function VideoTag({ status }: { status: VideoStatus | null }) {
+/**
+ * The video tag, which is about the video and nothing else.
+ *
+ * It carries a percentage while something is moving, so the owner can watch
+ * four uploads from the course list rather than opening four lessons.
+ */
+export function VideoTag({
+  status,
+  percent = null,
+}: {
+  status: VideoStatus | null;
+  percent?: number | null;
+}) {
   const { tone, label } = describeVideo(status);
+  const moving = percent !== null && (status === "UPLOADING" || status === "PROCESSING");
   const colours = {
     ok: "bg-ok-bg text-ok",
     warn: "bg-warn-bg text-warn",
@@ -36,7 +48,7 @@ export function VideoTag({ status }: { status: VideoStatus | null }) {
       className={`inline-flex h-6 flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${colours}`}
     >
       <span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />
-      {label}
+      {moving ? `${label} ${String(percent)}%` : label}
     </span>
   );
 }
@@ -92,7 +104,7 @@ export function CourseLessonRow(props: LessonRowProps) {
       <span className="order-1 ml-7 flex flex-wrap items-center gap-2 text-[12.5px] text-muted nav:order-none nav:ml-0 nav:flex-nowrap nav:text-[13px]">
         {lesson.isPublished ? null : <HiddenTag />}
         {lesson.fileCount > 0 ? <FileCount count={lesson.fileCount} /> : null}
-        <VideoTag status={lesson.videoStatus} />
+        <VideoTag status={lesson.videoStatus} percent={lesson.videoPercent} />
         {lesson.durationSec === null ? null : (
           <span className="tabular-nums nav:w-[52px] nav:text-right">
             {duration(lesson.durationSec)}

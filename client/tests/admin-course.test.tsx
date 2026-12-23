@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import type { CourseOverview, LessonDetail } from "../src/features/admin/course.api";
+import type { VideoState } from "../src/features/admin/video.api";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
@@ -44,6 +45,7 @@ const lesson = (
   durationSec: 742,
   fileCount: 0,
   videoStatus: "READY" as const,
+  videoPercent: null,
   visibleToStudents: true,
   ...extra,
 });
@@ -152,11 +154,37 @@ function serve(handler: Handler) {
   return calls;
 }
 
-/** A signed-in owner, with the course routes left to the test. */
+/** No video, in the shape the server answers with. */
+const NO_VIDEO: VideoState = {
+  status: null,
+  percent: null,
+  originalName: null,
+  durationSec: null,
+  width: null,
+  height: null,
+  sizeBytes: null,
+  variants: [],
+  hasPoster: false,
+  reason: null,
+  playable: false,
+  upload: null,
+};
+
+/**
+ * A signed-in owner, with the course routes left to the test.
+ *
+ * The video state is answered here rather than in every test: the lesson
+ * page asks for it on load, and a test about unsaved changes has no business
+ * knowing that. A test that is about the video passes the state it wants as
+ * the second argument.
+ */
 const base =
-  (handler: Handler): Handler =>
+  (handler: Handler, video: Partial<VideoState> = {}): Handler =>
   (url, init) => {
     if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+    if (/\/video$/u.test(url) && (init?.method ?? "GET") === "GET") {
+      return json(200, { ...NO_VIDEO, ...video });
+    }
     if (url.includes("/admin/course")) return handler(url, init);
     return json(200, OWNER);
   };
@@ -1021,7 +1049,7 @@ describe("the lesson page's states", () => {
 });
 
 describe("the Video card", () => {
-  it("shows the real status and says video is next, with nothing to click", async () => {
+  it("offers a drop zone and Choose file when there is no video", async () => {
     serve(base(() => json(200, { ...LESSON, videoStatus: null, durationSec: null })));
 
     renderAdmin("/admin/course/lessons/les_a");
@@ -1029,22 +1057,173 @@ describe("the Video card", () => {
 
     const card = screen.getByRole("region", { name: "Video" });
     expect(within(card).getByText("No video")).toBeInTheDocument();
-    expect(within(card).getByText(/next thing being built/)).toBeInTheDocument();
+    expect(within(card).getByText(/Drag a video here/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Choose file" })).toBeEnabled();
 
-    // No drop zone and no button that does nothing.
-    expect(within(card).queryByRole("button")).toBeNull();
+    // The line about video being next was true for one stage and is now
+    // the thing this card does.
+    expect(within(card).queryByText(/next thing being built/)).toBeNull();
     expect(screen.queryByText(/Preview as student/i)).toBeNull();
   });
 
-  it("shows Processing while the video is being processed", async () => {
-    serve(base(() => json(200, { ...LESSON, videoStatus: "PROCESSING" })));
+  it("shows the file picker's accept list, so the dialog offers videos only", async () => {
+    serve(base(() => json(200, { ...LESSON, videoStatus: null, durationSec: null })));
 
     renderAdmin("/admin/course/lessons/les_a");
     await screen.findByRole("heading", { level: 1, name: "A" });
 
-    expect(
-      within(screen.getByRole("region", { name: "Video" })).getByText("Processing"),
-    ).toBeInTheDocument();
+    const card = screen.getByRole("region", { name: "Video" });
+    const picker = within(card).getByLabelText("Choose a video file");
+    expect(picker).toHaveAttribute("accept", ".mp4,.mov,.m4v,.webm,.mkv");
+  });
+
+  it("plays the video, with its length and size, once it is ready", async () => {
+    serve(
+      base(() => json(200, LESSON), {
+        status: "READY",
+        originalName: "lesson-2-3.mp4",
+        // Over an hour, to prove the hours are shown.
+        durationSec: 4504,
+        width: 1920,
+        height: 1080,
+        sizeBytes: 1_288_490_188,
+        variants: ["1080p", "720p", "480p"],
+        hasPoster: true,
+      }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText("Ready");
+
+    // 4504 seconds is 1:15:04, not 75:04.
+    expect(within(card).getByText(/1:15:04/)).toBeInTheDocument();
+    expect(within(card).getByText(/1080p/)).toBeInTheDocument();
+    expect(within(card).getByText(/1\.2 GB/)).toBeInTheDocument();
+
+    expect(within(card).getByRole("button", { name: "Replace" })).toBeEnabled();
+    expect(within(card).getByRole("button", { name: "Remove video" })).toBeEnabled();
+  });
+
+  it("warns what removing a video does to students before it does it", async () => {
+    const user = userEvent.setup();
+    serve(base(() => json(200, LESSON), { status: "READY", durationSec: 60, height: 720 }));
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+    await screen.findByText("Ready");
+
+    await user.click(screen.getByRole("button", { name: "Remove video" }));
+
+    const asked = await screen.findByRole("dialog");
+    expect(within(asked).getByText(/Students will no longer see this lesson/)).toBeInTheDocument();
+  });
+
+  it("offers to carry on an upload the page was reloaded in the middle of", async () => {
+    serve(
+      base(() => json(200, LESSON), {
+        status: "UPLOADING",
+        percent: 40,
+        upload: {
+          originalName: "lesson-2-3.mp4",
+          totalBytes: 1_000_000_000,
+          receivedBytes: 400_000_000,
+          lastModifiedMs: 1_700_000_000_000,
+          expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText("lesson-2-3.mp4");
+    expect(within(card).getByText(/40% of/)).toBeInTheDocument();
+    expect(within(card).getByText(/same file again to carry on/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Choose the file" })).toBeEnabled();
+  });
+
+  /**
+   * The video on the lesson stays watchable while a replacement is prepared.
+   *
+   * The browser walk found this the other way round: clicking Replace took
+   * the player off the page, so an owner swapping a video on a live course
+   * watched the lesson go blank for the length of the encode — while
+   * students, correctly, carried on watching the old one the whole time.
+   * The card was reading `status`, which describes what is being prepared,
+   * and ignoring `playable`, which describes what is being served.
+   */
+  it("keeps the current video on the page while a replacement is processing", async () => {
+    serve(
+      base(() => json(200, LESSON), {
+        status: "PROCESSING",
+        percent: 40,
+        originalName: "new-take.mp4",
+        playable: true,
+        hasPoster: true,
+      }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText(/Preparing it for streaming/u);
+    expect(within(card).getByText(/Students are still watching/u)).toBeInTheDocument();
+    expect(within(card).getByLabelText("The video currently on A")).toBeInTheDocument();
+  });
+
+  it("does not offer a player when there is nothing to play yet", async () => {
+    serve(
+      base(() => json(200, LESSON), {
+        status: "PROCESSING",
+        percent: 40,
+        originalName: "first-take.mp4",
+        playable: false,
+      }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText(/Preparing it for streaming/u);
+    expect(within(card).queryByText(/Students are still watching/u)).not.toBeInTheDocument();
+  });
+
+  it("says why a video failed, and offers to try again", async () => {
+    serve(
+      base(() => json(200, LESSON), {
+        status: "FAILED",
+        reason: "This video could not be prepared for streaming. It may be damaged.",
+      }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText("Video failed");
+    expect(within(card).getByText(/may be damaged/)).toBeInTheDocument();
+    expect(within(card).getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
+
+  it("shows Processing with how far it has got, and says it carries on alone", async () => {
+    serve(base(() => json(200, LESSON), { status: "PROCESSING", percent: 42 }));
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText("Processing");
+
+    const bar = within(card).getByRole("progressbar");
+    expect(bar).toHaveAttribute("aria-valuenow", "42");
+    // The owner has no reason to sit and watch a forty-minute encode.
+    expect(within(card).getByText(/You can leave this page/)).toBeInTheDocument();
   });
 });
 
