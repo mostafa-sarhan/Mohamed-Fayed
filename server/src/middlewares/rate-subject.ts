@@ -7,8 +7,8 @@ import {
   DEVICE_COOKIE,
   readCookie,
   REFRESH_COOKIE,
-} from "../lib/cookies.js";
-import { hashOpaqueToken, hashRefreshToken, verifyDeviceChallenge } from "../lib/tokens.js";
+} from "../lib/auth/cookies.js";
+import { hashOpaqueToken, hashRefreshToken, verifyDeviceChallenge } from "../lib/auth/tokens.js";
 import { getAuth } from "../types/request-auth.js";
 import "../types/request-subject.js";
 

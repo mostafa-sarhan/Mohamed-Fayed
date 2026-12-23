@@ -2,11 +2,11 @@ import { Role, UserStatus } from "@prisma/client";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
-import { setGoogleVerifier } from "../src/lib/google.js";
+import { setGoogleVerifier } from "../src/lib/auth/google.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { hashOpaqueToken } from "../src/lib/tokens.js";
-import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/auth.service.js";
+import { hashOpaqueToken } from "../src/lib/auth/tokens.js";
+import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/services/auth.service.js";
 import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   ADMIN_PASSWORD,

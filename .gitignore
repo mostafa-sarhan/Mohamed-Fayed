@@ -19,7 +19,7 @@ server/uploads/
 uploads/
 # STORAGE_DIR, and wherever anyone points it
 server/storage/
-storage/
+/storage/
 
 # logs
 *.log

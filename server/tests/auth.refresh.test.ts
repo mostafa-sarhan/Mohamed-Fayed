@@ -3,9 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
-import { hashRefreshToken } from "../src/lib/tokens.js";
-import * as authService from "../src/modules/auth/auth.service.js";
-import { CONCURRENT_REFRESH_GRACE_MS } from "../src/modules/auth/auth.service.js";
+import { hashRefreshToken } from "../src/lib/auth/tokens.js";
+import * as authService from "../src/modules/auth/services/auth/index.js";
+import { CONCURRENT_REFRESH_GRACE_MS } from "../src/modules/auth/services/auth/index.js";
 import {
   cookieHeader,
   cookieValue,

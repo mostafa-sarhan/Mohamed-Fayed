@@ -49,7 +49,7 @@ describe("refreshing", () => {
 
     const tokens: string[] = [];
     for (let index = 0; index < 40; index += 1) {
-      const session = await import("../src/modules/auth/auth.service.js").then((module) =>
+      const session = await import("../src/modules/auth/services/auth/index.js").then((module) =>
         module.startSession(owner, { id: `device-${index}`, label: `Device ${index}` }, {
           device: { id: `device-${index}`, label: `Device ${index}` },
           origin: {},

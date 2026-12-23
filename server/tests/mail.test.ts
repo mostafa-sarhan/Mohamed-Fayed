@@ -10,8 +10,8 @@ import {
   resetPasswordMessage,
   resetPasswordUrl,
   verifyEmailUrl,
-} from "../src/lib/mail-templates.js";
-import { maskEmail, redactEmails } from "../src/lib/mailer.js";
+} from "../src/lib/mail/mail-templates.js";
+import { maskEmail, redactEmails } from "../src/lib/mail/mailer.js";
 import { errorHandler } from "../src/middlewares/error-handler.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import { requireAuth } from "../src/middlewares/require-auth.js";

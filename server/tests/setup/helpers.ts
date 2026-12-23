@@ -1,21 +1,21 @@
 import { AssetKind, AssetStatus, EmailTokenPurpose, Role, SessionKind, type User, UserStatus } from "@prisma/client";
 import request from "supertest";
 import { app } from "../../src/app.js";
-import { replaceRecoveryCodes } from "../../src/lib/recovery-codes.js";
+import { replaceRecoveryCodes } from "../../src/lib/auth/recovery-codes.js";
 import { seal } from "../../src/lib/secret-box.js";
-import { createTotpSecret, currentTotpCode } from "../../src/lib/totp.js";
+import { createTotpSecret, currentTotpCode } from "../../src/lib/auth/totp.js";
 import type { Response } from "supertest";
 import { prisma } from "../../src/config/prisma.js";
 import {
   type GoogleIdentity,
   type GoogleVerifier,
   googleTokenInvalid,
-} from "../../src/lib/google.js";
-import { hashPassword } from "../../src/lib/password.js";
+} from "../../src/lib/auth/google.js";
+import { hashPassword } from "../../src/lib/auth/password.js";
 import { SignJWT } from "jose";
 import { env } from "../../src/config/env.js";
 import { afterResponseIdle } from "../../src/lib/after-response.js";
-import { type MailMessage, setMailer } from "../../src/lib/mailer.js";
+import { type MailMessage, setMailer } from "../../src/lib/mail/mailer.js";
 
 /**
  * Empties every table between tests.
@@ -254,7 +254,7 @@ export function activeAdminSessionCount(userId: string): Promise<number> {
 /**
  * A mailer that keeps what it was given instead of sending it.
  *
- * The suite's default mailer discards silently (see src/lib/mailer.ts), which
+ * The suite's default mailer discards silently (see src/lib/mail/mailer.ts), which
  * is the safety rail — the test .env has working credentials. This is the
  * opposite: a test that wants to read the subject, the recipient or the link
  * installs one of these and gets the messages back.

@@ -7,7 +7,15 @@ import tseslint from "typescript-eslint";
  * the app in src/, and the tooling and tests at the root, outside it.
  */
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "prisma/migrations"] },
+  /*
+   * `storage` is in here for an unobvious reason: an HLS segment is a `.ts`
+   * file. A developer who has encoded one video locally has a few hundred
+   * files under STORAGE_DIR that match `**\/*.ts`, and ESLint hands every one
+   * of them to the TypeScript parser, which reports each as an error for not
+   * being in any tsconfig. Uploaded media is not source and was never meant
+   * to be linted; it is only the extension they share.
+   */
+  { ignores: ["dist", "node_modules", "prisma/migrations", "storage"] },
   {
     files: ["**/*.ts"],
     extends: [js.configs.recommended, ...tseslint.configs.recommendedTypeChecked],

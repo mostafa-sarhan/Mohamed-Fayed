@@ -16,8 +16,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { MAX_FILE_BYTES, MAX_FILES_PER_LESSON } from "../src/lib/file-types.js";
-import { prepareStorage, sweepTempFiles, TEMP_FILE_TTL_MS } from "../src/lib/storage.js";
+import { MAX_FILE_BYTES, MAX_FILES_PER_LESSON } from "../src/lib/storage/file-types.js";
+import { prepareStorage, sweepTempFiles, TEMP_FILE_TTL_MS } from "../src/lib/storage/storage.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   adminCookies,
@@ -337,7 +337,7 @@ describe("the limits", () => {
    * running.
    */
   it("stops a stream that goes past the limit, and keeps nothing", async () => {
-    const { localStorage, FileTooLarge } = await import("../src/lib/storage.js");
+    const { localStorage, FileTooLarge } = await import("../src/lib/storage/storage.js");
     const { Readable } = await import("node:stream");
 
     const store = localStorage(env.STORAGE_DIR);

@@ -1,0 +1,227 @@
+import { EmailTokenPurpose, Role, type User, UserStatus } from "@prisma/client";
+import { prisma } from "../../../config/prisma.js";
+import { afterResponse } from "../../../lib/after-response.js";
+import { writeAuditLog } from "../../../lib/audit.js";
+import { consumeEmailToken, issueEmailToken, tokenInvalid } from "../../../lib/auth/email-tokens.js";
+import {
+  confirmEmailMessage,
+  resetPasswordMessage,
+  resetPasswordUrl,
+  verifyEmailUrl,
+} from "../../../lib/mail/mail-templates.js";
+import { sendQuietly } from "../../../lib/mail/mailer.js";
+import { hashPassword } from "../../../lib/auth/password.js";
+import type { AuthContext } from "./auth/index.js";
+
+/**
+ * Confirming an address, and getting back into an account.
+ *
+ * The rule the whole file is built around: **the answer never depends on
+ * whether the account exists.** Sign-up already tells you an address is taken,
+ * which is unavoidable, but these endpoints are the ones an attacker would
+ * script against a list of addresses, and they give nothing back — same
+ * status, same body, and as near as makes no difference the same timing.
+ */
+
+/** What both link endpoints answer with. */
+export type OkResult = { ok: true };
+
+const OK: OkResult = { ok: true };
+
+/* -- the confirmation email ----------------------------------------------- */
+
+/**
+ * Issues a confirmation token and puts the email on its way.
+ *
+ * Called from `register` and from the resend endpoint, and both call it
+ * *after* they have decided their answer: the token write and the SMTP
+ * conversation are the two slowest things in either request, and neither is
+ * something the person is waiting to be told about.
+ */
+export function sendVerificationEmail(user: User): void {
+  afterResponse("verification-email", async () => {
+    const token = await issueEmailToken(user.id, EmailTokenPurpose.VERIFY_EMAIL);
+    await sendQuietly(
+      "confirm-email",
+      confirmEmailMessage(user.email, { name: user.name, url: verifyEmailUrl(token) }),
+    );
+  });
+}
+
+/* -- POST /api/auth/verify-email ------------------------------------------ */
+
+/** The address that was confirmed, so the page can name it. */
+export type VerifyEmailResult = { ok: true; email: string };
+
+/**
+ * Confirms an address from the link in the message.
+ *
+ * No session needed: the token *is* the proof, and insisting on being signed
+ * in would break the common case of opening the link on a phone while the
+ * account was made on a laptop.
+ *
+ * Already-confirmed answers 200. The person did what the email asked and the
+ * address is confirmed, which is the only thing they wanted to know — but note
+ * that this is about the *account*, not the link. The token is still spent on
+ * the way through, so clicking the same link twice gives the expired page the
+ * second time.
+ */
+export async function verifyEmail(token: string, context: AuthContext): Promise<VerifyEmailResult> {
+  const { userId } = await consumeEmailToken(token, EmailTokenPurpose.VERIFY_EMAIL);
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  // The account was deleted between the send and the click. Nothing to
+  // confirm, and nothing worth saying about it.
+  if (!user) throw tokenInvalid();
+
+  if (user.emailVerifiedAt !== null) return { ok: true, email: user.email };
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { emailVerifiedAt: new Date() },
+  });
+
+  await writeAuditLog({
+    action: "auth.email_verified",
+    actorId: user.id,
+    targetType: "User",
+    targetId: user.id,
+    meta: { email: user.email },
+    origin: context.origin,
+  });
+
+  return { ok: true, email: user.email };
+}
+
+/* -- POST /api/auth/resend-verification ----------------------------------- */
+
+/**
+ * Sends another confirmation link to the signed-in account.
+ *
+ * 200 whether or not anything was sent. An account that is already confirmed
+ * has nothing to resend, and saying so would be the one place in the app where
+ * the answer to "is this address confirmed" leaks — the bar that offers this
+ * button is only drawn for an unconfirmed account anyway.
+ */
+export async function resendVerification(userId: string): Promise<OkResult> {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+
+  if (user && user.emailVerifiedAt === null && user.status === UserStatus.ACTIVE) {
+    sendVerificationEmail(user);
+  }
+
+  return OK;
+}
+
+/* -- POST /api/auth/forgot-password --------------------------------------- */
+
+/**
+ * Who gets a reset link, and who only gets the same 200.
+ *
+ * - **No account** — nothing. The address is not ours to write to.
+ * - **Suspended** — nothing. A new password would not get them in, and mail to
+ *   a suspended account is a way to check whether an address was suspended.
+ * - **The owner** — nothing. That account resets through the admin flow, which
+ *   has two-factor; a plain email link would be the way around it.
+ * - **Google-only** — yes. They have no password, and this is how they get
+ *   one: the reset sets a first password rather than replacing one. Refusing
+ *   would also answer "does this address use Google", which is not a question
+ *   with a reason to be answerable.
+ */
+function mayReceiveResetLink(user: User): boolean {
+  return user.status === UserStatus.ACTIVE && user.role !== Role.OWNER;
+}
+
+/**
+ * Asks for a reset link.
+ *
+ * Always the same answer, and — the part that is easy to get wrong — in the
+ * same time. The request path is one indexed lookup for every address, hit or
+ * miss; the token and the message are produced after the response, where their
+ * cost cannot be measured from outside. Deciding inside the request and
+ * sending afterwards would still have leaked: a real address would have paid
+ * for two extra writes before the 200 went out.
+ */
+export async function forgotPassword(email: string): Promise<OkResult> {
+  const user = await prisma.user.findUnique({ where: { email } });
+
+  afterResponse("password-reset-email", async () => {
+    if (!user || !mayReceiveResetLink(user)) return;
+
+    const token = await issueEmailToken(user.id, EmailTokenPurpose.RESET_PASSWORD);
+    await sendQuietly(
+      "reset-password",
+      resetPasswordMessage(user.email, { name: user.name, url: resetPasswordUrl(token) }),
+    );
+  });
+
+  return OK;
+}
+
+/* -- POST /api/auth/reset-password ---------------------------------------- */
+
+/**
+ * Sets a new password from the link in the message.
+ *
+ * Three things happen besides the password, and each has a reason:
+ *
+ * - **Every session is revoked.** If the reset is happening because somebody
+ *   else had the account, changing the password alone would leave them signed
+ *   in on their own device with a thirty-day refresh token. This is the step
+ *   that actually ends the intrusion.
+ * - **The address is marked confirmed**, if it was not already. They read the
+ *   link we sent there, which is the same proof the confirmation email asks
+ *   for. Making them confirm separately afterwards would be asking for a proof
+ *   they have just given.
+ * - **No session is created.** They are sent to sign in with the new password.
+ *   Signing them in here would mean a link in an inbox is enough to be inside
+ *   the account, which is most of what the reset was for.
+ */
+export async function resetPassword(
+  token: string,
+  password: string,
+  context: AuthContext,
+): Promise<OkResult> {
+  const { userId } = await consumeEmailToken(token, EmailTokenPurpose.RESET_PASSWORD);
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw tokenInvalid();
+
+  // Belt and braces: the owner is never sent one of these, so a token for that
+  // account should not exist. If one somehow does, it is not a way in.
+  if (user.role === Role.OWNER) throw tokenInvalid();
+
+  // Hashed before the transaction: argon2 deliberately takes ~50ms and holds
+  // 19 MiB, and none of that should be done holding rows open.
+  const passwordHash = await hashPassword(password);
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        // They proved the inbox by following the link.
+        ...(user.emailVerifiedAt === null ? { emailVerifiedAt: now } : {}),
+      },
+    });
+
+    await tx.session.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: now, revokeReason: "password_reset" },
+    });
+  });
+
+  await writeAuditLog({
+    action: "auth.password_reset",
+    actorId: user.id,
+    targetType: "User",
+    targetId: user.id,
+    // Never the password, the hash or the token. The address is here because
+    // these rows are read to answer "what happened to this account".
+    meta: { email: user.email, hadPassword: user.passwordHash !== null },
+    origin: context.origin,
+  });
+
+  return OK;
+}

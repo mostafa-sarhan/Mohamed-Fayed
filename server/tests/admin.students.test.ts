@@ -4,8 +4,8 @@ import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response } from "express";
 import { app } from "../src/app.js";
-import { exportCsv as exportCsvHandler } from "../src/modules/admin/students.controller.js";
-import { exportStudents } from "../src/modules/admin/students.service.js";
+import { exportCsv as exportCsvHandler } from "../src/modules/admin/controllers/students.controller.js";
+import { exportStudents } from "../src/modules/admin/services/students/index.js";
 import { prisma } from "../src/config/prisma.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
@@ -239,7 +239,7 @@ describe("who can reach these routes", () => {
 
 /** A student's own access token, for the "a student may not" tests. */
 async function studentAccessToken(userId: string, sessionId: string): Promise<string> {
-  const { signAccessToken } = await import("../src/lib/tokens.js");
+  const { signAccessToken } = await import("../src/lib/auth/tokens.js");
   return signAccessToken({ sub: userId, sid: sessionId });
 }
 

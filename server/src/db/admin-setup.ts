@@ -18,7 +18,7 @@
 import { EmailTokenPurpose, Role, SessionKind, UserStatus } from "@prisma/client";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
-import { issueEmailToken } from "../lib/email-tokens.js";
+import { issueEmailToken } from "../lib/auth/email-tokens.js";
 
 const RESET_FLAG = "--reset";
 const TRANSFER_FLAG = "--transfer";

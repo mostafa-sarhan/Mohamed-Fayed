@@ -13,7 +13,7 @@
  * workers, because the day this becomes a second process there will be.
  */
 import { randomUUID } from "node:crypto";
-import { VideoJobStatus } from "@prisma/client";
+import { AssetStatus, VideoJobStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 
 /**
@@ -86,21 +86,77 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
 }
 
 /**
+ * What a job that has crashed the server MAX_ATTEMPTS times is given up with.
+ *
+ * In the owner's words rather than the worker's, because this is the text the
+ * Video card shows. It names the one thing they can act on: the file itself,
+ * since a video that takes the process down with it every time is far more
+ * likely to be the problem than three unrelated crashes.
+ */
+const ABANDONED_REASON =
+  `Preparing this video stopped unexpectedly ${String(MAX_ATTEMPTS)} times, ` +
+  "so the server has given up on it. Try uploading it again, or a different copy of it.";
+
+/**
  * Puts jobs whose worker stopped talking back in the queue.
  *
  * This is what makes a restart mid-encode safe. The ffmpeg process died with
- * its server, its working directory was a temporary one that is now rubbish,
- * and the job is simply not started — so queueing it again re-runs it from
- * the beginning, which for an encode is the only correct resumption point.
+ * its server, its working directory is now rubbish, and the job is simply not
+ * started — so queueing it again re-runs it from the beginning, which for an
+ * encode is the only correct resumption point.
+ *
+ * Except when it has already had every attempt it is allowed. A file that
+ * kills the process reaches this path rather than `failJob`, so without the
+ * attempt count here it would be claimed, crash the server, be found stale,
+ * and be claimed again — for ever, by a video that is never going to encode.
+ * The ceiling is the same `MAX_ATTEMPTS` the ordinary failure path uses: a
+ * crash costs an attempt just as a refusal does.
  */
 export async function requeueAbandoned(now = new Date()): Promise<number> {
   const stale = new Date(now.getTime() - HEARTBEAT_STALE_MS);
+  const abandoned = {
+    status: VideoJobStatus.RUNNING,
+    OR: [{ heartbeatAt: { lt: stale } }, { heartbeatAt: null }],
+  };
+
+  /*
+   * The ones that are out of attempts, failed before anything is requeued.
+   *
+   * Read first because the asset has to be marked too and the update loses
+   * the ids. The asset is what the Video card reads for "failed", so a job
+   * marked FAILED beside an asset still saying PROCESSING would show the
+   * owner a video that is for ever nearly ready.
+   */
+  const exhausted = await prisma.videoJob.findMany({
+    where: { ...abandoned, attempts: { gte: MAX_ATTEMPTS } },
+    select: { id: true, assetId: true },
+  });
+
+  if (exhausted.length > 0) {
+    await prisma.videoJob.updateMany({
+      where: { id: { in: exhausted.map((job) => job.id) } },
+      data: {
+        status: VideoJobStatus.FAILED,
+        reason: ABANDONED_REASON,
+        claimedBy: null,
+        claimedAt: null,
+        progress: 0,
+      },
+    });
+
+    await prisma.asset.updateMany({
+      where: { id: { in: exhausted.map((job) => job.assetId) } },
+      data: { status: AssetStatus.FAILED },
+    });
+
+    console.error(
+      `Video: gave up on ${String(exhausted.length)} job(s) that stopped the server ` +
+        `${String(MAX_ATTEMPTS)} times.`,
+    );
+  }
 
   const result = await prisma.videoJob.updateMany({
-    where: {
-      status: VideoJobStatus.RUNNING,
-      OR: [{ heartbeatAt: { lt: stale } }, { heartbeatAt: null }],
-    },
+    where: { ...abandoned, attempts: { lt: MAX_ATTEMPTS } },
     data: { status: VideoJobStatus.QUEUED, claimedBy: null, claimedAt: null, progress: 0 },
   });
 
@@ -160,6 +216,35 @@ export async function failJob(
   });
 
   return { willRetry };
+}
+
+/**
+ * Hands a claimed job straight back, without spending an attempt.
+ *
+ * For a shutdown, which is the one way a running job stops that is nobody's
+ * fault. The attempt is given back because nothing was learnt by stopping it
+ * — the file was never judged — and counting it would mean three deploys
+ * during a long encode retire a video that has not once been allowed to
+ * finish. The ordinary failure path keeps its attempt; this one does not.
+ *
+ * Queued at once rather than left to the staleness check, so the next start
+ * picks it up immediately instead of two minutes later.
+ */
+export async function releaseJob(jobId: string): Promise<void> {
+  await prisma.videoJob.updateMany({
+    // Only this worker's own claim, so a job already taken over by another
+    // process is not dragged back out of its hands.
+    where: { id: jobId, status: VideoJobStatus.RUNNING, claimedBy: WORKER_ID },
+    data: {
+      status: VideoJobStatus.QUEUED,
+      attempts: { decrement: 1 },
+      claimedBy: null,
+      claimedAt: null,
+      heartbeatAt: null,
+      progress: 0,
+      reason: null,
+    },
+  });
 }
 
 /** Removes a job for an asset that is being cancelled or replaced. */

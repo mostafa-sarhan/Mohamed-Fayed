@@ -6,8 +6,8 @@ import { prisma } from "../src/config/prisma.js";
 import {
   ACCOUNT_CODE_ATTEMPTS,
   ACCOUNT_CODE_WINDOW_MS,
-} from "../src/modules/admin/admin.service.js";
-import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/auth.service.js";
+} from "../src/modules/admin/services/admin.service.js";
+import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/services/auth.service.js";
 import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   ADMIN_PASSWORD,

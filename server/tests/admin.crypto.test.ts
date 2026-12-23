@@ -4,9 +4,9 @@ import {
   hashRecoveryCode,
   normaliseRecoveryCode,
   RECOVERY_CODE_PATTERN,
-} from "../src/lib/recovery-codes.js";
+} from "../src/lib/auth/recovery-codes.js";
 import { hashesMatch, keyedHash, open, seal, SealedValueError } from "../src/lib/secret-box.js";
-import { checkTotp, createTotpSecret, currentTotpCode, otpauthUrl } from "../src/lib/totp.js";
+import { checkTotp, createTotpSecret, currentTotpCode, otpauthUrl } from "../src/lib/auth/totp.js";
 
 /**
  * The pieces the admin flows are built on, tested on their own so a failure

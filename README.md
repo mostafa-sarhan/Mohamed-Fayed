@@ -164,7 +164,7 @@ from a student lands on the list exactly as it was left.
 A student has **one** access value, in this order: `suspended`, then
 `enrolled` (an enrolment that has not been revoked), then `unpaid`. The
 filters, the counts beside them, the rows and the student's own page all read
-that one definition, in `students.service.ts`.
+that one definition, in `modules/admin/services/students/rules.ts`.
 
 **Flagged** is separate, and overlaps all three: four or more different
 devices in thirty days, counting the ones that were refused. "In thirty days"
@@ -441,6 +441,12 @@ Unfinished **video** uploads are kept for seven days instead, in
 `video-partials/` rather than `tmp/`. A day is right for an abandoned lesson
 attachment and wrong for a 4 GB video somebody is coming back to on Monday.
 
+An encode does its work in `video-work/`, on the same disk as the finished
+videos so that publishing is a rename and the free-space check measures the
+filesystem that is actually filled. Nothing in there outlives the run that
+made it: it is cleared at startup, with no grace period, and it is the one
+folder under `STORAGE_DIR` a backup can skip.
+
 ## The owner's account
 
 One owner, and it is the account `OWNER_EMAIL` names: the role and the
@@ -510,13 +516,26 @@ course-platform/
 │   └── src/
 │       ├── config/           Zod-validated env, Prisma client
 │       ├── db/seed.ts        idempotent seed
-│       ├── lib/              tokens, cookies, email, argon2, TOTP, crypto, ffmpeg
-│       │                     storage.ts, upload.ts, file-types.ts, visibility.ts
+│       ├── lib/              grouped by what it serves, general helpers at the root
+│       │   ├── auth/         tokens, cookies, argon2, TOTP, recovery codes, Google
+│       │   ├── mail/         the mailer and the templates
+│       │   ├── storage/      storage.ts, upload.ts, file-types.ts
+│       │   ├── video/        ffmpeg and ffprobe, probing, video storage
+│       │   └── …             audit.ts, after-response.ts, secret-box.ts,
+│       │                     visibility.ts — no one group owns these
 │       ├── middlewares/      guards, validation, rate limits, error handler
-│       ├── modules/          one folder per feature
-│       │   ├── admin/        the owner: setup, sign-in, account, students, course
+│       ├── modules/          one folder per feature, each the same shape
+│       │   ├── admin/        the owner: setup, sign-in, account, students,
+│       │   │                 course, video
+│       │   │   ├── admin.routes.ts   mounts the groups below, and guards them
+│       │   │   ├── routes/           one file per thing
+│       │   │   ├── controllers/
+│       │   │   ├── schemas/
+│       │   │   └── services/         a file each, or a folder when it is large
 │       │   ├── auth/         students: register, sign in, devices, email
-│       │   └── health/       routes → controller → service
+│       │   │                 same shape; auth.routes.ts mounts the three
+│       │   ├── health/       routes → controller → service
+│       │   └── video/        the background work: worker, queue, transcode
 │       ├── types/            Express request augmentation
 │       ├── utils/            AppError
 │       ├── routes.ts         mounts every module under /api
@@ -547,8 +566,18 @@ course-platform/
 
 ### Server modules
 
-Every feature is `modules/<name>/` with `<name>.routes.ts`, `.controller.ts`,
-`.service.ts` and, once it takes input, `.schema.ts`.
+Every feature is `modules/<name>/`, grouped by kind rather than by thing, so
+that the four files of one thing are four folders deep rather than four names
+in one list:
+
+```
+modules/<name>/
+├── <name>.routes.ts   mounts the groups below; the only file at the root
+├── routes/            <thing>.routes.ts
+├── controllers/       <thing>.controller.ts
+├── schemas/           <thing>.schema.ts
+└── services/          <thing>.service.ts, or <thing>/ when it is large
+```
 
 - **routes** — the URLs, with `validate({ body, params, query })` in front of
   any handler that takes input.
@@ -557,9 +586,41 @@ Every feature is `modules/<name>/` with `<name>.routes.ts`, `.controller.ts`,
 - **service** — business logic and Prisma. Never touches `req` or `res`.
 - **schema** — Zod schemas for body, params and query.
 
+A service grows into a folder when one file stops being readable, at roughly
+350 lines. The folder is split by what its parts *do* — `students/` has
+`list.ts`, `detail.ts`, `access.ts`, `export.ts` and so on — with an
+`index.ts` that exports **exactly** what is imported from outside. The files
+inside import each other directly; nothing outside reaches past the index.
+What more than one of them needs goes in a `rules.ts` beside them; a helper
+only one of them uses stays in that file, next to the rule it enforces.
+
+`modules/video/` is the exception and has no routes, controllers or schemas:
+it is the background work — `worker.ts`, `queue.ts`, `transcode.ts` — which
+nothing serves and no request reaches.
+
 Errors are thrown as `AppError(status, code, message)`. One error handler turns
 every failure into `{ "error": { "code", "message" } }`; a Zod failure answers
 422 and adds `issues`.
+
+### Where new code goes
+
+| What you are adding | Where it goes |
+| --- | --- |
+| A route for something that exists | `modules/<name>/routes/<thing>.routes.ts`, and mount it in `<name>.routes.ts` if it is a new group |
+| A new thing in an existing module | one file in each of `routes/`, `controllers/`, `schemas/`, `services/`, all named `<thing>.*` |
+| A whole new feature | `modules/<new>/` in the shape above, mounted in `src/routes.ts` |
+| Business logic | the service — never a controller, and never Prisma in a controller |
+| A helper one service file uses | that file, next to the code that uses it |
+| A helper two of a folder's files use | that folder's `rules.ts` |
+| A helper two modules use | `lib/`: `lib/auth`, `lib/mail`, `lib/storage`, `lib/video`, or the root of `lib/` when no one group owns it |
+| Something every request passes through | `middlewares/`, and `app.ts` decides the order |
+| A new environment variable | `config/env.ts` (Zod, so it fails at startup) and `.env.example`, with what it is for |
+| A background job | `modules/video/` is the pattern: a loop, a claim, a heartbeat |
+
+Two rules hold the rest together. **No path aliases** — every import is
+relative, so a file's imports say where it sits. And a service is imported
+through its folder's `index.ts` or its own file, never through a path that
+reaches inside somebody else's folder.
 
 ### Colours and theme
 

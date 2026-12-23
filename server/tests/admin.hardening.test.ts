@@ -13,9 +13,9 @@ import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
 import { seal } from "../src/lib/secret-box.js";
-import { createTotpSecret, currentTotpCode } from "../src/lib/totp.js";
-import { PENDING_TOTP_TTL_MS, storePendingSecret } from "../src/modules/admin/admin.service.js";
-import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/auth.service.js";
+import { createTotpSecret, currentTotpCode } from "../src/lib/auth/totp.js";
+import { PENDING_TOTP_TTL_MS, storePendingSecret } from "../src/modules/admin/services/admin.service.js";
+import { MAX_CODE_ATTEMPTS } from "../src/modules/admin/services/auth.service.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   ADMIN_PASSWORD,
@@ -600,7 +600,7 @@ describe("changing the password", () => {
 /** A fresh setup link for the configured owner, as the CLI would print one. */
 async function setupLink(): Promise<string> {
   const { EmailTokenPurpose } = await import("@prisma/client");
-  const { issueEmailToken } = await import("../src/lib/email-tokens.js");
+  const { issueEmailToken } = await import("../src/lib/auth/email-tokens.js");
 
   const existing = await prisma.user.findUnique({ where: { email: env.OWNER_EMAIL } });
   const user =

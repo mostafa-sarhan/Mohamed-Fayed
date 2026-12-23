@@ -17,8 +17,8 @@ import { AssetKind, AssetStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import { seal } from "../../lib/secret-box.js";
-import { videoStorage } from "../../lib/video-storage.js";
-import { videoToolsState } from "../../lib/video-tools.js";
+import { videoStorage } from "../../lib/video/video-storage.js";
+import { videoToolsState } from "../../lib/video/video-tools.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import {
   claimNextJob,
@@ -27,6 +27,7 @@ import {
   heartbeat,
   HEARTBEAT_INTERVAL_MS,
   MAX_ATTEMPTS,
+  releaseJob,
   requeueAbandoned,
 } from "./queue.js";
 import { TranscodeFailed, transcode } from "./transcode.js";
@@ -34,9 +35,39 @@ import { TranscodeFailed, transcode } from "./transcode.js";
 /** How long the loop sleeps when the queue is empty. */
 const IDLE_POLL_MS = 5 * 1000;
 
+/**
+ * How long a shutdown waits for ffmpeg to go before it stops waiting.
+ *
+ * Generous for a process that has been sent SIGKILL and has only to die, and
+ * short enough not to hold up a deploy. If it does run out, the job has still
+ * been handed back; what is lost is the certainty that the old ffmpeg is gone
+ * before the new process starts.
+ */
+const SHUTDOWN_GRACE_MS = 10 * 1000;
+
 let running = false;
 let stopping = false;
 let wakeUp: (() => void) | null = null;
+
+/**
+ * The encode happening right now, so a shutdown can stop it and wait.
+ *
+ * `stopper` is the same controller ffmpeg is watching; `finished` resolves
+ * when `runOne` has let go of the job — after ffmpeg has exited and after the
+ * job row is back in the queue. Without a handle on both, a shutdown could
+ * only ask and hope.
+ */
+let inFlight: { stopper: AbortController; finished: Promise<void> } | null = null;
+
+/**
+ * Set while the process is going down, to tell one abort from another.
+ *
+ * An abort during a shutdown and an abort because the owner pressed Cancel
+ * arrive at the same `catch` by the same route, and they call for opposite
+ * things: the cancelled job is gone and should stay gone, the interrupted one
+ * is wanted and should cost nothing.
+ */
+let shuttingDown = false;
 
 /** Nudges the loop, for when a job has just been queued. */
 export function wake(): void {
@@ -57,15 +88,43 @@ export function startVideoWorker(): void {
 
   running = true;
   stopping = false;
+  shuttingDown = false;
   void loop();
 }
 
+/**
+ * Stops the loop, and the encode with it.
+ *
+ * Waited for rather than abandoned, which it was not before, and the reason
+ * is what the restart used to find: ffmpeg is a child process, not a part of
+ * this one. Letting the process exit with the encode still running left that
+ * ffmpeg alive, orphaned, holding its working directory and every core it had
+ * — and the next server, finding the job without a heartbeat, queued it and
+ * started a *second* ffmpeg on the same video beside the first. Two encodes
+ * of one file, competing for the disk they are both filling.
+ *
+ * So: abort, which kills ffmpeg; wait briefly for it to actually go; and the
+ * job is handed back in the meantime by `runOne`, at once and without
+ * spending an attempt, because a deploy is not a reason to retire a video.
+ */
 export async function stopVideoWorker(): Promise<void> {
   stopping = true;
+  shuttingDown = true;
   wake();
-  // Nothing to await beyond the current tick: a job in flight is abandoned
-  // deliberately, and the next start requeues it.
-  await Promise.resolve();
+
+  const job = inFlight;
+  if (!job) return;
+
+  job.stopper.abort();
+
+  await Promise.race([
+    job.finished,
+    new Promise<void>((resolve) => {
+      // Unref'd: once the encode has gone this timer must not be the reason
+      // the process stays up for another ten seconds.
+      setTimeout(resolve, SHUTDOWN_GRACE_MS).unref();
+    }),
+  ]);
 }
 
 async function loop(): Promise<void> {
@@ -105,6 +164,42 @@ function sleep(ms: number): Promise<void> {
   });
 }
 
+/**
+ * One beat, and what to make of it.
+ *
+ * The failure is caught here, and that is the whole point of the function.
+ * Before it was, `void heartbeat(...).then(...)` meant a single failed UPDATE
+ * during an encode — a connection the pool dropped, a database restarted
+ * under it — was an unhandled rejection, which Node turns into an exit. One
+ * blip, and the entire server went down in the middle of somebody's upload.
+ *
+ * A beat that could not be written is treated as **still alive**, not as a
+ * dead job. It says nothing about the job either way: the row may be perfectly
+ * fine and the connection at fault, and aborting a two-hour encode over one
+ * timed-out statement would be the worse mistake of the two. A job that really
+ * has gone is caught by the next beat twenty seconds later, and a worker that
+ * really has stopped is caught by the staleness check.
+ *
+ * Exported so the test can make the database call fail without having to
+ * break the database.
+ */
+export async function heartbeatTick(
+  jobId: string,
+  progress: number,
+  stopper: AbortController,
+): Promise<void> {
+  try {
+    const alive = await heartbeat(jobId, progress);
+    if (!alive) stopper.abort();
+  } catch (failure) {
+    console.error(
+      `Video: the heartbeat for job ${jobId} could not be written; ` +
+        "treating the job as still alive:",
+      failure,
+    );
+  }
+}
+
 /** One job, start to finish. Returns false when there was nothing to do. */
 async function runOne(): Promise<boolean> {
   const job = await claimNextJob();
@@ -136,10 +231,23 @@ async function runOne(): Promise<boolean> {
    */
   let lastProgress = 0;
   const beat = setInterval(() => {
-    void heartbeat(job.id, lastProgress).then((alive) => {
-      if (!alive) stopper.abort();
-    });
+    void heartbeatTick(job.id, lastProgress, stopper);
   }, HEARTBEAT_INTERVAL_MS);
+
+  /*
+   * A handle on this encode, for the length of it.
+   *
+   * `release` is called from the `finally` below, once ffmpeg has exited and
+   * the job row has been dealt with — so a shutdown awaiting `finished` is
+   * awaiting exactly the thing it needs to be sure of.
+   */
+  let release!: () => void;
+  inFlight = {
+    stopper,
+    finished: new Promise<void>((resolve) => {
+      release = resolve;
+    }),
+  };
 
   try {
     workDir = await videoStorage.workingDirectory();
@@ -161,17 +269,53 @@ async function runOne(): Promise<boolean> {
     await videoStorage.publish(workDir, prefix);
     workDir = null;
 
-    await publishAsset({
-      assetId: asset.id,
-      lessonId: job.lessonId,
-      prefix,
-      result,
-      originalKey: asset.storageKey,
-    });
+    /*
+     * From here the bytes are on the disk and nothing points at them yet.
+     *
+     * If the rows cannot be written, that folder becomes unreachable: no row
+     * names the prefix, so no sweep, no size count and no later delete will
+     * ever find it, and a few gigabytes sit there until somebody notices the
+     * disk. This variable is the only record of where it is, so it is spent
+     * here — removed before the failure goes up, which puts the job back
+     * exactly where a retry expects to find it, with nothing published.
+     */
+    try {
+      await publishAsset({
+        assetId: asset.id,
+        lessonId: job.lessonId,
+        prefix,
+        result,
+        originalKey: asset.storageKey,
+      });
+    } catch (failure) {
+      await videoStorage.removePrefix(prefix).catch((removal: unknown) => {
+        console.error(
+          `Video: could not delete ${prefix}, published for a job that then failed to save:`,
+          removal,
+        );
+      });
+      throw failure;
+    }
 
     await finishJob(job.id);
     return true;
   } catch (failure) {
+    /*
+     * The server is going down. Not a failure, and not this job's fault.
+     *
+     * Handed straight back instead of failed: queued at once so the next
+     * start finds it without waiting for the staleness check, and with its
+     * attempt returned, because a job stopped by a deploy has not been tried.
+     * Three restarts during a long encode would otherwise mark a perfectly
+     * good video FAILED without ffmpeg ever having reached the end of it.
+     */
+    if (shuttingDown) {
+      await releaseJob(job.id).catch((release: unknown) => {
+        console.error(`Video: could not hand job ${job.id} back to the queue:`, release);
+      });
+      return true;
+    }
+
     const cancelled = stopper.signal.aborted;
     const ownerMessage =
       failure instanceof TranscodeFailed
@@ -204,6 +348,10 @@ async function runOne(): Promise<boolean> {
   } finally {
     clearInterval(beat);
     if (workDir !== null) await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+    // Last, and in that order: whoever is waiting on `finished` is waiting
+    // to be told that ffmpeg has gone and the job has been dealt with.
+    inFlight = null;
+    release();
   }
 }
 

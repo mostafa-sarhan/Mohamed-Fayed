@@ -7,10 +7,10 @@ import {
   SOCKET_IDLE_TIMEOUT_MS,
   VIDEO_REQUEST_TIMEOUT_MS,
 } from "./config/timeouts.js";
-import { prepareStorage, sweepTempFiles } from "./lib/storage.js";
-import { sweepVideoKeys } from "./lib/video-storage.js";
-import { checkVideoTools, reportVideoTools } from "./lib/video-tools.js";
-import { sweepExpiredUploads } from "./modules/admin/video.service.js";
+import { prepareStorage, sweepTempFiles } from "./lib/storage/storage.js";
+import { sweepVideoKeys, sweepVideoWork } from "./lib/video/video-storage.js";
+import { checkVideoTools, reportVideoTools } from "./lib/video/video-tools.js";
+import { sweepExpiredUploads } from "./modules/admin/services/video/index.js";
 import { startVideoWorker, stopVideoWorker } from "./modules/video/worker.js";
 
 // The directory has to exist before the first upload, and an upload that was
@@ -32,10 +32,17 @@ void sweepTempFiles().catch((failure: unknown) => {
  * would be a worse failure than the one being reported. The route that needs
  * it answers 503.
  *
- * The key sweep has no grace period, unlike the upload sweep. A plain video
- * key exists on disk only while one ffmpeg process runs; if this line is
- * executing, none of ours is, so every key file there belongs to a run that
- * died and every one of them is a secret sitting in the open.
+ * The key and working-directory sweeps have no grace period, unlike the
+ * upload sweep. A plain video key, and a working directory, exist on disk
+ * only while one ffmpeg process runs; if this line is executing, none of ours
+ * is — so every key file there belongs to a run that died and is a secret
+ * sitting in the open, and every working directory there is half an encode
+ * nothing will ever finish.
+ *
+ * The working directories are awaited, and that is not tidiness: the worker
+ * starts a few lines down and makes a directory in the same folder within a
+ * second or two, and a sweep still running would delete it underneath the job
+ * that had just claimed it.
  */
 const tools = await checkVideoTools();
 reportVideoTools(tools);
@@ -45,6 +52,10 @@ void sweepVideoKeys().catch((failure: unknown) => {
 });
 void sweepExpiredUploads().catch((failure: unknown) => {
   console.error("Could not sweep expired video uploads:", failure);
+});
+
+await sweepVideoWork().catch((failure: unknown) => {
+  console.error("Could not clear old video working directories:", failure);
 });
 
 startVideoWorker();
@@ -82,15 +93,39 @@ server.headersTimeout = HEADERS_TIMEOUT_MS;
 server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
 server.setTimeout(SOCKET_IDLE_TIMEOUT_MS);
 
-// Not async: it hands the rest of the work to server.close's callback and
-// returns straight away.
+// Not async: it hands the rest of the work to a promise and returns straight
+// away, because a signal handler has nobody to await it.
 function shutdown(signal: string): void {
   console.log(`${signal} received, shutting down.`);
-  // The worker is told to stop first. A job in flight is abandoned rather
-  // than waited for — an encode can be hours — and the next start finds it
-  // without a heartbeat and queues it again.
-  void stopVideoWorker();
-  server.close(() => void prisma.$disconnect().then(() => process.exit(0)));
+  void finishShutdown();
+}
+
+/**
+ * Stops the worker and the server together, then lets go of the database.
+ *
+ * Both at once rather than one after the other: `server.close` waits for the
+ * requests already in flight, the worker waits for ffmpeg to exit, and there
+ * is no reason for a deploy to spend the sum of the two.
+ *
+ * The worker being *waited for* at all is the point. It aborts the running
+ * encode and gives ffmpeg a moment to go — otherwise this process exits with
+ * a child of its own still running, holding a working directory and every
+ * core it had, and the next server finds that job without a heartbeat and
+ * starts a second encode of the same video beside the first. The job itself
+ * goes back in the queue in the meantime, without spending an attempt.
+ */
+async function finishShutdown(): Promise<void> {
+  await Promise.all([
+    stopVideoWorker(),
+    new Promise<void>((resolve) => {
+      server.close(() => {
+        resolve();
+      });
+    }),
+  ]);
+
+  await prisma.$disconnect();
+  process.exit(0);
 }
 
 process.on("SIGINT", () => shutdown("SIGINT"));

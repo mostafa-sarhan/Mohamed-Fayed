@@ -1,6 +1,6 @@
 import type { Request, RequestHandler } from "express";
 import { ipKeyGenerator, MemoryStore, rateLimit } from "express-rate-limit";
-import { hashEmailToken } from "../lib/email-tokens.js";
+import { hashEmailToken } from "../lib/auth/email-tokens.js";
 import { AppError } from "../utils/app-error.js";
 import "../types/request-subject.js";
 
@@ -173,7 +173,7 @@ export const RATE_LIMITS = {
   // wrong codes allowed across the signed-in account routes. It counts
   // failures rather than requests, has to survive a restart, and locks rather
   // than merely refusing, so it lives in the database — see
-  // ACCOUNT_CODE_ATTEMPTS in src/modules/admin/admin.service.ts.
+  // ACCOUNT_CODE_ATTEMPTS in src/modules/admin/services/admin.service.ts.
 } as const;
 
 /** Kept so the test run can empty them between cases. */

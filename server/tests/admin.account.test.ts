@@ -3,9 +3,9 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
-import { verifyPassword } from "../src/lib/password.js";
+import { verifyPassword } from "../src/lib/auth/password.js";
 import { open } from "../src/lib/secret-box.js";
-import { currentTotpCode } from "../src/lib/totp.js";
+import { currentTotpCode } from "../src/lib/auth/totp.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   ADMIN_PASSWORD,

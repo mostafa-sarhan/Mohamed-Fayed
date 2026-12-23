@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { RESET_PASSWORD_TTL_MS } from "../src/lib/email-tokens.js";
+import { RESET_PASSWORD_TTL_MS } from "../src/lib/auth/email-tokens.js";
 import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   clearFakeMailer,

@@ -1,0 +1,275 @@
+import { UserStatus, type User } from "@prisma/client";
+import { prisma } from "../../../config/prisma.js";
+import { writeAuditLog, type RequestOrigin } from "../../../lib/audit.js";
+import type { Device } from "../../../lib/auth/device.js";
+import {
+  activeSessions,
+  cooldownEndsAt,
+  DEVICE_LIMIT,
+  deviceCooldownError,
+  DeviceLimitError,
+  recordDeviceAttempt,
+  toDeviceSummary,
+} from "../../../lib/auth/devices.js";
+import { verifyDeviceChallenge } from "../../../lib/auth/tokens.js";
+import { AppError } from "../../../utils/app-error.js";
+import { createSessionRow, otherActiveSessions, type AuthContext, type AuthResult } from "./auth/index.js";
+
+/** One row of the signed-in device list. */
+export type DeviceEntry = {
+  id: string;
+  label: string;
+  lastSeenAt: Date;
+  createdAt: Date;
+  /** True for the device asking the question. */
+  current: boolean;
+};
+
+/**
+ * The same answer whether the session belongs to someone else or does not
+ * exist. Separate ones would turn this into a way to probe for session ids.
+ */
+function deviceNotFound(): AppError {
+  return new AppError(404, "DEVICE_NOT_FOUND", "That device is not signed in.");
+}
+
+export async function listDevices(userId: string, currentSessionId: string): Promise<DeviceEntry[]> {
+  const sessions = await prisma.session.findMany({
+    where: activeSessions(userId),
+    orderBy: { lastSeenAt: "desc" },
+  });
+
+  return sessions.map((session) => ({
+    id: session.id,
+    label: session.deviceLabel,
+    lastSeenAt: session.lastSeenAt,
+    createdAt: session.createdAt,
+    current: session.id === currentSessionId,
+  }));
+}
+
+/** Throws when the account is still inside its seven-day cooldown. */
+function assertOutOfCooldown(user: User): void {
+  const retryAt = cooldownEndsAt(user.lastDeviceRemovalAt);
+  if (retryAt) throw deviceCooldownError(retryAt);
+}
+
+/**
+ * Signs a device out from the device list, for someone already signed in.
+ *
+ * Not a way to end your own session — that is what logging out is, and it
+ * carries no cooldown. Spending the one device change you get every week on
+ * the browser you are holding would be a trap.
+ */
+export async function removeDevice(
+  userId: string,
+  sessionId: string,
+  currentSessionId: string,
+  context: AuthContext,
+): Promise<void> {
+  if (sessionId === currentSessionId) {
+    throw new AppError(400, "USE_LOGOUT", "Sign out to end the session on this device.");
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw deviceNotFound();
+
+  const target = await prisma.session.findFirst({
+    where: { ...activeSessions(userId), id: sessionId },
+  });
+  if (!target) throw deviceNotFound();
+
+  try {
+    assertOutOfCooldown(user);
+  } catch (error) {
+    await recordDeviceAttempt({
+      userId,
+      device: context.device,
+      origin: context.origin,
+      outcome: "COOLDOWN",
+    });
+    await writeAuditLog({
+      action: "auth.device_cooldown",
+      actorId: userId,
+      targetType: "Session",
+      targetId: sessionId,
+      meta: { deviceLabel: context.device.label },
+      origin: context.origin,
+    });
+    throw error;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const revoked = await tx.session.updateMany({
+      where: { ...activeSessions(userId), id: sessionId },
+      data: { revokedAt: new Date(), revokeReason: "device_removed" },
+    });
+    // Someone else got there first between the read and the write.
+    if (revoked.count === 0) throw deviceNotFound();
+
+    await tx.user.update({
+      where: { id: userId },
+      data: { lastDeviceRemovalAt: new Date() },
+    });
+  });
+
+  await writeAuditLog({
+    action: "auth.device_removed",
+    actorId: userId,
+    targetType: "Session",
+    targetId: sessionId,
+    meta: { deviceLabel: target.deviceLabel, via: "device_list" },
+    origin: context.origin,
+  });
+}
+
+/**
+ * Trades one signed-out device for a session on this one.
+ *
+ * Reached only with a challenge cookie, which is minted exactly where a
+ * sign-in was refused for the limit. That is what makes this safe to leave
+ * unauthenticated: it proves the credentials were already checked on this
+ * browser minutes ago, without handing out a session that could do anything
+ * else in the meantime.
+ */
+export async function resolveDeviceLimit(
+  challenge: string | undefined,
+  sessionId: string,
+  device: Device,
+  context: AuthContext,
+): Promise<AuthResult> {
+  const expired = (): AppError =>
+    new AppError(401, "CHALLENGE_EXPIRED", "That took too long. Please sign in again.");
+
+  if (!challenge) throw expired();
+
+  const claims = await verifyDeviceChallenge(challenge);
+  if (!claims) throw expired();
+
+  // The challenge belongs to the browser it was issued to. Without this, a
+  // copied cookie would work from anywhere.
+  if (claims.did !== device.id) throw expired();
+
+  const user = await prisma.user.findUnique({ where: { id: claims.sub } });
+  if (!user) throw expired();
+
+  if (user.status === UserStatus.SUSPENDED) {
+    throw new AppError(403, "ACCOUNT_SUSPENDED", "This account has been suspended.");
+  }
+
+  try {
+    assertOutOfCooldown(user);
+  } catch (error) {
+    await recordDeviceAttempt({
+      userId: user.id,
+      device,
+      origin: context.origin,
+      outcome: "COOLDOWN",
+    });
+    await writeAuditLog({
+      action: "auth.device_cooldown",
+      actorId: user.id,
+      targetType: "User",
+      targetId: user.id,
+      meta: { deviceLabel: device.label },
+      origin: context.origin,
+    });
+    throw error;
+  }
+
+  let removedLabel = "";
+
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
+
+    const target = await tx.session.findFirst({
+      where: { ...activeSessions(user.id), id: sessionId },
+    });
+    if (!target) throw deviceNotFound();
+    removedLabel = target.deviceLabel;
+
+    await tx.session.updateMany({
+      where: { id: target.id },
+      data: { revokedAt: new Date(), revokeReason: "device_removed" },
+    });
+
+    // Checked again inside the lock: another device may have signed in while
+    // this page was open, and giving up a slot must not mean ending up over
+    // the limit anyway.
+    const others = await otherActiveSessions(tx, user.id, device.id);
+    if (others.length >= DEVICE_LIMIT) {
+      throw new DeviceLimitError(user.id, others.slice(0, DEVICE_LIMIT).map(toDeviceSummary));
+    }
+
+    await tx.session.updateMany({
+      where: { ...activeSessions(user.id), deviceId: device.id },
+      data: { revokedAt: new Date(), revokeReason: "replaced" },
+    });
+
+    await tx.user.update({
+      where: { id: user.id },
+      data: { lastDeviceRemovalAt: new Date(), lastLoginAt: new Date() },
+    });
+
+    return createSessionRow(tx, user, device);
+  });
+
+  await recordDeviceAttempt({
+    userId: user.id,
+    device,
+    origin: context.origin,
+    outcome: "RESOLVED",
+  });
+
+  await writeAuditLog({
+    action: "auth.device_removed",
+    actorId: user.id,
+    targetType: "Session",
+    targetId: sessionId,
+    meta: { deviceLabel: removedLabel, via: "challenge", replacedBy: device.label },
+    origin: context.origin,
+  });
+
+  return result;
+}
+
+/* -- resetting an account, for the owner --------------------------------- */
+
+/**
+ * Clears an account's devices and its cooldown.
+ *
+ * Both halves matter and the second is the one people forget: revoking the
+ * sessions alone leaves the seven-day wait running, so the student is signed
+ * out *and* unable to sign in on a new device — the opposite of the help
+ * being offered.
+ *
+ * Reached from the owner's student page, which passes the real request
+ * origin; the default is for a call from a script, where there is none.
+ */
+export async function resetDevices(
+  userId: string,
+  actorId: string,
+  origin: RequestOrigin = {},
+): Promise<number> {
+  const revoked = await prisma.$transaction(async (tx) => {
+    const result = await tx.session.updateMany({
+      where: { ...activeSessions(userId), revokedAt: null },
+      data: { revokedAt: new Date(), revokeReason: "admin_reset" },
+    });
+
+    await tx.user.update({ where: { id: userId }, data: { lastDeviceRemovalAt: null } });
+    return result.count;
+  });
+
+  await writeAuditLog({
+    action: "auth.devices_reset",
+    actorId,
+    targetType: "User",
+    targetId: userId,
+    meta: { revokedSessions: revoked },
+    origin,
+  });
+
+  return revoked;
+}
+

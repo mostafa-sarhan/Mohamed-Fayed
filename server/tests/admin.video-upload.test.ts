@@ -22,8 +22,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { prepareStorage } from "../src/lib/storage.js";
-import * as videoTools from "../src/lib/video-tools.js";
+import { prepareStorage } from "../src/lib/storage/storage.js";
+import * as videoTools from "../src/lib/video/video-tools.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   adminCookies,
@@ -561,7 +561,7 @@ describe("uploads nobody comes back for", () => {
    * would look exactly like a bug.
    */
   it("are swept after they expire, and not before", async () => {
-    const { sweepExpiredUploads } = await import("../src/modules/admin/video.service.js");
+    const { sweepExpiredUploads } = await import("../src/modules/admin/services/video/index.js");
 
     await start({ fileName: "lesson.mp4", sizeBytes: 1000 });
     await chunk(0, mp4(500));

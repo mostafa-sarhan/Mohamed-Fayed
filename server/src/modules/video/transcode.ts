@@ -39,9 +39,9 @@ import { randomBytes } from "node:crypto";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { env } from "../../config/env.js";
-import { probeVideo, type VideoFacts } from "../../lib/video-probe.js";
-import { videoStorage } from "../../lib/video-storage.js";
-import { ENCODE_TIMEOUT_MS, runTool, safeInputArgs } from "../../lib/video-tools.js";
+import { probeVideo, type VideoFacts } from "../../lib/video/video-probe.js";
+import { videoStorage } from "../../lib/video/video-storage.js";
+import { ENCODE_TIMEOUT_MS, runTool, safeInputArgs } from "../../lib/video/video-tools.js";
 
 /** About six seconds, which is the length most players buffer comfortably. */
 export const SEGMENT_SECONDS = 6;

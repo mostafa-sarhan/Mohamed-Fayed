@@ -5,11 +5,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { hashEmailToken, issueEmailToken } from "../src/lib/email-tokens.js";
-import { verifyPassword } from "../src/lib/password.js";
-import { hashRecoveryCode } from "../src/lib/recovery-codes.js";
+import { hashEmailToken, issueEmailToken } from "../src/lib/auth/email-tokens.js";
+import { verifyPassword } from "../src/lib/auth/password.js";
+import { hashRecoveryCode } from "../src/lib/auth/recovery-codes.js";
 import { open } from "../src/lib/secret-box.js";
-import { currentTotpCode } from "../src/lib/totp.js";
+import { currentTotpCode } from "../src/lib/auth/totp.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   ADMIN_PASSWORD,

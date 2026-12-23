@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
-import { setGoogleVerifier } from "../src/lib/google.js";
+import { setGoogleVerifier } from "../src/lib/auth/google.js";
 import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   cookieValue,

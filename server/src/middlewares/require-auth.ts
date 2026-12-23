@@ -1,8 +1,8 @@
 import { SessionKind, UserStatus } from "@prisma/client";
 import type { RequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
-import { ACCESS_COOKIE, readCookie } from "../lib/cookies.js";
-import { verifyAccessToken } from "../lib/tokens.js";
+import { ACCESS_COOKIE, readCookie } from "../lib/auth/cookies.js";
+import { verifyAccessToken } from "../lib/auth/tokens.js";
 import { AppError } from "../utils/app-error.js";
 
 /** One message for every way this can fail, so none of them is a probe. */

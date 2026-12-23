@@ -245,7 +245,7 @@ enforces itself:
 The browser checks the first two as the page is typed, which is the version
 the owner sees. That check is a courtesy to the person filling the form in,
 not a rule: anything skippable by sending the request directly is not
-protecting anything. These live in `lib/admin-password.ts` and run in both
+protecting anything. These live in `lib/auth/admin-password.ts` and run in both
 `setup/password` and `account/password`.
 
 They cannot be Zod schemas, because the rule is about the account and the
@@ -556,7 +556,7 @@ has a reason:
 
 ### The mailer
 
-`src/lib/mailer.ts` is one interface — `send({ to, subject, html, text })` —
+`src/lib/mail/mailer.ts` is one interface — `send({ to, subject, html, text })` —
 and three transports behind it. Nothing above that line knows about SMTP and
 nothing below it knows what a verification link is.
 
@@ -592,7 +592,7 @@ naming who asked for a password reset is a list of this platform's students.
 The plain token exists only long enough to go in the message: never stored,
 never logged, never in an audit row.
 
-The templates in `src/lib/mail-templates.ts` are the files in `designs/email/`
+The templates in `src/lib/mail/mail-templates.ts` are the files in `designs/email/`
 turned into functions, and they keep that file's constraints because an inbox
 is not a browser: tables for layout, every style inline, 600px, no external
 stylesheet and no images. Light only — mail clients recolour dark-mode messages

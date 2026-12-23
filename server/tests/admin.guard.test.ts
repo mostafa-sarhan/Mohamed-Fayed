@@ -3,7 +3,7 @@ import request from "supertest";
 import { beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
-import { signAccessToken, signAdminAccessToken } from "../src/lib/tokens.js";
+import { signAccessToken, signAdminAccessToken } from "../src/lib/auth/tokens.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   adminCookies,

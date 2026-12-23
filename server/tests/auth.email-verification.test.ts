@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { hashEmailToken, VERIFY_EMAIL_TTL_MS } from "../src/lib/email-tokens.js";
-import { setGoogleVerifier } from "../src/lib/google.js";
+import { hashEmailToken, VERIFY_EMAIL_TTL_MS } from "../src/lib/auth/email-tokens.js";
+import { setGoogleVerifier } from "../src/lib/auth/google.js";
 import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
   clearFakeMailer,

@@ -57,12 +57,21 @@ database before anything else, so a new migration is picked up automatically.
 
 ## The tests that need ffmpeg
 
-`tests/admin.video-processing.test.ts` is the only file that runs ffmpeg, and
-it builds its own fixtures with it: two-second clips of colour bars, one
-silent, one portrait. **No video file is committed**, and nothing depends on
-a sample somebody has to remember to keep.
+`tests/admin.video-processing.test.ts` runs ffmpeg, and builds its own
+fixtures with it: two-second clips of colour bars, one silent, one portrait.
+**No video file is committed**, and nothing depends on a sample somebody has
+to remember to keep.
 
-Without ffmpeg the file skips — and reports a passing test whose name says
+`tests/admin.video-resilience.test.ts` is what the pipeline does when
+something underneath it goes wrong — a heartbeat that cannot be written, a
+restart during an encode, a job that keeps crashing the server, a published
+folder whose rows failed, an upload that arrived in full and was never
+finished. Only the two cases that need a real encode are behind
+`describe.runIf`; the rest run without ffmpeg, deliberately, because a failure
+nobody can reproduce without a video encoder installed is a failure that will
+not be noticed.
+
+Without ffmpeg those files skip — and report a passing test whose name says
 which binary is missing and how to install it. A `console.warn` at module
 scope is swallowed by the runner, so a file reported as skipped with no
 reason is a green tick that means nothing; the reader has to already know why

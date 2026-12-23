@@ -3,15 +3,15 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
-import { setGoogleVerifier } from "../src/lib/google.js";
+import { setGoogleVerifier } from "../src/lib/auth/google.js";
 import {
   DEVICE_LIMIT,
   DEVICE_REMOVAL_COOLDOWN_MS,
   type DeviceSummary,
-} from "../src/lib/devices.js";
+} from "../src/lib/auth/devices.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
-import * as devicesService from "../src/modules/auth/devices.service.js";
-import * as authService from "../src/modules/auth/auth.service.js";
+import * as devicesService from "../src/modules/auth/services/devices.service.js";
+import * as authService from "../src/modules/auth/services/auth/index.js";
 import {
   activeSessionCount,
   cookieAttributes,

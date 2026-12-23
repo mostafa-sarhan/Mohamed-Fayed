@@ -157,13 +157,21 @@ A `VideoJob` row per video, claimed by a conditional update so two workers
 cannot take one job, with a heartbeat every 20 seconds. A job whose heartbeat
 is over two minutes old is assumed abandoned and put back as `QUEUED`.
 
+A heartbeat that **cannot be written** — a dropped pool connection, a database
+restarted under a long encode — is logged and the job treated as still alive.
+It says nothing about the job either way, and aborting a two-hour encode over
+one timed-out `UPDATE` would be the worse mistake.
+
 An interrupted encode restarts **from the beginning**, with progress reset to
 zero. Half an encode is not a resumption point: the output is a tree of
-segments written by a process that no longer exists, in a temporary working
-directory, with a key file that has already been removed.
+segments written by a process that no longer exists, in a working directory
+that the next startup clears, with a key file that has already been removed.
 
 Three attempts, then `FAILED` with a plain reason — a sentence for the owner,
-not a stack trace and not an ffmpeg dump. The card offers Try again.
+not a stack trace and not an ffmpeg dump. The card offers Try again. The
+ceiling applies to the crash path too: a file that takes the process down with
+it is requeued at most three times and then given up on, job and asset both,
+rather than claimed again for ever by every restart.
 
 ffmpeg runs at `nice -n 19` **and with one core left free**, and it needs
 both. Low priority decides who wins a contested core and does nothing about a
@@ -184,6 +192,14 @@ Deleting the `VideoJob` row is how a job is cancelled. The next heartbeat
 finds the row gone, returns false, and the encode is aborted — so cancelling,
 and deleting the lesson, both take effect within 20 seconds without anything
 having to find a process id.
+
+**A shutdown stops ffmpeg and waits for it.** `SIGTERM` aborts the running
+encode, gives the child up to ten seconds to exit, and hands the job straight
+back to the queue — at once, and without spending an attempt, because a deploy
+is not a failed encode. Without the wait the process exited with a child of its
+own still running, holding a working directory and every core it had, and the
+next server found that job without a heartbeat and started a *second* ffmpeg on
+the same video beside the first.
 
 ### What comes out
 
@@ -328,6 +344,17 @@ So about **5 GB per hour** of 1080p material once the original is deleted,
 and about 9 GB while it is being encoded. With `KEEP_VIDEO_ORIGINALS=true`,
 8–10 GB per hour and it stays that way.
 
+All of it is on one disk, deliberately. An encode assembles its output in
+`STORAGE_DIR/video-work/` — the same filesystem the free-space check measures,
+and the same one the finished video is published to, so publishing is a rename
+rather than a copy of a few gigabytes of segments. In the system temporary
+folder, which is where this used to be, the check was measuring a different
+disk from the one being filled: on a server whose `/tmp` is a small partition
+or a RAM disk, a 9 GB video could pass the check and then run out of room at
+90%. Working directories are cleared at startup, with no grace period — one
+exists only while an ffmpeg of this process is writing to it, so if the server
+is starting, every directory in there belongs to a run that died.
+
 A twenty-hour course is therefore around 100 GB published. Plan the disk
 around the encode, not the result: the peak is higher than the total.
 
@@ -350,21 +377,30 @@ somebody remembers.
 
 | File | What is in it |
 | --- | --- |
-| `src/modules/admin/video.routes.ts` | the six routes |
-| `src/modules/admin/video.controller.ts` | request and response, including playback |
-| `src/modules/admin/video.service.ts` | uploads, offsets, cancelling, removal |
-| `src/modules/admin/video.schema.ts` | what a start request may say |
+| `src/modules/admin/routes/video.routes.ts` | the six routes |
+| `src/modules/admin/controllers/video.controller.ts` | request and response, including playback |
+| `src/modules/admin/schemas/video.schema.ts` | what a start request may say |
+| `src/modules/admin/services/video/index.ts` | what the rest of the server may use from the folder below |
+| `src/modules/admin/services/video/rules.ts` | the caller's context, and the refusals more than one file gives |
+| `src/modules/admin/services/video/state.ts` | the one answer the Video card reads |
+| `src/modules/admin/services/video/upload.ts` | starting an upload, and the disk check before it |
+| `src/modules/admin/services/video/chunks.ts` | one chunk, the offset, and the write lock |
+| `src/modules/admin/services/video/finish.ts` | the last byte: probe it, then queue it |
+| `src/modules/admin/services/video/removal.ts` | cancelling, removing, and a deleted lesson's purge |
+| `src/modules/admin/services/video/playback.ts` | the prefix and key the playback routes need |
+| `src/modules/admin/services/video/cleanup.ts` | uploads nobody came back for |
 | `src/modules/video/worker.ts` | the one-job-at-a-time loop |
 | `src/modules/video/queue.ts` | claiming, heartbeat, retry, abandonment |
 | `src/modules/video/transcode.ts` | the ffmpeg commands and the ladder |
-| `src/lib/video-tools.ts` | spawning ffmpeg safely, and finding it |
-| `src/lib/video-probe.ts` | ffprobe, and what it says about a file |
-| `src/lib/video-storage.ts` | prefixes, partials, key files, publishing |
+| `src/lib/video/video-tools.ts` | spawning ffmpeg safely, and finding it |
+| `src/lib/video/video-probe.ts` | ffprobe, and what it says about a file |
+| `src/lib/video/video-storage.ts` | prefixes, partials, working directories, key files, publishing |
 | `src/config/timeouts.ts` | the four clocks above |
 
-`course.service.ts` and `course.controller.ts` call into this and hold none
-of it: `deleteLesson` purges a lesson's video inside its transaction, and
-`getCourse` reads the in-flight status for the list rows.
+The course service and controller call into this and hold none of it:
+`deleteLesson` purges a lesson's video inside its transaction, and `getCourse`
+reads the in-flight status for the list rows. Both reach it through
+`services/video/index.ts`, never a file inside the folder.
 
 ## Safety notes
 

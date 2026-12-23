@@ -1,9 +1,9 @@
 import { SessionKind } from "@prisma/client";
 import type { Request, RequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
-import { isOwnerUsable } from "../modules/admin/admin.service.js";
-import { ACCESS_COOKIE, ADMIN_ACCESS_COOKIE, readCookie } from "../lib/cookies.js";
-import { verifyAccessToken, verifyAdminAccessToken } from "../lib/tokens.js";
+import { isOwnerUsable } from "../modules/admin/services/admin.service.js";
+import { ACCESS_COOKIE, ADMIN_ACCESS_COOKIE, readCookie } from "../lib/auth/cookies.js";
+import { verifyAccessToken, verifyAdminAccessToken } from "../lib/auth/tokens.js";
 import { AppError } from "../utils/app-error.js";
 
 /**

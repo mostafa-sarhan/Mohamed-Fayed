@@ -1,0 +1,285 @@
+/**
+ * One student: everything their page shows.
+ */
+import {
+  DeviceAttemptOutcome,
+  EnrollmentSource,
+  PaymentProvider,
+  SessionKind,
+} from "@prisma/client";
+import { prisma } from "../../../../config/prisma.js";
+import { cooldownEndsAt, DEVICE_LIMIT } from "../../../../lib/auth/devices.js";
+import {
+  accessOf,
+  ACTIVITY_DAYS,
+  DEVICE_WINDOW,
+  findStudent,
+  since,
+  type StudentAccess,
+} from "./rules.js";
+import { flaggedAmong, lastActive, lastSeenFor } from "./filters.js";
+
+/** The most device-activity rows one student's page shows. */
+const ACTIVITY_ROWS = 20;
+
+/**
+ * How far apart a device swap's two records may sit and still be one event.
+ *
+ * The `RESOLVED` attempt and the session it created are written in the same
+ * request, so the gap is milliseconds. Ten seconds is generous enough to
+ * survive a slow write and far too short to join two real sign-ins.
+ */
+const SWAP_DRIFT_MS = 10_000;
+
+/* -- one student ----------------------------------------------------------- */
+
+export type StudentDetail = {
+  id: string;
+  name: string;
+  email: string;
+  emailConfirmed: boolean;
+  access: StudentAccess;
+  flagged: boolean;
+  joinedAt: Date;
+  lastActiveAt: Date | null;
+  suspendedAt: Date | null;
+  suspendReason: string | null;
+  /**
+   * The enrolment, live or revoked.
+   *
+   * Revoking is not a refund and not an erasure: what the student paid, when
+   * they were given access and when it was taken away are all still true
+   * afterwards, and the page says so. `access` above is what they can do
+   * today; this is the history behind it.
+   */
+  enrolment: {
+    courseTitle: string;
+    source: EnrollmentSource;
+    grantedAt: Date;
+    note: string | null;
+    revokedAt: Date | null;
+    revokeReason: string | null;
+  } | null;
+  payment: {
+    amountCents: number;
+    currency: string;
+    provider: PaymentProvider;
+    paidAt: Date | null;
+    reference: string | null;
+  } | null;
+  devices: {
+    id: string;
+    label: string;
+    lastSeenAt: Date;
+    createdAt: Date;
+  }[];
+  deviceLimit: number;
+  cooldownUntil: Date | null;
+  activity: {
+    id: string;
+    label: string;
+    at: Date;
+    outcome: "SIGNED_IN" | "REFUSED" | "RESOLVED" | "COOLDOWN";
+  }[];
+  stats: {
+    distinctDevices: number;
+    refusedAttempts: number;
+    days: number;
+  };
+  /**
+   * What the course costs, so the grant dialog can start from it.
+   *
+   * Null when no course exists yet. It is the asking price, not what this
+   * student paid — a transfer can be short, or a discount agreed by phone —
+   * so the owner can type over it.
+   */
+  course: { title: string; priceCents: number; currency: string } | null;
+};
+
+export async function getStudent(id: string): Promise<StudentDetail> {
+  const student = await findStudent(id);
+  const from = since(ACTIVITY_DAYS);
+
+  const [enrolment, devices, attempts, recentSessions, flagged, course] = await Promise.all([
+    // Not `revokedAt: null`: a revoked enrolment is the only record of what
+    // this student paid, and hiding it makes a refunded student look like
+    // one who never bought anything.
+    prisma.enrollment.findFirst({
+      where: { userId: id },
+      orderBy: { grantedAt: "desc" },
+      select: {
+        grantedAt: true,
+        revokedAt: true,
+        revokeReason: true,
+        source: true,
+        note: true,
+        course: { select: { title: true } },
+        payment: {
+          select: {
+            amountCents: true,
+            currency: true,
+            provider: true,
+            paidAt: true,
+            note: true,
+          },
+        },
+      },
+    }),
+
+    prisma.session.findMany({
+      where: {
+        userId: id,
+        kind: SessionKind.STUDENT,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { lastSeenAt: "desc" },
+      select: { id: true, deviceLabel: true, lastSeenAt: true, createdAt: true },
+    }),
+
+    prisma.deviceAttempt.findMany({
+      where: { userId: id, createdAt: { gte: from } },
+      orderBy: { createdAt: "desc" },
+      take: ACTIVITY_ROWS,
+      select: { id: true, deviceId: true, deviceLabel: true, outcome: true, createdAt: true },
+    }),
+
+    // Sessions that were *made* in the window are the "signed in" lines of
+    // the activity list; the attempts table only holds the ones that failed
+    // or that swapped a device out.
+    prisma.session.findMany({
+      where: { userId: id, kind: SessionKind.STUDENT, createdAt: { gte: from } },
+      orderBy: { createdAt: "desc" },
+      take: ACTIVITY_ROWS,
+      select: { id: true, deviceId: true, deviceLabel: true, createdAt: true },
+    }),
+
+    flaggedAmong([id]),
+
+    // The one course, for the grant dialog's starting amount. Read outside a
+    // transaction because nothing here depends on it being the same row the
+    // grant later locks: it is a suggestion in a field, not a decision.
+    prisma.course.findFirst({
+      orderBy: { createdAt: "asc" },
+      select: { title: true, priceCents: true, currency: true },
+    }),
+  ]);
+
+  /*
+   * A swap is one event written in two places.
+   *
+   * When a student at the device limit signs in on a third device, the old
+   * one is removed and a `RESOLVED` attempt is recorded — and the sign-in
+   * that followed is a session. Listing both says the account was used twice
+   * in the same second on the same device, which is not what happened. The
+   * attempt is the one kept, because "Swapped in" is the more useful of the
+   * two things to be told.
+   */
+  const swaps = attempts
+    .filter((row) => row.outcome === DeviceAttemptOutcome.RESOLVED)
+    .map((row) => ({ deviceId: row.deviceId, at: row.createdAt.getTime() }));
+
+  /*
+   * The attempt and the session it caused are written in one request but not
+   * in one statement, so their timestamps differ by milliseconds rather than
+   * matching exactly. A few seconds of slack pairs them; it is far too narrow
+   * to swallow a genuine second sign-in on the same device.
+   */
+  const cameFromSwap = (deviceId: string, at: Date): boolean =>
+    swaps.some(
+      (swap) => swap.deviceId === deviceId && Math.abs(swap.at - at.getTime()) <= SWAP_DRIFT_MS,
+    );
+
+  const activity = [
+    ...attempts.map((row) => ({
+      id: row.id,
+      label: row.deviceLabel,
+      at: row.createdAt,
+      outcome: row.outcome,
+    })),
+    ...recentSessions
+      .filter((row) => !cameFromSwap(row.deviceId, row.createdAt))
+      .map((row) => ({
+        id: row.id,
+        label: row.deviceLabel,
+        at: row.createdAt,
+        outcome: "SIGNED_IN" as const,
+      })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, ACTIVITY_ROWS);
+
+  const [stats, lastSeen] = await Promise.all([deviceStats(id), lastSeenFor([id])]);
+  const payment = enrolment?.payment ?? null;
+
+  return {
+    id: student.id,
+    name: student.name,
+    email: student.email,
+    emailConfirmed: student.emailVerifiedAt !== null,
+    // A revoked enrolment is history, not access: the grant date is handed
+    // over only while it still stands, so "unpaid" stays right.
+    access: accessOf({
+      status: student.status,
+      enrolledAt: enrolment?.revokedAt === null ? enrolment.grantedAt : null,
+    }),
+    flagged: flagged.has(student.id),
+    joinedAt: student.createdAt,
+    lastActiveAt: lastActive(lastSeen.get(student.id), student.lastLoginAt),
+    suspendedAt: student.suspendedAt,
+    suspendReason: student.suspendReason,
+    enrolment: enrolment
+      ? {
+          courseTitle: enrolment.course.title,
+          source: enrolment.source,
+          grantedAt: enrolment.grantedAt,
+          note: enrolment.note,
+          revokedAt: enrolment.revokedAt,
+          revokeReason: enrolment.revokeReason,
+        }
+      : null,
+    payment: payment
+      ? {
+          amountCents: payment.amountCents,
+          currency: payment.currency,
+          provider: payment.provider,
+          paidAt: payment.paidAt,
+          reference: payment.note,
+        }
+      : null,
+    devices: devices.map((row) => ({
+      id: row.id,
+      label: row.deviceLabel,
+      lastSeenAt: row.lastSeenAt,
+      createdAt: row.createdAt,
+    })),
+    deviceLimit: DEVICE_LIMIT,
+    cooldownUntil: cooldownEndsAt(student.lastDeviceRemovalAt),
+    activity,
+    stats: { ...stats, days: ACTIVITY_DAYS },
+    course,
+  };
+}
+
+/** How many devices and refusals in the window, for the warning line. */
+async function deviceStats(id: string): Promise<{ distinctDevices: number; refusedAttempts: number }> {
+  const from = since(ACTIVITY_DAYS);
+
+  const [rows, refused] = await Promise.all([
+    prisma.$queryRaw<{ devices: number }[]>`
+      SELECT COUNT(DISTINCT seen."deviceId")::int AS "devices"
+      FROM (
+        SELECT "deviceId" FROM "Session"
+        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.sessionColumn} >= ${from}
+        UNION ALL
+        SELECT "deviceId" FROM "DeviceAttempt"
+        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.attemptColumn} >= ${from}
+      ) AS seen
+    `,
+    prisma.deviceAttempt.count({
+      where: { userId: id, createdAt: { gte: from }, outcome: "REFUSED" },
+    }),
+  ]);
+
+  return { distinctDevices: rows[0]?.devices ?? 0, refusedAttempts: refused };
+}

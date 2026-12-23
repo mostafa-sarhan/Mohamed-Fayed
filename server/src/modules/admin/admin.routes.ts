@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { requireAdmin } from "../../middlewares/require-admin.js";
-import { adminAccountRoutes } from "./account.routes.js";
-import { adminAuthRoutes } from "./auth.routes.js";
-import { adminSetupRoutes } from "./setup.routes.js";
-import { adminCourseRoutes } from "./course.routes.js";
-import { adminStudentRoutes } from "./students.routes.js";
+import { adminAccountRoutes } from "./routes/account.routes.js";
+import { adminAuthRoutes } from "./routes/auth.routes.js";
+import { adminSetupRoutes } from "./routes/setup.routes.js";
+import { adminCourseRoutes } from "./routes/course.routes.js";
+import { adminStudentRoutes } from "./routes/students.routes.js";
 
 /**
  * Everything under /api/admin.
