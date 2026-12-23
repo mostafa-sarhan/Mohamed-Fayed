@@ -285,6 +285,78 @@ describe("moving to a new phone", () => {
     expect(errorOf(noCode).code).toBe("INVALID_CODE");
   });
 
+  it("counts the code before it looks at the password", async () => {
+    const { cookies } = await signedIn();
+
+    // Both wrong. Whichever is checked first decides what the caller learns
+    // and, far more importantly, whether the attempt was counted: a session
+    // that can guess passwords without ever spending one of the five is a
+    // session that can guess passwords all day.
+    const res = await request(app)
+      .post("/api/admin/account/totp/start")
+      .set("Cookie", cookies)
+      .send({ password: "not the password", code: "000000" });
+
+    expect(res.status).toBe(401);
+    expect(errorOf(res).code).toBe("INVALID_CODE");
+  });
+
+  it("locks after five wrong tries even when the password is wrong too", async () => {
+    const { cookies } = await signedIn();
+
+    const attempt = (code: string) =>
+      request(app)
+        .post("/api/admin/account/totp/start")
+        .set("Cookie", cookies)
+        .send({ password: "not the password", code });
+
+    for (const code of ["000000", "000001", "000002", "000003"]) {
+      expect((await attempt(code)).status).toBe(401);
+    }
+
+    const fifth = await attempt("000004");
+    expect(fifth.status).toBe(429);
+    expect(errorOf(fifth).code).toBe("CODE_LOCKED");
+  });
+
+  it("takes the new app's first code even inside the same half-minute", async () => {
+    const { owner, cookies } = await signedIn();
+
+    const started = await request(app)
+      .post("/api/admin/account/totp/start")
+      .set("Cookie", cookies)
+      .send({ password: ADMIN_PASSWORD, code: totpCode(owner.secret) });
+    expect(started.status).toBe(200);
+    const { secret: newSecret } = started.body as { secret: string };
+
+    // Deliberately no clearing of lastUsedStep. The step above was spent by
+    // the OLD secret, and someone who scans quickly has the new app showing
+    // its first code inside that same window. Generating the new code at
+    // exactly that step is what makes this test say what it means, whichever
+    // side of a boundary the clock happens to fall on.
+    const spent = await prisma.adminTwoFactor.findUniqueOrThrow({
+      where: { userId: owner.user.id },
+    });
+    const step = spent.lastUsedStep ?? 0;
+    const code = totpCode(newSecret, step * 30_000 + 15_000);
+
+    const confirmed = await request(app)
+      .post("/api/admin/account/totp/confirm")
+      .set("Cookie", cookies)
+      .send({ code });
+
+    expect(confirmed.status).toBe(200);
+    const row = await prisma.adminTwoFactor.findUniqueOrThrow({
+      where: { userId: owner.user.id },
+    });
+    expect(open(row.secretEncrypted ?? "")).toBe(newSecret);
+
+    // And that code is still spent: it moved the phone, it does not also
+    // sign anyone in.
+    const replay = await signInAdmin({ ...owner, secret: newSecret }, { code });
+    expect(replay.verify.status).toBe(401);
+  });
+
   it("leaves the old app working until the new one is confirmed", async () => {
     const { owner, cookies } = await signedIn();
 

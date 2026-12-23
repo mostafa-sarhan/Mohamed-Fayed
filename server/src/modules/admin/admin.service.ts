@@ -263,7 +263,7 @@ export type CodeCheck =
 export async function checkSecondFactor(
   userId: string,
   input: string,
-  options: { secret?: string | null; allowRecoveryCode?: boolean } = {},
+  options: { pendingSecret?: string | null; allowRecoveryCode?: boolean } = {},
 ): Promise<CodeCheck> {
   const allowRecoveryCode = options.allowRecoveryCode ?? true;
   const candidate = normaliseRecoveryCode(input);
@@ -277,12 +277,21 @@ export async function checkSecondFactor(
   const row = await prisma.adminTwoFactor.findUnique({ where: { userId } });
   if (!row) return { ok: false };
 
-  // `options.secret` is the pending one during enrolment; otherwise the live
-  // one. Undefined means "the live one", null means "there isn't one".
-  const sealed = options.secret === undefined ? row.secretEncrypted : options.secret;
+  // `pendingSecret` means "check against the app being enrolled, not the one
+  // in use". Absent means the live secret; null means there is no secret to
+  // check against at all.
+  const pending = options.pendingSecret !== undefined;
+  const sealed = pending ? options.pendingSecret : row.secretEncrypted;
   if (!sealed) return { ok: false };
 
-  const result = checkTotp(open(sealed), input.trim(), row.lastUsedStep);
+  // `lastUsedStep` is a fact about the *live* secret: the window of the last
+  // code that secret spent. A pending secret has no history, and applying
+  // the live one's to it refuses the new app's first code whenever the owner
+  // scans inside the same thirty seconds as the code that authorised the
+  // move — which is the normal speed of doing it, not an edge case. The step
+  // is still written on success below, so the code that moves the phone is
+  // spent and cannot be replayed afterwards.
+  const result = checkTotp(open(sealed), input.trim(), pending ? null : row.lastUsedStep);
   if (!result.valid) return { ok: false };
 
   await prisma.adminTwoFactor.update({
@@ -309,7 +318,7 @@ export async function checkSecondFactor(
 export async function requireFreshCode(
   context: AdminActionContext,
   code: string,
-  options: { secret?: string | null; allowRecoveryCode?: boolean } = {},
+  options: { pendingSecret?: string | null; allowRecoveryCode?: boolean } = {},
 ): Promise<void> {
   const claim = await claimCodeAttempt(context.userId);
   if (!claim.allowed) throw codeLocked(await lockEndsAt(context.userId));

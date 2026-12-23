@@ -138,7 +138,12 @@ export async function confirmSetupTotp(
   // A wrong code leaves the link alone. Mistyping six digits is the most
   // ordinary thing that can happen here, and it should cost one more try, not
   // a trip back to the command line for a new link.
-  const result = checkTotp(open(row.pendingSecretEncrypted), code, row.lastUsedStep);
+  //
+  // No step filter: this secret has never been used, so there is no window of
+  // its own to be after. `--reset` deletes the row and with it any step from
+  // the previous app, but relying on that would make this line correct by
+  // accident. The step is written below, which is what spends this code.
+  const result = checkTotp(open(row.pendingSecretEncrypted), code, null);
   if (!result.valid) throw invalidCode();
 
   const now = new Date();

@@ -172,11 +172,17 @@ export async function startTotpRotation(
   input: { password: string; code: string },
   context: AdminActionContext,
 ): Promise<TotpEnrolment> {
+  // The code first, as the password route does it, and for the reason that
+  // matters more than ordering usually does: `requireFreshCode` is what
+  // spends one of the five attempts. Checking the password ahead of it means
+  // a wrong password returns before anything is counted — so whoever holds a
+  // stolen session can sit here guessing passwords for as long as they like,
+  // with one valid code, and never meet the lock that exists to stop them.
+  await requireFreshCode(context, input.code);
+
   const user = await loadOwner(userId);
   if (user.passwordHash === null) throw badPassword();
   if (!(await verifyPassword(user.passwordHash, input.password))) throw badPassword();
-
-  await requireFreshCode(context, input.code);
 
   const secret = createTotpSecret();
   await storePendingSecret(userId, secret);
@@ -213,7 +219,7 @@ export async function confirmTotpRotation(
   // with recovery codes refused: the only thing that proves the new phone has
   // the secret is a code from it.
   await requireFreshCode(context, code, {
-    secret: row.pendingSecretEncrypted,
+    pendingSecret: row.pendingSecretEncrypted,
     allowRecoveryCode: false,
   });
 

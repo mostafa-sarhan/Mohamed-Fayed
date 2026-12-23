@@ -355,6 +355,29 @@ describe("the admin:setup command", () => {
     expect(await activeAdminSessionCount(owner.user.id)).toBe(0);
   });
 
+  it("sets up again straight away after --reset", async () => {
+    const owner = await setUpOwner();
+
+    // The old app's last code, as if it had just been used. Nothing about it
+    // may follow the account into the new enrolment: the first code the new
+    // app shows will very often be in this same window, and refusing it
+    // sends someone back round the setup flow for no reason.
+    const step = Math.floor(Date.now() / 30_000);
+    await prisma.adminTwoFactor.updateMany({
+      where: { userId: owner.user.id },
+      data: { lastUsedStep: step },
+    });
+
+    const token = /token=([A-Za-z0-9_-]+)/.exec(run(["--reset"]))?.[1] ?? "";
+
+    await setPassword(token, ADMIN_PASSWORD);
+    const started = await startTotp(token);
+    const secret = (started.body as { secret: string }).secret;
+
+    const confirmed = await confirmTotp(token, currentTotpCode(secret, step * 30 + 15));
+    expect(confirmed.status).toBe(200);
+  });
+
   it("promotes an account that exists but is not the owner", async () => {
     await createUser({ email: env.OWNER_EMAIL, password: null });
 
