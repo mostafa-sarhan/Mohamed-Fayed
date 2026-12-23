@@ -9,8 +9,8 @@ video lessons with optional files; students pay, then watch.
 | --- | --- |
 | Design system and site chrome | navbar, footer, theme switch, holding page |
 | Student screens | sign-up, sign-in, Google, email confirmation, password reset, the device limit |
-| Owner screens | first-run setup, two-step sign-in, the dashboard frame, and the Account page |
-| Dashboard sections | every section has a route and a page in the frame; only Account is built |
+| Owner screens | first-run setup, two-step sign-in, the dashboard frame, the Account page and the Students section |
+| Dashboard sections | every section has a route and a page in the frame; Account and Students are built, the rest are placeholders |
 | Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset; admin: setup, two-step sign-in, account, devices |
 | Database | full schema and migration, seeded |
 | Payments, video, the sections themselves | not started |
@@ -230,9 +230,46 @@ npm run db:seed            # idempotent; safe against a live database
 npm run db:studio          # browse the data at http://localhost:5555
 ```
 
-`prisma/schema.prisma` is the source of truth; the SQL under
-`prisma/migrations/` is generated from it and is never edited by hand.
+`prisma/schema.prisma` is the source of truth and the SQL under
+`prisma/migrations/` is generated from it. Generated, not sacred: one
+migration is hand-written, and the reason is worth knowing before you write
+the next one.
+
+`20261223110914_enrollment_granted_at_session_last_seen_index` adds
+`Enrollment.grantedAt`. Prisma's version of it was
+`ADD COLUMN ... NOT NULL DEFAULT CURRENT_TIMESTAMP`, which is correct SQL and
+the wrong answer: it would have stamped every enrolment that already existed
+with the moment of deployment, so the dashboard would report that every
+student was given access on the day the column was added. The hand-written
+version adds the column, backfills `grantedAt = createdAt`, and leaves the
+default in place for new rows.
+
+So: generate the migration, then read it before applying it. A default on a
+new `NOT NULL` column is the usual place where the generated answer and the
+true one part company.
+
 `prisma.config.ts` holds the CLI configuration, including where the seed lives.
+
+## The owner's account
+
+One owner, and it is the account `OWNER_EMAIL` names: the role and the
+address are both required, at sign-in and on every dashboard request. Moving
+`OWNER_EMAIL` therefore locks the old account out immediately — and
+`npm run admin:setup` refuses to run while that account still holds the role,
+printing what it found. `npm run admin:setup -- --transfer` moves the
+dashboard across and takes away everything the old account could sign in
+with.
+
+The owner is written to when a new device signs in, when a recovery code is
+used, when the authenticator app moves, when the recovery codes are replaced,
+and when somebody gets the password right and then fails five codes — that
+last one at most once an hour. No message ever carries a code, a secret or a
+recovery code.
+
+Moving to a new phone signs every other dashboard session out, because the
+old phone may be what was lost. A scanned-but-unconfirmed secret is good for
+ten minutes. See [server/docs/auth.md](server/docs/auth.md) for the whole
+door.
 
 ## Coming-soon switch
 
@@ -271,7 +308,7 @@ course-platform/
 │   ├── docs/                 database.md, auth.md, testing.md
 │   ├── prisma/
 │   │   ├── schema.prisma     the source of truth for the database
-│   │   └── migrations/       generated SQL, never edited by hand
+│   │   └── migrations/       generated SQL; read before applying
 │   ├── prisma.config.ts      Prisma CLI config: schema path, seed command
 │   ├── tests/                one file per area, against a real database
 │   └── src/

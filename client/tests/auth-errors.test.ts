@@ -104,3 +104,38 @@ describe("describeAuthError", () => {
     }
   });
 });
+
+describe("failures that are not about the fields", () => {
+  /**
+   * The same rule the owner's door follows: a red box on the email field
+   * says "this address is wrong". When the server is down, or the request
+   * never left, nothing is known about the address — so the banner speaks
+   * and the fields are left alone.
+   */
+  it("marks no field when the server fails", () => {
+    const result = describeAuthError(new ApiError(500, "INTERNAL", "boom"));
+
+    expect(result.banner).toBeTruthy();
+    expect(result.fields).toEqual({});
+  });
+
+  it("marks no field when the request never leaves", () => {
+    const result = describeAuthError(new ApiError(0, "NETWORK", "offline"));
+
+    expect(result.banner).toBeTruthy();
+    expect(result.fields).toEqual({});
+  });
+
+  it("marks no field for something it has never heard of", () => {
+    const result = describeAuthError(new ApiError(403, "ORIGIN_REFUSED", "no"));
+
+    expect(result.banner).toBeTruthy();
+    expect(result.fields).toEqual({});
+  });
+
+  it("still marks both when the credentials really were refused", () => {
+    const result = describeAuthError(new ApiError(401, "INVALID_CREDENTIALS", "no"));
+
+    expect(result.fields).toEqual({ email: "", password: "" });
+  });
+});

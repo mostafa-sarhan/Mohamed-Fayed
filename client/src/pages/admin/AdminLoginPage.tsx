@@ -11,7 +11,7 @@ import { ERROR_TEXT } from "../../components/auth/field-styles";
 import { ApiError } from "../../lib/http";
 import { postAdminLogin, postAdminVerify } from "../../features/admin/admin.api";
 import { clearCodeStep, codeStepIsLive, markCodeStep } from "../../features/admin/admin-storage";
-import { describeAdminError } from "../../features/admin/admin-errors";
+import { describeAdminError, isAboutTheFields } from "../../features/admin/admin-errors";
 import { useAdminSession } from "../../features/admin/useAdminSession";
 import { usePageTitle } from "../../lib/use-page-title";
 
@@ -45,6 +45,8 @@ export function AdminLoginPage() {
 
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** Whether the last failure was about the credentials, not about the trip. */
+  const [refused, setRefused] = useState(false);
   const [attempts, setAttempts] = useState(0);
 
   /**
@@ -82,6 +84,9 @@ export function AdminLoginPage() {
 
   function fail(error: unknown, at: Step): void {
     setMessage(describeAdminError(error, at === "recovery" ? "recoveryCode" : at));
+    // Whether the fields themselves are in question, which is not the same as
+    // whether something went wrong: see isAboutTheFields.
+    setRefused(isAboutTheFields(error));
   }
 
   async function submitPassword(event: FormEvent): Promise<void> {
@@ -90,6 +95,7 @@ export function AdminLoginPage() {
 
     setPending(true);
     setMessage(null);
+    setRefused(false);
 
     try {
       await postAdminLogin(email.trim(), password);
@@ -195,8 +201,10 @@ export function AdminLoginPage() {
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             // Marked without a message of its own: the banner explains it
-            // once, and neither field is known to be the wrong one.
-            error={message ? "" : undefined}
+            // once, and neither field is known to be the wrong one — only
+            // that one of the two is. A failure that says nothing about
+            // either, such as the server being down, leaves them alone.
+            error={refused ? "" : undefined}
           />
 
           <div className="mt-5">
@@ -207,7 +215,7 @@ export function AdminLoginPage() {
               placeholder="Your password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              error={message ? "" : undefined}
+              error={refused ? "" : undefined}
             />
           </div>
 

@@ -29,7 +29,13 @@ import { useAccountAction } from "../../features/admin/useAccountAction";
  * The new secret lives in this component's state and nowhere else. No
  * storage, no URL. A reload loses it, which only means starting over.
  */
-export function NewPhoneDialog({ onClose, onMoved }: { onClose: () => void; onMoved: () => void }) {
+export function NewPhoneDialog({
+  onClose,
+  onMoved,
+}: {
+  onClose: () => void;
+  onMoved: (revokedSessions: number) => void;
+}) {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [usingRecovery, setUsingRecovery] = useState(false);
@@ -45,8 +51,18 @@ export function NewPhoneDialog({ onClose, onMoved }: { onClose: () => void; onMo
     codeField.current?.focus();
   });
 
-  const confirm = useAccountAction(() => {
+  const confirm = useAccountAction((failure) => {
     setNewCode("");
+
+    // The secret is gone or has gone stale. Leaving the owner looking at a QR
+    // code that no longer means anything, typing codes from an app that was
+    // never enrolled, is the one outcome worth a special case: send them back
+    // to the start, where the button mints a new one.
+    if (failure?.restart) {
+      setEnrolment(null);
+      return;
+    }
+
     newCodeField.current?.focus();
   });
 
@@ -58,8 +74,8 @@ export function NewPhoneDialog({ onClose, onMoved }: { onClose: () => void; onMo
       if (newCode.length < 6) return;
 
       void confirm.run(async () => {
-        await postRotationConfirm(newCode);
-        onMoved();
+        const { revokedSessions } = await postRotationConfirm(newCode);
+        onMoved(revokedSessions);
       });
     };
 
@@ -113,7 +129,9 @@ export function NewPhoneDialog({ onClose, onMoved }: { onClose: () => void; onMo
           />
 
           <InfoNote flush>
-            Your old phone keeps working until you finish. Your recovery codes don&rsquo;t change.
+            Your old phone keeps working until you finish. When you do, it stops working and every
+            other signed-in device is signed out &mdash; in case the old phone is the one you
+            lost. Your recovery codes don&rsquo;t change.
           </InfoNote>
         </form>
       </Dialog>

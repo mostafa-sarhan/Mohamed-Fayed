@@ -13,6 +13,15 @@ import { BRAND_NAME } from "../../components/layout/nav-links";
  * know. The setup link tells it the address; the name is the brand's, which
  * for this site is the owner's own — the seed creates the account under it.
  * It is a guard against the obvious choice, not a dictionary.
+ *
+ * **The server enforces all of this too**, in `lib/admin-password.ts`, and it
+ * is the one that counts: a check that can be skipped by sending the request
+ * directly is not protecting an account. This copy exists so the answer
+ * arrives as the password is typed rather than after a round trip, and the
+ * server's version knows two things this one cannot — the name the account is
+ * really under, and whether the password is the one already in use. When one
+ * of those refuses, the sentence comes back as a 422 naming the field and the
+ * dialog shows it there.
  */
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;

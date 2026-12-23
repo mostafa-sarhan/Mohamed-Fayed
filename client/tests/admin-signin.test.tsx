@@ -387,3 +387,54 @@ describe("the owner's sign-in", () => {
     expect(sessionStorage.getItem("admin-sign-in")).toBeNull();
   });
 });
+
+/* -- a failure that is not the fields' fault ------------------------------- */
+
+describe("when the trouble is not what was typed", () => {
+  /**
+   * A red email box says "this address is wrong". When the server is down,
+   * or the request never left, nothing is known about the address at all —
+   * and marking it invalid sends the owner off to check something that is
+   * very probably fine, while the actual problem is somewhere else entirely.
+   * The banner says what happened; the fields stay as they are.
+   */
+  async function failWith(response: () => Response | Promise<Response>): Promise<void> {
+    const user = userEvent.setup();
+    serve((url) => {
+      if (url.endsWith("/auth/login")) return response();
+      return json(401, { error: { code: "UNAUTHENTICATED" } });
+    });
+
+    renderAdmin();
+    await screen.findByRole("heading", { name: "Sign in to your dashboard" });
+
+    await user.type(screen.getByLabelText("Email"), "owner@example.com");
+    await user.type(screen.getByLabelText("Password"), "a-very-long-password");
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+  }
+
+  it("leaves both fields alone when the server fails", async () => {
+    await failWith(() => json(500, { error: { code: "INTERNAL", message: "boom" } }));
+
+    // A 500 reads as "could not reach it", which is what it is from here.
+    await screen.findByText(/can't reach the server/i);
+    expect(screen.getByLabelText("Email")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("leaves both fields alone when the request never leaves", async () => {
+    await failWith(() => Promise.reject(new TypeError("Failed to fetch")));
+
+    await screen.findByText(/can't reach the server/i);
+    expect(screen.getByLabelText("Email")).not.toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("still marks both when the password really was refused", async () => {
+    await failWith(() => refused());
+
+    await screen.findByText(/check your email and password/i);
+    expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Password")).toHaveAttribute("aria-invalid", "true");
+  });
+});

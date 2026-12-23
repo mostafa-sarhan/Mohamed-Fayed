@@ -25,14 +25,50 @@ export type AccountFailure = {
   message: string;
   /** Clear the code field and put the keyboard back in it. */
   clearCode: boolean;
+  /** The pending secret is gone or stale: go back and scan a new one. */
+  restart: boolean;
   /** Mark the current-password field as the thing that was wrong. */
   badPassword: boolean;
   /** The session is gone; `retryAt` is when the account unlocks. */
   lockedUntil: Date | null;
+  /**
+   * A message the server attached to one named field.
+   *
+   * The forms check the same rules before sending, so this is usually empty
+   * — but two of the server's password rules cannot be checked here at all.
+   * "Not the one you are already using" needs the stored hash, and the name
+   * the account is really under is the server's to know. When one of those
+   * refuses, the sentence belongs under the field it is about, not in a
+   * banner that says to check what you typed.
+   */
+  fieldMessages: Partial<Record<"password" | "newPassword", string>>;
 };
 
 function failure(overrides: Partial<AccountFailure> & { message: string }): AccountFailure {
-  return { clearCode: false, badPassword: false, lockedUntil: null, ...overrides };
+  return {
+    clearCode: false,
+    restart: false,
+    badPassword: false,
+    lockedUntil: null,
+    fieldMessages: {},
+    ...overrides,
+  };
+}
+
+/** The password fields the server may answer about, and nothing else. */
+const PASSWORD_FIELDS = new Set(["password", "newPassword"]);
+
+function passwordIssues(thrown: unknown): AccountFailure["fieldMessages"] {
+  if (!(thrown instanceof ApiError)) return {};
+
+  const found: AccountFailure["fieldMessages"] = {};
+  for (const issue of thrown.issues ?? []) {
+    const field = issue.path.split(".")[0] ?? "";
+    if (PASSWORD_FIELDS.has(field) && !(field in found)) {
+      found[field as "password" | "newPassword"] = issue.message;
+    }
+  }
+  return found;
 }
 
 /** The ISO time a CODE_LOCKED refusal carries, if it carries a usable one. */
@@ -69,7 +105,12 @@ export function describeAccountError(thrown: unknown): AccountFailure {
       });
 
     case "NO_PENDING_TOTP":
-      return failure({ message: "That move was started somewhere else. Start again." });
+      // Either it was started somewhere else, or the QR code has been on
+      // screen long enough to go stale. Both mean the same thing to do.
+      return failure({
+        message: "That code is no longer being set up. Scan a new one.",
+        restart: true,
+      });
 
     case "CANNOT_REVOKE_CURRENT":
       return failure({ message: "Use Sign out to end the session you are in." });
@@ -77,8 +118,14 @@ export function describeAccountError(thrown: unknown): AccountFailure {
     case "RATE_LIMITED":
       return failure({ message: "Too many attempts. Try again in a few minutes." });
 
-    case "VALIDATION_FAILED":
-      return failure({ message: "Check what you typed and try again." });
+    case "VALIDATION_FAILED": {
+      // A rule the browser could not have checked gets its sentence put
+      // under the field it belongs to; anything else keeps the old line.
+      const fieldMessages = passwordIssues(thrown);
+      return Object.keys(fieldMessages).length > 0
+        ? failure({ message: "", fieldMessages })
+        : failure({ message: "Check what you typed and try again." });
+    }
 
     /**
      * The student routes. These are the refusals the owner can act on, and

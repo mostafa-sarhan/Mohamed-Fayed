@@ -195,9 +195,16 @@ export function AccountPage() {
       {dialog === "phone" && (
         <NewPhoneDialog
           onClose={() => setDialog(null)}
-          onMoved={() => {
+          onMoved={(revoked) => {
             setDialog(null);
-            announce("Your new phone is set up. Use it the next time you sign in.");
+            announce(
+              revoked === 0
+                ? "Your new phone is set up. Use it the next time you sign in."
+                : `Your new phone is set up, and ${String(revoked)} other ${
+                    revoked === 1 ? "device was" : "devices were"
+                  } signed out. Use the new phone the next time you sign in.`,
+            );
+            refreshDevices();
             void reload();
           }}
         />

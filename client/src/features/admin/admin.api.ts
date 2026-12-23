@@ -175,7 +175,9 @@ export function postRotationStart(input: {
   return adminRequest("/account/totp/start", { method: "POST", body: input });
 }
 
-export function postRotationConfirm(code: string): Promise<{ ok: true }> {
+export function postRotationConfirm(
+  code: string,
+): Promise<{ ok: true; revokedSessions: number }> {
   return adminRequest("/account/totp/confirm", { method: "POST", body: { code } });
 }
 

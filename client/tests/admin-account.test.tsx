@@ -219,6 +219,43 @@ describe("changing the password", () => {
     );
   });
 
+  /**
+   * Two of the server's rules cannot be checked here: whether the password is
+   * the one already in use, and the name the account is really under. When
+   * one of them refuses, the sentence belongs under the field it is about.
+   */
+  it("puts a rule the browser cannot check under the new-password field", async () => {
+    const user = userEvent.setup();
+    serveAccount({
+      "/account/password": () =>
+        json(422, {
+          error: {
+            code: "VALIDATION_FAILED",
+            message: "Some fields need attention.",
+            issues: [
+              { path: "newPassword", message: "Choose a password you are not already using." },
+            ],
+          },
+        }),
+    });
+
+    renderAccount();
+    await onAccount();
+    await openDialog(user, "Change password");
+
+    await fill(user);
+    await user.click(within(dialog()).getByRole("button", { name: "Change password" }));
+
+    await screen.findByText("Choose a password you are not already using.");
+    // And not the vague line that would otherwise appear under the code.
+    expect(screen.queryByText(/check what you typed/i)).not.toBeInTheDocument();
+
+    // The code was fine. Marking it would send the owner to re-read six
+    // digits that had nothing to do with the refusal.
+    const boxes = within(dialog()).getAllByLabelText(/code/i);
+    for (const box of boxes) expect(box).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("clears and refocuses the code when the code is refused", async () => {
     const user = userEvent.setup();
     serveAccount({
@@ -387,7 +424,7 @@ describe("moving to a new phone", () => {
     const user = userEvent.setup();
     const calls = serveAccount({
       "/account/totp/start": () => json(200, ENROLMENT),
-      "/account/totp/confirm": () => json(200, { ok: true }),
+      "/account/totp/confirm": () => json(200, { ok: true, revokedSessions: 0 }),
     });
 
     renderAccount();
@@ -395,8 +432,11 @@ describe("moving to a new phone", () => {
     await start(user);
 
     await screen.findByRole("heading", { name: "Scan with your new phone" });
-    // It says what the owner needs to know before they commit to this.
+    // It says what the owner needs to know before they commit to this —
+    // including that finishing signs their other devices out, which is the
+    // part they cannot undo by changing their mind afterwards.
     expect(screen.getByText(/old phone keeps working until you finish/i)).toBeInTheDocument();
+    expect(screen.getByText(/every other signed-in device is signed out/i)).toBeInTheDocument();
     expect(screen.getByText(/recovery codes don\u2019t change/i)).toBeInTheDocument();
 
     await user.type(within(dialog()).getByLabelText(/Code from the new app/i), "662110");
@@ -409,6 +449,59 @@ describe("moving to a new phone", () => {
       (calls.find((call) => call.path.endsWith("/account/totp/confirm"))?.body as { code: string })
         .code,
     ).toBe("662110");
+  });
+
+  it("says how many devices the move signed out, and refreshes the list", async () => {
+    const user = userEvent.setup();
+    const calls = serveAccount({
+      "/account/totp/start": () => json(200, ENROLMENT),
+      "/account/totp/confirm": () => json(200, { ok: true, revokedSessions: 2 }),
+    });
+
+    renderAccount();
+    await onAccount();
+    await start(user);
+    await screen.findByRole("heading", { name: "Scan with your new phone" });
+    const before = calls.filter((call) => call.path.endsWith("/account/sessions")).length;
+
+    await user.type(within(dialog()).getByLabelText(/Code from the new app/i), "662110");
+    await user.click(within(dialog()).getByRole("button", { name: "Finish" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(/2 other devices were signed out/),
+    );
+    await waitFor(() =>
+      expect(
+        calls.filter((call) => call.path.endsWith("/account/sessions")).length,
+      ).toBeGreaterThan(before),
+    );
+  });
+
+  /**
+   * Ten minutes after the QR code went on screen the secret behind it is
+   * refused. Leaving the owner typing codes from an app that was never
+   * enrolled, at a picture that means nothing, is the one refusal here worth
+   * a special case.
+   */
+  it("goes back to the start when the scanned code has gone stale", async () => {
+    const user = userEvent.setup();
+    serveAccount({
+      "/account/totp/start": () => json(200, ENROLMENT),
+      "/account/totp/confirm": () =>
+        json(409, { error: { code: "NO_PENDING_TOTP", message: "Start setting up the app first." } }),
+    });
+
+    renderAccount();
+    await onAccount();
+    await start(user);
+    await screen.findByRole("heading", { name: "Scan with your new phone" });
+
+    await user.type(within(dialog()).getByLabelText(/Code from the new app/i), "662110");
+    await user.click(within(dialog()).getByRole("button", { name: "Finish" }));
+
+    // Back at step one, where Continue mints a fresh secret.
+    await screen.findByRole("heading", { name: "Move to a new phone" });
+    expect(screen.getByLabelText("Your password")).toBeInTheDocument();
   });
 
   /**

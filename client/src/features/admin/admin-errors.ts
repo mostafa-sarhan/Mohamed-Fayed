@@ -45,6 +45,26 @@ export function isTokenInvalid(thrown: unknown): boolean {
  * never left — gets the generic line. Being vague about a surprise is better
  * than being specific and wrong.
  */
+/**
+ * Was this refusal about what the person typed?
+ *
+ * Only a refusal of the credentials themselves is. A 500, a 403 from the
+ * origin check, a request that never left the machine — none of those say
+ * anything about the email or the password, and marking those fields red
+ * would send the owner to check something that is very probably correct
+ * while the real trouble is somewhere they cannot see.
+ */
+export function isAboutTheFields(thrown: unknown): boolean {
+  if (!(thrown instanceof ApiError)) return false;
+  if (thrown.isUnreachable) return false;
+
+  return (
+    thrown.code === "INVALID_CREDENTIALS" ||
+    thrown.code === "INVALID_CODE" ||
+    thrown.code === "VALIDATION_FAILED"
+  );
+}
+
 export function describeAdminError(thrown: unknown, step: AdminStep): string {
   if (!(thrown instanceof ApiError)) return GENERIC_ERROR;
 

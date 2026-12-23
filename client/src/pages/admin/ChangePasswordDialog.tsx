@@ -66,11 +66,16 @@ export function ChangePasswordDialog({
     });
   }
 
-  const newPasswordError = next.length === 0 || (longEnough && impersonal)
-    ? undefined
-    : longEnough
-      ? "Don’t use your name or email address."
-      : `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`;
+  // The server's answer first, where there is one: it knows two rules this
+  // page cannot check — the password already in use, and the name the
+  // account is really under.
+  const newPasswordError =
+    action.failure?.fieldMessages.newPassword ??
+    (next.length === 0 || (longEnough && impersonal)
+      ? undefined
+      : longEnough
+        ? "Don’t use your name or email address."
+        : `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`);
 
   return (
     <Dialog
@@ -122,7 +127,10 @@ export function ChangePasswordDialog({
           label="Code from your authenticator app"
           value={code}
           onChange={setCode}
-          error={action.failure?.message ?? null}
+          // `|| null`, not `?? null`: a refusal that put its sentence under
+          // another field leaves this one empty, and an empty string here
+          // would paint six boxes red over a code that was perfectly good.
+          error={action.failure?.message || null}
           recovery={{
             using: usingRecovery,
             onToggle: () => {

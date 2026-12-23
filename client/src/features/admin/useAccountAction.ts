@@ -21,7 +21,9 @@ import { useAdminSession } from "./useAdminSession";
  *   move. Trying to show anything in the dialog after that is a race against
  *   a redirect.
  * - **A code that was refused is cleared**, so the next attempt starts from
- *   an empty field rather than six digits that are already spent.
+ *   an empty field rather than six digits that are already spent. The same
+ *   callback runs when the refusal says to start the whole thing again, with
+ *   the failure passed in so the dialog can tell the two apart.
  */
 export type AccountAction = {
   pending: boolean;
@@ -31,7 +33,9 @@ export type AccountAction = {
   clearFailure: () => void;
 };
 
-export function useAccountAction(onCodeRefused?: () => void): AccountAction {
+export function useAccountAction(
+  onCodeRefused?: (failure: AccountFailure) => void,
+): AccountAction {
   const { endSession } = useAdminSession();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<AccountFailure | null>(null);
@@ -57,7 +61,7 @@ export function useAccountAction(onCodeRefused?: () => void): AccountAction {
         }
 
         setFailure(described);
-        if (described.clearCode) onCodeRefused?.();
+        if (described.clearCode || described.restart) onCodeRefused?.(described);
       } finally {
         inFlight.current = false;
         setPending(false);
