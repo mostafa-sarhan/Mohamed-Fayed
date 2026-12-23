@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { EN_LOCALE, WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import { longDate } from "../src/lib/relative-time";
 import { AccountPage } from "../src/pages/AccountPage";
@@ -68,8 +69,18 @@ function mockApi(responder: Responder, { signedIn = false } = {}) {
 }
 
 /** The real router, so navigation and router state are the real thing. */
+/**
+ * These tests were written before the site had languages in its addresses.
+ * Rather than rewrite every call, the helper puts the language on: a test
+ * that asks for "/login" means the English sign-in page, which is now
+ * "/en/login". A route that already names a language is left alone.
+ */
+function at(route: string): string {
+  return route.startsWith("/en") || route.startsWith("/ar") ? route : `/en${route === "/" ? "" : route}`;
+}
+
 function renderApp(route: string, state?: unknown) {
-  const [pathname = "/", search = ""] = route.split("?");
+  const [pathname = "/", search = ""] = at(route).split("?");
   return render(
     <MemoryRouter
       initialEntries={[
@@ -77,16 +88,18 @@ function renderApp(route: string, state?: unknown) {
       ]}
     >
       <ThemeProvider>
-        <AuthProvider>
+        <WithLanguage>
+          <AuthProvider>
           <Routes>
-            <Route path="/login" element={<SignInPage />} />
-            <Route path="/register" element={<SignUpPage />} />
-            <Route path="/devices" element={<DeviceLimitPage />} />
-            <Route path="/account" element={<AccountPage />} />
-            <Route path="/" element={<p>the site</p>} />
-            <Route path="/course" element={<p>the course</p>} />
+            <Route path="/en/login" element={<SignInPage />} />
+            <Route path="/en/register" element={<SignUpPage />} />
+            <Route path="/en/devices" element={<DeviceLimitPage />} />
+            <Route path="/en/account" element={<AccountPage />} />
+            <Route path="/en" element={<p>the site</p>} />
+            <Route path="/en/course" element={<p>the course</p>} />
           </Routes>
         </AuthProvider>
+        </WithLanguage>
       </ThemeProvider>
     </MemoryRouter>,
   );
@@ -268,7 +281,7 @@ describe("the device page", () => {
     const alert = await screen.findByRole("alert");
     // Formatted by the browser, so the test asks for the same formatting
     // rather than pinning one locale's wording.
-    expect(alert).toHaveTextContent(`You can change devices again on ${longDate(retryAt)}.`);
+    expect(alert).toHaveTextContent(`You can change devices again on ${longDate(retryAt, EN_LOCALE)}.`);
     expect(alert).toHaveTextContent("Message us on WhatsApp if you need help.");
     expect(alert).not.toHaveTextContent("server wording");
     // Still on the page, so they can read it.
@@ -319,7 +332,7 @@ describe("the device page", () => {
     mockApi(() => json(200, USER));
     renderApp("/devices", limitState());
 
-    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/login");
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute("href", "/en/login");
   });
 });
 
@@ -381,7 +394,7 @@ describe("the account device list", () => {
     const alerts = await screen.findAllByRole("alert");
     const banner = alerts.find((node) => node.textContent?.includes("change devices"));
     expect(banner).toHaveTextContent(
-      `You can change devices again on ${longDate(new Date("2027-01-04T10:00:00Z"))}.`,
+      `You can change devices again on ${longDate(new Date("2027-01-04T10:00:00Z"), EN_LOCALE)}.`,
     );
     // The device is still listed, because nothing was removed.
     expect(screen.getByText("Safari on iPhone")).toBeInTheDocument();

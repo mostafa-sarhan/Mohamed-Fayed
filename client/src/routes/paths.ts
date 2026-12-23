@@ -1,0 +1,96 @@
+import { isLang, LANGS, type Lang } from "../i18n/lang";
+import { safeNextPath } from "../lib/safe-next";
+
+/**
+ * Every public and student page, once.
+ *
+ * This object is the only list of addresses in the client. Both languages'
+ * routes are generated from it, the redirects for the old language-less
+ * addresses are generated from it, and the link helper below takes its keys —
+ * so a page cannot exist in English and be missing in Arabic, and adding one
+ * is a single line here rather than four edits that have to agree.
+ *
+ * The segments stay English in both languages. "/ar/login" is a page in
+ * Arabic, not a page named in Arabic: the address is for bookmarks, support
+ * replies and the server's own emails, and keeping one spelling means a link
+ * anyone pastes keeps working whichever language they were reading in.
+ */
+export const PAGES = {
+  home: "",
+  login: "login",
+  register: "register",
+  account: "account",
+  devices: "devices",
+  forgotPassword: "forgot-password",
+  resetPassword: "reset-password",
+  verifyEmail: "verify-email",
+  comingSoon: "coming-soon",
+} as const;
+
+export type PageKey = keyof typeof PAGES;
+
+export const PAGE_KEYS = Object.keys(PAGES) as PageKey[];
+
+/** The dashboard, which has no language prefix and never gets one. */
+export const ADMIN_PREFIX = "/admin";
+
+/** "/ar", "/ar/login", "/en/forgot-password". */
+export function pagePath(lang: Lang, page: PageKey): string {
+  const segment = PAGES[page];
+  return segment ? `/${lang}/${segment}` : `/${lang}`;
+}
+
+/**
+ * The language an address is in, or null for one that carries none — "/",
+ * the old language-less addresses, and anything under /admin.
+ */
+export function langFromPath(pathname: string): Lang | null {
+  const first = pathname.split("/")[1] ?? "";
+  return isLang(first) ? first : null;
+}
+
+/**
+ * The same address in the other language.
+ *
+ * Only the first segment changes, so the rest of the path — and with it
+ * whatever page someone is on — is kept exactly. An address with no language
+ * gets one put in front.
+ */
+export function swapLang(pathname: string, lang: Lang): string {
+  if (langFromPath(pathname)) {
+    const rest = pathname.split("/").slice(2).join("/");
+    return rest ? `/${lang}/${rest}` : `/${lang}`;
+  }
+  return pathname === "/" ? `/${lang}` : `/${lang}${pathname}`;
+}
+
+/** The old addresses, which still arrive from emails already sent. */
+export const LEGACY_PATHS: string[] = PAGE_KEYS.map((key) => PAGES[key])
+  .filter((segment): segment is Exclude<typeof segment, ""> => segment !== "")
+  .map((segment) => `/${segment}`);
+
+/**
+ * Where to go after signing in, in the reader's language.
+ *
+ * `safeNextPath` does the deciding and is left exactly as strict as it was:
+ * `next` is attacker-controlled, and everything it refuses it still refuses.
+ * This only puts a language in front of what comes back out, so a `next` from
+ * an old email — "/account", with no language — lands on the Arabic or English
+ * account page rather than on an address that no longer exists. A `next` that
+ * already names a language is kept as it is, and so is one into the dashboard.
+ */
+export function localisedNext(lang: Lang, next: string | null | undefined): string {
+  const safe = safeNextPath(next);
+
+  if (langFromPath(safe)) return safe;
+  if (safe === ADMIN_PREFIX || safe.startsWith(`${ADMIN_PREFIX}/`)) return safe;
+
+  return safe === "/" ? `/${lang}` : `/${lang}${safe}`;
+}
+
+/** Every address that has a Google button, in both languages and without one. */
+export const GOOGLE_INTENT_PATHS: ReadonlySet<string> = new Set([
+  ...LANGS.flatMap((lang) => [pagePath(lang, "login"), pagePath(lang, "register")]),
+  `/${PAGES.login}`,
+  `/${PAGES.register}`,
+]);

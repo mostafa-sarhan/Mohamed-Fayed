@@ -1,4 +1,5 @@
 import { prefetchGoogleIdentity, preconnectGoogle } from "../../lib/google-identity";
+import { GOOGLE_INTENT_PATHS } from "../../routes/paths";
 
 /**
  * Starts loading Google's script the moment someone looks like they are
@@ -14,7 +15,13 @@ import { prefetchGoogleIdentity, preconnectGoogle } from "../../lib/google-ident
  * visibly on their way there.
  */
 
-const AUTH_PATHS = new Set(["/login", "/register"]);
+/*
+ * Both languages' sign-in and sign-up addresses, and the two old ones without
+ * a language — someone following "/login" from an old link is heading for the
+ * same page and should get the same head start. Generated from the one list
+ * of pages, so a new language is covered without touching this file.
+ */
+const AUTH_PATHS = GOOGLE_INTENT_PATHS;
 
 /** Same-origin links only; an external href is never one of our routes. */
 function pointsAtAuth(target: EventTarget | null): boolean {

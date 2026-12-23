@@ -6,6 +6,7 @@ import { ConfirmEmailBar } from "../src/components/auth/ConfirmEmailBar";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import type { User } from "../src/features/auth/auth.types";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import { VerifyEmailPage } from "../src/pages/VerifyEmailPage";
 
@@ -54,10 +55,12 @@ function renderBar() {
   return render(
     <MemoryRouter>
       <ThemeProvider>
-        <AuthProvider>
+        <WithLanguage>
+          <AuthProvider>
           <ConfirmEmailBar />
           <p>the page</p>
         </AuthProvider>
+        </WithLanguage>
       </ThemeProvider>
     </MemoryRouter>,
   );
@@ -193,14 +196,16 @@ describe("after confirming", () => {
     });
 
     render(
-      <MemoryRouter initialEntries={[{ pathname: "/verify-email", search: "?token=good" }]}>
+      <MemoryRouter initialEntries={[{ pathname: "/en/verify-email", search: "?token=good" }]}>
         <ThemeProvider>
+          <WithLanguage>
           <AuthProvider>
             <ConfirmEmailBar />
             <Routes>
-              <Route path="/verify-email" element={<VerifyEmailPage />} />
+              <Route path="/en/verify-email" element={<VerifyEmailPage />} />
             </Routes>
           </AuthProvider>
+        </WithLanguage>
         </ThemeProvider>
       </MemoryRouter>,
     );

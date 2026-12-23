@@ -2,6 +2,8 @@ import { useCallback, useState } from "react";
 import { isRateLimited, postResendVerification } from "../../features/auth/email.api";
 import { useAuth } from "../../features/auth/useAuth";
 import { useResendLock } from "../../features/auth/use-resend-lock";
+import { useI18n } from "../../i18n/useI18n";
+import { Email } from "./Email";
 
 /**
  * The strip under the navbar for someone whose address is not confirmed yet.
@@ -9,8 +11,8 @@ import { useResendLock } from "../../features/auth/use-resend-lock";
  * It is here because the confirmation email is easy to miss and the
  * consequence is invisible: you find out at checkout, which is the worst
  * possible moment. A line at the top of every page says it early, says which
- * address the link went to — the most common reason it never arrived is a typo
- * in that address — and offers the one thing that fixes it.
+ * address the link went to — the most common reason it never arrived is a
+ * typo in that address — and offers the one thing that fixes it.
  *
  * **Who sees it:** signed-in, and `emailVerified` false. That is the whole
  * rule, and it already covers "not Google users": an account that signed in
@@ -19,31 +21,37 @@ import { useResendLock } from "../../features/auth/use-resend-lock";
  * confirming makes it disappear on the next read of /me.
  */
 export function ConfirmEmailBar() {
+  const { t } = useI18n();
   const { status, user } = useAuth();
   const { locked, start } = useResendLock();
-  const [failure, setFailure] = useState<string | null>(null);
+  /* The outcome is kept as a key, not as a sentence, so the button follows a
+     language switch like everything around it. */
+  const [failure, setFailure] = useState<"tryLater" | "failed" | null>(null);
 
   const onResend = useCallback(() => {
     setFailure(null);
-    // Started on the press: the server answers the same whether or not it sent
-    // anything, and a refusal has still spent one of the hour's attempts.
+    // Started on the press: the server answers the same whether or not it
+    // sent anything, and a refusal has still spent one of the hour's
+    // attempts.
     start();
 
     void (async () => {
       try {
         await postResendVerification();
       } catch (error) {
-        setFailure(isRateLimited(error) ? "Try again later" : "Didn’t send");
+        setFailure(isRateLimited(error) ? "tryLater" : "failed");
       }
     })();
   }, [start]);
 
   if (status !== "authenticated" || !user || user.emailVerified) return null;
 
+  const bar = t.auth.confirmBar;
+
   // The failure replaces "Sent ✓" for as long as the lock holds, then the
   // button goes back to offering itself rather than staying stuck on a
   // complaint about something that happened a minute ago.
-  const label = locked ? (failure ?? "Sent ✓") : "Resend link";
+  const label = locked ? (failure ? bar[failure] : bar.sent) : bar.resend;
 
   return (
     <div
@@ -78,7 +86,8 @@ export function ConfirmEmailBar() {
           />
         </svg>
         <span>
-          Confirm your email to enrol. We sent a link to <b className="font-semibold">{user.email}</b>.
+          {bar.lead} <Email>{user.email}</Email>
+          {bar.tail}
         </span>
       </span>
 

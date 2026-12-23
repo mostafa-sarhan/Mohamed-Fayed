@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { GOOGLE_CLIENT_ID } from "../../config/env";
+import { useI18n } from "../../i18n/useI18n";
 import { useTheme } from "../../features/theme/useTheme";
 import {
   loadGoogleIdentity,
@@ -47,6 +48,7 @@ type Props = {
 
 export function GoogleButton({ onCredential }: Props) {
   const { theme } = useTheme();
+  const { lang } = useI18n();
   const wrapper = useRef<HTMLDivElement>(null);
   const target = useRef<HTMLDivElement>(null);
   const [api, setApi] = useState<GoogleIdApi | null>(null);
@@ -159,11 +161,14 @@ export function GoogleButton({ onCredential }: Props) {
       logo_alignment: "center",
       theme: theme === "dark" ? "filled_black" : "outline",
       width,
-      // Follow the page, not the browser. Read from <html> so that if the
-      // site is ever translated, Google's button comes with it.
-      locale: document.documentElement.lang || "en",
+      /* Follow the page, not the browser: an Arabic page gets an Arabic
+         button whatever the device is set to. `lang` is in the deps, so
+         pressing the language switch redraws it — renderButton cannot
+         re-translate a button it has already drawn, and the replaceChildren
+         above is what makes redrawing safe. */
+      locale: lang,
     });
-  }, [api, theme, width]);
+  }, [api, theme, width, lang]);
 
   /* Wait for Google to actually draw something before taking the placeholder
      away. renderButton returning is not the same as a button on the screen,

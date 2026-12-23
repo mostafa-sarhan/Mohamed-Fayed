@@ -5,14 +5,12 @@ import { DeviceCard, DevicePill } from "../components/auth/DeviceCard";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { InfoNote } from "../components/auth/InfoNote";
 import { SubmitButton } from "../components/auth/SubmitButton";
-import {
-  CHALLENGE_EXPIRED_MESSAGE,
-  describeDeviceError,
-  isChallengeExpired,
-} from "../features/auth/device-errors";
+import { describeDeviceError, isChallengeExpired } from "../features/auth/device-errors";
 import type { DeviceLimitState } from "../features/auth/devices.types";
 import { useAuth } from "../features/auth/useAuth";
-import { safeNextPath } from "../lib/safe-next";
+import { useI18n } from "../i18n/useI18n";
+import { localisedNext } from "../routes/paths";
+import { useLinks } from "../routes/use-links";
 import { usePageTitle } from "../lib/use-page-title";
 
 function isDeviceLimitState(value: unknown): value is DeviceLimitState {
@@ -26,24 +24,28 @@ function isDeviceLimitState(value: unknown): value is DeviceLimitState {
  *
  * Nothing is signed in at this point — the server refused — so everything the
  * page needs arrives in router state, and the right to act comes from the
- * short-lived challenge cookie the refusal set. Opening the URL directly means
- * neither is there, so it sends you back to sign in.
+ * short-lived challenge cookie the refusal set. Opening the URL directly
+ * means neither is there, so it sends you back to sign in.
  */
 export function DeviceLimitPage() {
-  usePageTitle("Your devices");
+  const { t, lang, locale } = useI18n();
+  usePageTitle(t.devices.title);
 
   const { resolveDevice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const { to } = useLinks();
 
   const [selected, setSelected] = useState<string | null>(null);
-  const [banner, setBanner] = useState<string | null>(null);
+  /* The error itself, not its sentence: the wording is worked out on render,
+     so it follows a language switch like everything around it. */
+  const [failure, setFailure] = useState<unknown>(null);
   const [working, setWorking] = useState(false);
 
   const state = location.state as unknown;
 
   if (!isDeviceLimitState(state)) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={to("login")} replace />;
   }
 
   const { devices, next } = state;
@@ -52,18 +54,20 @@ export function DeviceLimitPage() {
     if (!selected) return;
 
     setWorking(true);
-    setBanner(null);
+    setFailure(null);
     try {
       await resolveDevice(selected);
-      await navigate(safeNextPath(next), { replace: true });
+      await navigate(localisedNext(lang, next), { replace: true });
     } catch (error) {
       if (isChallengeExpired(error)) {
         // The five minutes are up. Nothing on this page can be used again, so
-        // the only honest move is back to the start.
-        await navigate("/login", { replace: true, state: { banner: CHALLENGE_EXPIRED_MESSAGE } });
+        // the only honest move is back to the start. The reason travels as a
+        // key rather than a sentence, so the sign-in page says it in whatever
+        // language that page is being read in.
+        await navigate(to("login"), { replace: true, state: { banner: "challengeExpired" } });
         return;
       }
-      setBanner(describeDeviceError(error));
+      setFailure(error);
     } finally {
       setWorking(false);
     }
@@ -71,14 +75,13 @@ export function DeviceLimitPage() {
 
   return (
     <>
-      <h1 className={AUTH_HEADING_SMALL}>You&rsquo;re signed in on two devices</h1>
-      <p className={AUTH_SUBHEADING}>
-        Your account can be open on two devices at a time. Sign out of one to continue on this
-        device.
-      </p>
+      <h1 className={AUTH_HEADING_SMALL}>{t.devices.limitHeading}</h1>
+      <p className={AUTH_SUBHEADING}>{t.devices.limitSubheading}</p>
 
       <div className="mt-7">
-        <ErrorBanner message={banner} />
+        <ErrorBanner
+          message={failure === null ? null : describeDeviceError(failure, t, locale)}
+        />
       </div>
 
       <ul className="mt-7 flex list-none flex-col gap-2.5 p-0">
@@ -95,10 +98,10 @@ export function DeviceLimitPage() {
                     on={on}
                     disabled={working}
                     aria-pressed={on}
-                    aria-label={`Sign out ${device.label}`}
+                    aria-label={t.devices.signOutNamed(device.label)}
                     onClick={() => setSelected(on ? null : device.id)}
                   >
-                    {on ? "Selected" : "Sign out"}
+                    {on ? t.devices.selected : t.devices.signOut}
                   </DevicePill>
                 }
               />
@@ -107,9 +110,7 @@ export function DeviceLimitPage() {
         })}
       </ul>
 
-      <InfoNote>
-        You can remove a device once every 7 days. If you&rsquo;re stuck, message us on WhatsApp.
-      </InfoNote>
+      <InfoNote>{t.devices.limitNote}</InfoNote>
 
       <div className="mt-6">
         {/* Disabled until a device is chosen, so the control cannot be pressed
@@ -117,17 +118,17 @@ export function DeviceLimitPage() {
         <SubmitButton
           type="button"
           pending={working}
-          pendingLabel="Signing out…"
+          pendingLabel={t.devices.signingOut}
           disabled={selected === null}
           onClick={() => void onContinue()}
         >
-          Sign out and continue
+          {t.devices.continueAction}
         </SubmitButton>
       </div>
 
       <p className="mt-5 text-center text-[14px] text-muted">
-        <Link to="/login" className="font-medium text-muted">
-          Cancel
+        <Link to={to("login")} className="font-medium text-muted">
+          {t.common.cancel}
         </Link>
       </p>
     </>

@@ -1,4 +1,3 @@
-import { zodResolver } from "@hookform/resolvers/zod";
 import { useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -15,14 +14,21 @@ import { PasswordField } from "../components/auth/PasswordField";
 import { SubmitButton } from "../components/auth/SubmitButton";
 import { TextField } from "../components/auth/TextField";
 import { signInSchema, type SignInValues } from "../features/auth/auth.schemas";
+import {
+  useLocalisedResolver,
+  useRevalidateOnLanguageChange,
+} from "../features/auth/use-localised-form";
 import { useAuth } from "../features/auth/useAuth";
 import { useServerError } from "../features/auth/use-server-error";
 import { devicesFrom, isDeviceLimit } from "../features/auth/devices.api";
-import { safeNextPath } from "../lib/safe-next";
+import { useI18n } from "../i18n/useI18n";
+import { localisedNext } from "../routes/paths";
+import { useLinks } from "../routes/use-links";
 import { usePageTitle } from "../lib/use-page-title";
 
 export function SignInPage() {
-  usePageTitle("Sign in");
+  const { t, lang } = useI18n();
+  usePageTitle(t.auth.signIn.title);
 
   const { signIn, signInWithGoogle } = useAuth();
   const navigate = useNavigate();
@@ -30,15 +36,15 @@ export function SignInPage() {
   const server = useServerError();
   const { capture, clear } = server;
   const location = useLocation();
+  const { to } = useLinks();
 
   /**
    * Where to go once the server has accepted the credentials.
    *
-   * A device limit is not a failed sign-in: the password was right and
-   * the refusal came with both the list of devices and a challenge
-   * cookie. The list travels in router state rather than the URL —
-   * it is about the account, and it has no business in history or in a
-   * shared link.
+   * A device limit is not a failed sign-in: the password was right and the
+   * refusal came with both the list of devices and a challenge cookie. The
+   * list travels in router state rather than the URL — it is about the
+   * account, and it has no business in history or in a shared link.
    */
   const afterCredentials = useCallback(
     async (error: unknown): Promise<void> => {
@@ -46,12 +52,12 @@ export function SignInPage() {
         capture(error);
         return;
       }
-      await navigate("/devices", {
+      await navigate(to("devices"), {
         replace: true,
-        state: { devices: devicesFrom(error), next: safeNextPath(params.get("next")) },
+        state: { devices: devicesFrom(error), next: localisedNext(lang, params.get("next")) },
       });
     },
-    [capture, navigate, params],
+    [capture, navigate, params, lang, to],
   );
 
   // Arriving from "Sign in instead" on the sign-up page: the email is already
@@ -62,9 +68,10 @@ export function SignInPage() {
     register,
     handleSubmit,
     watch,
-    formState: { errors, isSubmitting },
+    trigger,
+    formState: { errors, isSubmitting, isSubmitted },
   } = useForm<SignInValues>({
-    resolver: zodResolver(signInSchema),
+    resolver: useLocalisedResolver<SignInValues>(signInSchema),
     // Nothing is wrong until the form is sent; after that, a field that was
     // flagged rechecks as it is typed so the message clears itself.
     mode: "onSubmit",
@@ -72,11 +79,14 @@ export function SignInPage() {
     defaultValues: { email: prefilledEmail, password: "" },
   });
 
+  // A message already on screen changes language with the page around it.
+  useRevalidateOnLanguageChange(trigger, isSubmitted);
+
   const onSubmit = handleSubmit(async (values) => {
     clear();
     try {
       await signIn({ email: values.email.trim(), password: values.password });
-      await navigate(safeNextPath(params.get("next")), { replace: true });
+      await navigate(localisedNext(lang, params.get("next")), { replace: true });
     } catch (error) {
       await afterCredentials(error);
     }
@@ -88,29 +98,29 @@ export function SignInPage() {
       void (async () => {
         try {
           await signInWithGoogle(credential);
-          await navigate(safeNextPath(params.get("next")), { replace: true });
+          await navigate(localisedNext(lang, params.get("next")), { replace: true });
         } catch (error) {
           await afterCredentials(error);
         }
       })();
     },
     // clear is stable; `server` itself is rebuilt each render.
-    [signInWithGoogle, navigate, params, clear, afterCredentials],
+    [signInWithGoogle, navigate, params, clear, afterCredentials, lang],
   );
 
-  const next = params.get("next");
-  const registerHref = next ? `/register?next=${encodeURIComponent(next)}` : "/register";
+  const registerHref = to("register", { next: params.get("next") });
 
   // Set when the device page sends someone back: its challenge expired, and
   // the explanation belongs here rather than on a page they have left.
   const handoffState = location.state as { banner?: unknown } | null;
-  const handoffBanner =
-    typeof handoffState?.banner === "string" ? handoffState.banner : null;
+  const handoffBanner = handoffState?.banner === "challengeExpired"
+    ? t.errors.devices.challengeExpired
+    : null;
 
   return (
     <>
-      <h1 className={AUTH_HEADING}>Welcome back</h1>
-      <p className={AUTH_SUBHEADING}>Sign in to continue your course.</p>
+      <h1 className={AUTH_HEADING}>{t.auth.signIn.heading}</h1>
+      <p className={AUTH_SUBHEADING}>{t.auth.signIn.subheading}</p>
 
       <form
         onSubmit={(event) => void onSubmit(event)}
@@ -124,9 +134,9 @@ export function SignInPage() {
 
         <TextField
           id="email"
-          label="Email"
+          label={t.auth.fields.email}
           type="email"
-          placeholder="you@example.com"
+          placeholder={t.auth.fields.emailPlaceholder}
           autoComplete="email"
           error={errors.email?.message ?? server.fieldError("email")}
           {...register("email")}
@@ -135,8 +145,8 @@ export function SignInPage() {
         <div className="mt-[18px]">
           <PasswordField
             id="password"
-            label="Password"
-            placeholder="••••••••"
+            label={t.auth.fields.password}
+            placeholder={t.auth.fields.passwordPlaceholder}
             autoComplete="current-password"
             // Watched rather than read on submit: the link has to carry what
             // is in the field at the moment it is clicked, which is before
@@ -148,16 +158,16 @@ export function SignInPage() {
         </div>
 
         <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel="Signing in…">
-            Sign in
+          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.signIn.pending}>
+            {t.auth.signIn.submit}
           </SubmitButton>
         </div>
       </form>
 
       <p className={`mt-7 ${AUTH_ALT_LINE}`}>
-        New here?{" "}
+        {t.auth.signIn.noAccount}{" "}
         <Link to={registerHref} className={AUTH_INLINE_LINK}>
-          Create an account
+          {t.auth.signIn.createAccount}
         </Link>
       </p>
     </>

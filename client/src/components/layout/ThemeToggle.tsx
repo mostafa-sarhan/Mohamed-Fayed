@@ -24,8 +24,23 @@ const MoonIcon = (
   </svg>
 );
 
-/** The sliding sun/moon switch: 76×40 pill, 32px knob that travels 36px. */
-export function ThemeToggle({ className }: { className?: string }) {
+/**
+ * The sliding sun/moon switch: 76×40 pill, 32px knob that travels 36px.
+ *
+ * The dashboard's, and the sign-in pages' — unchanged, down to the pixel.
+ * The navbar and footer use SiteThemeToggle, which the approved design draws
+ * as a plain icon button; this one stays where it already was.
+ *
+ * `label` exists only so the public pages can name it in the language being
+ * read. The dashboard is English and passes nothing.
+ */
+export function ThemeToggle({
+  className,
+  label = "Dark theme",
+}: {
+  className?: string;
+  label?: string;
+}) {
   const { theme, toggleTheme } = useTheme();
   const isDark = theme === "dark";
 
@@ -34,7 +49,7 @@ export function ThemeToggle({ className }: { className?: string }) {
       type="button"
       role="switch"
       aria-checked={isDark}
-      aria-label="Dark theme"
+      aria-label={label}
       onClick={toggleTheme}
       className={[
         // 44px on a phone, where it is tapped; the design's 40px from 900px up.

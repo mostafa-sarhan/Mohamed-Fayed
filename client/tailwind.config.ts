@@ -10,6 +10,9 @@ const config: Config = {
     extend: {
       // Phone layout below 900px, desktop from 900px up.
       screens: {
+        /* The narrowest screens the site is walked at. Below this the phone
+           buy bar has to give up some padding and a point of type. */
+        xs: "360px",
         nav: "900px",
         /*
          * Where the students table has room for all six of its columns, with
@@ -42,6 +45,10 @@ const config: Config = {
         "on-accent": "var(--on-accent)",
         // Translucent wash on top of the accent (the button's arrow circle).
         "accent-soft": "var(--accent-soft)",
+        // Green set as text on the page itself, where the accent would be too
+        // dark to read: the mega menu's "See the full curriculum", and the
+        // struck-through old price.
+        "green-text": "var(--green-text)",
         scrim: "var(--scrim)",
         // The dashboard's own: the ground behind its panel, the tint inside a
         // card, the "On" pair, and the veil behind a dialog or the drawer.

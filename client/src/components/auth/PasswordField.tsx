@@ -1,4 +1,5 @@
 import { forwardRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { useI18n } from "../../i18n/useI18n";
 import { borderClass, ERROR_TEXT, HINT, INPUT_CLASSES, LABEL_ROW } from "./field-styles";
 
 export type PasswordFieldProps = {
@@ -26,6 +27,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(fu
   { id, label, error, hint, labelAction, describes, ...input },
   ref,
 ) {
+  const { t } = useI18n();
   const [visible, setVisible] = useState(false);
 
   const invalid = error !== undefined;
@@ -58,7 +60,7 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(fu
           type={visible ? "text" : "password"}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy || undefined}
-          className={`${INPUT_CLASSES} ${borderClass(invalid)} pr-[72px]`}
+          className={`${INPUT_CLASSES} ${borderClass(invalid)} pe-[72px]`}
         />
 
         <button
@@ -66,9 +68,9 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(fu
           onClick={() => setVisible((shown) => !shown)}
           aria-pressed={visible}
           aria-controls={id}
-          className="absolute right-1.5 top-1.5 h-10 rounded-[10px] border-0 bg-transparent px-3 text-[13px] font-semibold text-muted transition-[background-color,color] duration-200 hover:bg-chip hover:text-ink"
+          className="absolute end-1.5 top-1.5 h-10 rounded-[10px] border-0 bg-transparent px-3 text-[13px] font-semibold text-muted transition-[background-color,color] duration-200 hover:bg-chip hover:text-ink"
         >
-          {visible ? "Hide" : "Show"}
+          {visible ? t.common.hide : t.common.show}
         </button>
       </div>
 
