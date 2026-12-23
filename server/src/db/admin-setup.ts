@@ -10,8 +10,10 @@
  * is used. Nothing is sent by email — the person running the command is the
  * person who needs it, and it is already on their screen.
  *
- *   npm run admin:setup            start, or resume an unfinished setup
- *   npm run admin:setup -- --reset start again on an account already set up
+ *   npm run admin:setup               start, or resume an unfinished setup
+ *   npm run admin:setup -- --reset    start again on an account already set up
+ *   npm run admin:setup -- --transfer move the dashboard to OWNER_EMAIL from
+ *                                     whichever account holds it now
  */
 import { EmailTokenPurpose, Role, SessionKind, UserStatus } from "@prisma/client";
 import { env } from "../config/env.js";
@@ -19,6 +21,7 @@ import { prisma } from "../config/prisma.js";
 import { issueEmailToken } from "../lib/email-tokens.js";
 
 const RESET_FLAG = "--reset";
+const TRANSFER_FLAG = "--transfer";
 
 /** The display name a freshly made owner account starts with. */
 const DEFAULT_NAME = "Mohamed Fayed";
@@ -27,10 +30,113 @@ function line(text = ""): void {
   console.log(text);
 }
 
+/**
+ * Takes the dashboard away from an account that is not OWNER_EMAIL.
+ *
+ * Everything that account could sign in with goes at once, in one
+ * transaction: the role, its dashboard sessions, any open challenge, any
+ * unused setup link, the authenticator app and the recovery codes. Leaving
+ * any one of them would leave a way back in — a thirty-day refresh token is
+ * as good as the role it was minted under, and a setup link is better.
+ *
+ * It becomes an ordinary student account rather than being deleted. Deleting
+ * it would take its enrolments and payments with it, and the person is not
+ * necessarily gone; they are just not the owner any more.
+ */
+async function transferFrom(previous: { id: string; email: string }): Promise<void> {
+  const now = new Date();
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: previous.id },
+      data: { role: Role.STUDENT },
+    });
+
+    await tx.session.updateMany({
+      where: { userId: previous.id, kind: SessionKind.ADMIN, revokedAt: null },
+      data: { revokedAt: now, revokeReason: "owner_transferred" },
+    });
+
+    await tx.adminSignInChallenge.updateMany({
+      where: { userId: previous.id, consumedAt: null },
+      data: { consumedAt: now },
+    });
+
+    await tx.emailToken.updateMany({
+      where: {
+        userId: previous.id,
+        purpose: EmailTokenPurpose.ADMIN_SETUP,
+        usedAt: null,
+      },
+      data: { usedAt: now },
+    });
+
+    await tx.adminTwoFactor.deleteMany({ where: { userId: previous.id } });
+    await tx.recoveryCode.deleteMany({ where: { userId: previous.id } });
+    await tx.adminKnownDevice.deleteMany({ where: { userId: previous.id } });
+
+    await tx.auditLog.create({
+      data: {
+        action: "admin.owner_transferred",
+        targetType: "User",
+        targetId: previous.id,
+        meta: { from: previous.email, to: env.OWNER_EMAIL, by: "admin:setup --transfer" },
+      },
+    });
+  });
+
+  line(`Took the dashboard from ${previous.email}.`);
+  line("Its role, dashboard sessions, setup links, authenticator app and");
+  line("recovery codes are gone. It is an ordinary student account now.");
+}
+
 async function main(): Promise<void> {
   const reset = process.argv.includes(RESET_FLAG);
+  const transfer = process.argv.includes(TRANSFER_FLAG);
 
   const email = env.OWNER_EMAIL;
+
+  /*
+   * One owner, and it is the account OWNER_EMAIL names.
+   *
+   * Pointing the setting at a new address used to be enough on its own, and
+   * it left the old account signed in with every credential it had. The
+   * sign-in path now checks the address as well as the role, so that account
+   * can no longer get in — but it would still be holding an OWNER row, which
+   * is a loaded gun if the setting is ever moved back. So this command stops
+   * and says what it found.
+   */
+  const others = await prisma.user.findMany({
+    where: { role: Role.OWNER, email: { not: email } },
+    select: { id: true, email: true },
+  });
+
+  if (others.length > 0) {
+    if (!transfer) {
+      line();
+      line(`OWNER_EMAIL is ${email}, but the dashboard belongs to:`);
+      for (const other of others) line(`    ${other.email}`);
+      line();
+      line("Nothing has been changed. That account cannot sign in — the address");
+      line("is checked as well as the role — but it still holds the role, and it");
+      line("still has a password, an authenticator app and recovery codes.");
+      line();
+      line("To move the dashboard to this address and take all of that away:");
+      line();
+      line(`    npm run admin:setup -- ${TRANSFER_FLAG}`);
+      line();
+      line("Or put OWNER_EMAIL back to the address above and run this again.");
+      process.exitCode = 1;
+      return;
+    }
+
+    for (const other of others) await transferFrom(other);
+    line();
+  } else if (transfer) {
+    line(`Nothing to transfer: no other account holds the dashboard.`);
+    line();
+  }
+
   let user = await prisma.user.findUnique({ where: { email } });
 
   if (!user) {

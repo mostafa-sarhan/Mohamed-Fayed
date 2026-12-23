@@ -176,6 +176,10 @@ export function resetPasswordMessage(to: string, context: MailContext): MailMess
 
 export const ADMIN_NEW_DEVICE_SUBJECT = "New sign-in to your dashboard";
 export const ADMIN_PASSWORD_CHANGED_SUBJECT = "Your dashboard password was changed";
+export const ADMIN_TOTP_ROTATED_SUBJECT = "Your dashboard authenticator app was changed";
+export const ADMIN_RECOVERY_CODES_SUBJECT = "Your dashboard recovery codes were replaced";
+export const ADMIN_RECOVERY_CODE_USED_SUBJECT = "A recovery code was used to sign in";
+export const ADMIN_CODE_GUESSING_SUBJECT = "Someone is guessing codes on your dashboard";
 
 /**
  * A timestamp the owner can check against their own memory.
@@ -318,4 +322,162 @@ export function verifyEmailUrl(token: string): string {
 
 export function resetPasswordUrl(token: string): string {
   return `${env.CLIENT_ORIGIN}/reset-password?token=${encodeURIComponent(token)}`;
+}
+
+/* -- the four warnings about the account itself --------------------------- */
+
+/**
+ * Sent when the authenticator app moves to a new phone.
+ *
+ * The most dangerous change there is: whoever holds the new app can sign in
+ * from now on, and the old one has stopped working. If the owner did not do
+ * it, their password is gone too — the move asks for it — so the advice is
+ * the command line, not a link.
+ *
+ * It carries no secret, no QR code and no code. There is nothing in here
+ * worth stealing, which is the point: a warning that leaks what it warns
+ * about is worse than none.
+ */
+export function adminTotpRotatedMessage(to: string, context: AdminNoticeContext): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+
+  return {
+    to,
+    subject: ADMIN_TOTP_ROTATED_SUBJECT,
+    html: layout({
+      preheader: "The authenticator app for your dashboard was changed.",
+      heading: ADMIN_TOTP_ROTATED_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, the authenticator app for your ${escapeHtml(brand)} dashboard was moved to a new one.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}<br><br>Your old app no longer works, and every other dashboard session has been signed out. Your recovery codes are unchanged.`,
+      action: "Go to the dashboard",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "If this was you, there is nothing to do.",
+      footer: `If it wasn&rsquo;t you, whoever did it had your password and a code. Run <code>npm run admin:setup -- --reset</code> on the server to take the account back.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `The authenticator app for your ${brand} dashboard was moved to a new one.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      "Your old app no longer works, and every other dashboard session has been signed out. Your recovery codes are unchanged.",
+      "If this was you, there is nothing to do.",
+      "If it wasn't you, whoever did it had your password and a code. Run `npm run admin:setup -- --reset` on the server to take the account back.",
+    ]),
+  };
+}
+
+/** Sent when the ten recovery codes are replaced. The codes are not in it. */
+export function adminRecoveryCodesMessage(to: string, context: AdminNoticeContext): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+
+  return {
+    to,
+    subject: ADMIN_RECOVERY_CODES_SUBJECT,
+    html: layout({
+      preheader: "A new set of dashboard recovery codes was issued.",
+      heading: ADMIN_RECOVERY_CODES_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, a new set of recovery codes was issued for your ${escapeHtml(brand)} dashboard.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}<br><br>Any list you wrote down before this has stopped working.`,
+      action: "Go to the dashboard",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "The codes themselves are never sent by email.",
+      footer: `If it wasn&rsquo;t you, whoever did it had your password and a code. Run <code>npm run admin:setup -- --reset</code> on the server to take the account back.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `A new set of recovery codes was issued for your ${brand} dashboard.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      "Any list you wrote down before this has stopped working.",
+      "The codes themselves are never sent by email.",
+      "If it wasn't you, whoever did it had your password and a code. Run `npm run admin:setup -- --reset` on the server to take the account back.",
+    ]),
+  };
+}
+
+/**
+ * Sent when a recovery code opens the dashboard.
+ *
+ * Worth its own message rather than folding into the new-device one. A
+ * recovery code means the authenticator app was not available, which is
+ * either a lost phone the owner knows about or someone working from a list
+ * they should not have — and the owner is the only one who can tell which.
+ */
+export function adminRecoveryCodeUsedMessage(
+  to: string,
+  context: AdminNoticeContext & { codesLeft: number },
+): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+  const left = `${context.codesLeft} ${context.codesLeft === 1 ? "code" : "codes"} left`;
+
+  return {
+    to,
+    subject: ADMIN_RECOVERY_CODE_USED_SUBJECT,
+    html: layout({
+      preheader: "A recovery code was used to open your dashboard.",
+      heading: ADMIN_RECOVERY_CODE_USED_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, someone signed in to your ${escapeHtml(brand)} dashboard with a recovery code instead of the authenticator app.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}<br><strong>Remaining:</strong> ${escapeHtml(left)}`,
+      action: "Go to the dashboard",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "That code has been used up and will not work again.",
+      footer: `If it wasn&rsquo;t you, change your dashboard password now and take a new set of recovery codes. Whoever signed in had both your password and a code from your list.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `Someone signed in to your ${brand} dashboard with a recovery code instead of the authenticator app.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      `Remaining: ${left}`,
+      "That code has been used up and will not work again.",
+      "If it wasn't you, change your dashboard password now and take a new set of recovery codes. Whoever signed in had both your password and a code from your list.",
+    ]),
+  };
+}
+
+/**
+ * Sent when a sign-in challenge dies on five wrong codes.
+ *
+ * What makes this worth an email: reaching the code step at all means the
+ * password was right. So this is not "someone is knocking", it is "someone
+ * has your password and is working on the second factor" — and the one thing
+ * the owner can do about it is change the password before the guessing gets
+ * lucky.
+ *
+ * Sent at most once an hour, because the alternative is a thousand emails
+ * from one night of scripted guessing and an inbox that teaches its reader to
+ * ignore this subject line.
+ */
+export function adminCodeGuessingMessage(to: string, context: AdminNoticeContext): MailMessage {
+  const brand = env.APP_NAME;
+  const device = escapeHtml(context.device);
+  const when = stamp(context.when);
+
+  return {
+    to,
+    subject: ADMIN_CODE_GUESSING_SUBJECT,
+    html: layout({
+      preheader: "Someone got your password right and is now guessing codes.",
+      heading: ADMIN_CODE_GUESSING_SUBJECT,
+      body: `Hi ${escapeHtml(context.name)}, someone signed in to your ${escapeHtml(brand)} dashboard with the right password and then got the authenticator code wrong five times.<br><br><strong>When:</strong> ${escapeHtml(when)}<br><strong>Device:</strong> ${device}<br><br>They did not get in &mdash; the attempt was stopped. But reaching that step means they had your password.`,
+      action: "Change your password",
+      url: `${env.CLIENT_ORIGIN}/admin/login`,
+      smallprint: "If this was you mistyping, there is nothing to do.",
+      footer: `If it wasn&rsquo;t you, change your dashboard password now. We will not send this warning again for another hour, however many attempts there are.`,
+    }),
+    text: plain([
+      `Hi ${context.name},`,
+      `Someone signed in to your ${brand} dashboard with the right password and then got the authenticator code wrong five times.`,
+      `When: ${when}`,
+      `Device: ${context.device}`,
+      "They did not get in - the attempt was stopped. But reaching that step means they had your password.",
+      "If this was you mistyping, there is nothing to do.",
+      "If it wasn't you, change your dashboard password now.",
+      "We will not send this warning again for another hour, however many attempts there are.",
+      `${env.CLIENT_ORIGIN}/admin/login`,
+    ]),
+  };
 }

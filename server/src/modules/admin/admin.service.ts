@@ -100,8 +100,24 @@ export function setupIsComplete(user: User, twoFactor: AdminTwoFactor | null): b
   );
 }
 
+/**
+ * Is this the owner, and able to sign in?
+ *
+ * The same two conditions `findOwner` applies, plus the status. Both halves
+ * matter and neither is enough alone. The role is the database's answer to
+ * "who runs this site"; `OWNER_EMAIL` is the configuration's. Checking only
+ * the role meant that pointing `OWNER_EMAIL` at a new address left the
+ * previous one a fully working owner — same password, same authenticator
+ * app, same recovery codes — which is the exact account that changing the
+ * setting was meant to retire. `admin:setup --transfer` is the way to move
+ * it, and it takes those credentials away.
+ */
 export function isOwnerUsable(user: User): boolean {
-  return user.role === Role.OWNER && user.status === UserStatus.ACTIVE;
+  return (
+    user.role === Role.OWNER &&
+    user.status === UserStatus.ACTIVE &&
+    user.email === env.OWNER_EMAIL
+  );
 }
 
 /**
@@ -120,6 +136,26 @@ export function invalidCode(): AppError {
 /** Asked to confirm an authenticator app that was never started. */
 export function noPendingTotp(): AppError {
   return new AppError(409, "NO_PENDING_TOTP", "Start setting up the app first.");
+}
+
+/**
+ * How long a scanned-but-unconfirmed secret stays good.
+ *
+ * `pendingStartedAt` was written from the start and never read. Ten minutes
+ * is well past the slowest honest scan — open the app, point the camera,
+ * read six digits — and short enough that a QR code left on a screen, in a
+ * screenshot, or in a browser tab somebody walks back to is no longer worth
+ * anything. The owner can always press the button again; nothing is lost but
+ * the stale secret.
+ */
+export const PENDING_TOTP_TTL_MS = 10 * 60 * 1000;
+
+/** The pending secret on this row, or null if there is none or it is stale. */
+export function usablePendingSecret(row: AdminTwoFactor): string | null {
+  if (!row.pendingSecretEncrypted) return null;
+  if (row.pendingStartedAt === null) return null;
+  if (Date.now() - row.pendingStartedAt.getTime() > PENDING_TOTP_TTL_MS) return null;
+  return row.pendingSecretEncrypted;
 }
 
 /* -- how many codes may be got wrong ------------------------------------- */
@@ -245,7 +281,7 @@ async function lockEndsAt(userId: string): Promise<Date> {
 
 /** How a code was accepted, so the caller can report codes left. */
 export type CodeCheck =
-  | { ok: true; usedRecoveryCode: false }
+  | { ok: true; usedRecoveryCode: false; timeStep: number }
   | { ok: true; usedRecoveryCode: true }
   | { ok: false };
 
@@ -291,15 +327,46 @@ export async function checkSecondFactor(
   // move — which is the normal speed of doing it, not an edge case. The step
   // is still written on success below, so the code that moves the phone is
   // spent and cannot be replayed afterwards.
-  const result = checkTotp(open(sealed), input.trim(), pending ? null : row.lastUsedStep);
+  // Each secret carries its own window of spent steps. A pending secret has
+  // no history of its own, and applying the live one's would refuse the new
+  // app's first code whenever the owner scans inside the same thirty seconds
+  // as the code that authorised the move — the normal speed of doing it, not
+  // an edge case.
+  const lastStep = pending ? row.pendingLastUsedStep : row.lastUsedStep;
+  const result = checkTotp(open(sealed), input.trim(), lastStep);
   if (!result.valid) return { ok: false };
 
-  await prisma.adminTwoFactor.update({
-    where: { userId },
-    data: { lastUsedStep: result.timeStep },
+  // The step is claimed, not merely recorded.
+  //
+  // Reading the step, deciding, and then writing unconditionally leaves a
+  // window as wide as the whole check: two requests carrying one code both
+  // read the old step, both find the code valid, and both write the same new
+  // one — so a single six-digit code opens two doors. Here the update must
+  // match a row whose step is still behind this one *and* whose secret is
+  // still the one that was checked, so Postgres settles it: exactly one
+  // update finds a row, and a code that changed hands in between is refused.
+  const claimed = await prisma.adminTwoFactor.updateMany({
+    where: {
+      userId,
+      ...(pending
+        ? {
+            pendingSecretEncrypted: sealed,
+            OR: [{ pendingLastUsedStep: null }, { pendingLastUsedStep: { lt: result.timeStep } }],
+          }
+        : {
+            secretEncrypted: sealed,
+            OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: result.timeStep } }],
+          }),
+    },
+    data: pending
+      ? { pendingLastUsedStep: result.timeStep }
+      : { lastUsedStep: result.timeStep },
   });
 
-  return { ok: true, usedRecoveryCode: false };
+  // Somebody else spent this code between the read and the write.
+  if (claimed.count === 0) return { ok: false };
+
+  return { ok: true, usedRecoveryCode: false, timeStep: result.timeStep };
 }
 
 /**
@@ -319,14 +386,14 @@ export async function requireFreshCode(
   context: AdminActionContext,
   code: string,
   options: { pendingSecret?: string | null; allowRecoveryCode?: boolean } = {},
-): Promise<void> {
+): Promise<CodeCheck & { ok: true }> {
   const claim = await claimCodeAttempt(context.userId);
   if (!claim.allowed) throw codeLocked(await lockEndsAt(context.userId));
 
   const check = await checkSecondFactor(context.userId, code, options);
   if (check.ok) {
     await clearCodeFailures(context.userId);
-    return;
+    return check;
   }
 
   // Claims are serialised and the count only rises, so exactly one request

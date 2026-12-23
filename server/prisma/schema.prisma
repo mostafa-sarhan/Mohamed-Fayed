@@ -179,7 +179,27 @@ model AdminTwoFactor {
   pendingStartedAt       DateTime?
   /// The RFC 6238 time step of the last accepted code. A code at this step or
   /// an earlier one is refused, so one code works exactly once.
+  ///
+  /// The write that moves it is conditional on it moving *forward*, and on
+  /// the secret still being the one that was checked. That is what makes one
+  /// code one sign-in when two requests arrive in the same thirty seconds:
+  /// both read the old value, both find the code valid, and exactly one row
+  /// update matches.
   lastUsedStep           Int?
+  /// The same, for a secret that is still pending.
+  ///
+  /// Its own column rather than sharing `lastUsedStep`, because a pending
+  /// secret has no history: the code that authorised the move and the first
+  /// code from the new app are routinely in the same window, and refusing
+  /// the second because the first spent that step would break the ordinary
+  /// way of moving phones. Cleared when the secret is promoted, at which
+  /// point its step becomes `lastUsedStep` so the confirming code cannot be
+  /// replayed against the live secret.
+  pendingLastUsedStep    Int?
+  /// When the owner was last told that a sign-in challenge died on five
+  /// wrong codes. Rate-limits that warning to one an hour, so a night of
+  /// guessing is one email rather than a thousand.
+  challengeWarningAt     DateTime?
   /// Attempts at a code on the account routes since the last one that worked.
   ///
   /// Counted when an attempt *starts*, not when it fails, and cleared by a

@@ -1,6 +1,7 @@
-import { Role, SessionKind, UserStatus } from "@prisma/client";
+import { SessionKind } from "@prisma/client";
 import type { Request, RequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
+import { isOwnerUsable } from "../modules/admin/admin.service.js";
 import { ACCESS_COOKIE, ADMIN_ACCESS_COOKIE, readCookie } from "../lib/cookies.js";
 import { verifyAccessToken, verifyAdminAccessToken } from "../lib/tokens.js";
 import { AppError } from "../utils/app-error.js";
@@ -10,9 +11,11 @@ import { AppError } from "../utils/app-error.js";
  *
  * Four things have to hold, and all four are read from the database on every
  * request rather than taken from the token: the session exists, it is an
- * admin session, it is still live, and the account behind it is the owner and
- * is active. Demoting the owner or revoking the session therefore takes
- * effect on the next request, not whenever a fifteen-minute token runs out.
+ * admin session, it is still live, and the account behind it is the owner —
+ * active, with the role, at the address `OWNER_EMAIL` names. Demoting the
+ * owner, revoking the session or pointing `OWNER_EMAIL` elsewhere therefore
+ * takes effect on the next request, not whenever a fifteen-minute token runs
+ * out.
  */
 
 /** Nobody is signed in to the dashboard. */
@@ -85,9 +88,11 @@ export const requireAdmin: RequestHandler = async (req, _res, next) => {
 
   const user = await prisma.user.findUnique({ where: { id: session.userId } });
 
-  // Role from the row, not from the token. A session minted while the account
-  // was the owner stops working the moment it is not.
-  if (!user || user.role !== Role.OWNER || user.status !== UserStatus.ACTIVE) {
+  // Role and address from the row, not from the token. A session minted while
+  // the account was the owner stops working the moment it is not — whether it
+  // was demoted, suspended, or left behind by OWNER_EMAIL moving to another
+  // address.
+  if (!user || !isOwnerUsable(user)) {
     return next(unauthenticated());
   }
 

@@ -1,8 +1,12 @@
-import { Role, SessionKind, type User, UserStatus } from "@prisma/client";
+import { SessionKind, type User } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { afterResponse } from "../../lib/after-response.js";
 import { writeAuditLog } from "../../lib/audit.js";
-import { adminNewDeviceMessage } from "../../lib/mail-templates.js";
+import {
+  adminCodeGuessingMessage,
+  adminNewDeviceMessage,
+  adminRecoveryCodeUsedMessage,
+} from "../../lib/mail-templates.js";
 import { sendQuietly } from "../../lib/mailer.js";
 import { verifyAgainstDummyHash, verifyPassword } from "../../lib/password.js";
 import { countRecoveryCodesLeft } from "../../lib/recovery-codes.js";
@@ -67,8 +71,10 @@ export async function startAdminLogin(
   }
 
   // Only now that the password is proven, so none of these can be used as a
-  // question about an account whose password the asker does not have.
-  if (user.role !== Role.OWNER || user.status !== UserStatus.ACTIVE) {
+  // question about an account whose password the asker does not have. The
+  // address is part of it: an OWNER row that `OWNER_EMAIL` no longer names is
+  // not the owner, however complete its credentials are.
+  if (!isOwnerUsable(user)) {
     throw await refuse(user, "not_the_owner", context);
   }
 
@@ -156,33 +162,45 @@ export async function verifyAdminLogin(
     where: { tokenHash: hashOpaqueToken(challengeToken) },
   });
 
-  if (
-    !challenge ||
-    challenge.consumedAt !== null ||
-    challenge.expiresAt.getTime() <= Date.now() ||
-    challenge.attempts >= MAX_CODE_ATTEMPTS ||
-    challenge.deviceId !== context.device.id
-  ) {
-    throw adminSignInFailed();
-  }
+  // The device check is here rather than in the claim below because it is the
+  // one condition that is about *this* request rather than about the
+  // challenge's state: a cookie copied to another machine should not even
+  // spend an attempt belonging to the browser it was taken from.
+  if (!challenge || challenge.deviceId !== context.device.id) throw adminSignInFailed();
 
   const user = await prisma.user.findUnique({ where: { id: challenge.userId } });
   if (!user || !isOwnerUsable(user)) throw adminSignInFailed();
 
+  // The attempt is spent before the code is looked at, in one statement, for
+  // the same reason `claimCodeAttempt` does it on the account routes: a check
+  // that reads the count, decides, and only writes when the code turns out to
+  // be wrong leaves a window between the read and the write that fifty
+  // simultaneous requests all fit through, each reading zero. Here the
+  // statement both tests the allowance and consumes it.
+  const claimed = await prisma.adminSignInChallenge.updateMany({
+    where: {
+      id: challenge.id,
+      consumedAt: null,
+      expiresAt: { gt: new Date() },
+      attempts: { lt: MAX_CODE_ATTEMPTS },
+    },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimed.count === 0) throw adminSignInFailed();
+
   const check = await checkSecondFactor(user.id, code);
 
   if (!check.ok) {
-    // Counted first, then killed if that was the last one. Both in one
-    // statement so two wrong codes arriving together cannot both read "four".
-    const attempts = await prisma.adminSignInChallenge.update({
+    const after = await prisma.adminSignInChallenge.findUnique({
       where: { id: challenge.id },
-      data: { attempts: { increment: 1 } },
       select: { attempts: true },
     });
 
-    if (attempts.attempts >= MAX_CODE_ATTEMPTS) {
-      await prisma.adminSignInChallenge.update({
-        where: { id: challenge.id },
+    // Claims are serialised and the count only rises, so exactly one request
+    // sees the last of the five. That one closes the challenge and writes.
+    if (after !== null && after.attempts >= MAX_CODE_ATTEMPTS) {
+      await prisma.adminSignInChallenge.updateMany({
+        where: { id: challenge.id, consumedAt: null },
         data: { consumedAt: new Date() },
       });
       await writeAuditLog({
@@ -193,6 +211,7 @@ export async function verifyAdminLogin(
         meta: { reason: "too_many_codes", deviceLabel: context.device.label },
         origin: context.origin,
       });
+      await warnAboutGuessing(user, context);
     }
 
     throw adminSignInFailed();
@@ -223,6 +242,21 @@ export async function verifyAdminLogin(
   });
 
   await noticeNewDevice(user, context);
+
+  if (check.usedRecoveryCode) {
+    const codesLeft = await countRecoveryCodesLeft(user.id);
+    afterResponse("admin-recovery-code-used-email", () =>
+      sendQuietly(
+        "admin recovery code used",
+        adminRecoveryCodeUsedMessage(user.email, {
+          name: user.name,
+          device: context.device.label,
+          when: new Date(),
+          codesLeft,
+        }),
+      ),
+    );
+  }
 
   return {
     result: {
@@ -280,6 +314,47 @@ async function noticeNewDevice(user: User, context: AdminRequestContext): Promis
         name: user.name,
         device: context.device.label,
         when: new Date(),
+      }),
+    ),
+  );
+}
+
+/**
+ * Writes to the owner when a sign-in challenge dies on five wrong codes.
+ *
+ * Reaching the code step means the password was right, so this is not
+ * "somebody is knocking" — it is "somebody has your password". The only
+ * thing the owner can do about it is change that password, which is what the
+ * message says.
+ *
+ * Once an hour at most, claimed with a conditional update so that a hundred
+ * parallel attempts produce one email rather than a hundred. Rate-limiting it
+ * is not politeness: a warning that arrives a thousand times in a night is a
+ * warning its reader learns to filter, which is worse than not sending it.
+ */
+export const CHALLENGE_WARNING_INTERVAL_MS = 60 * 60 * 1000;
+
+async function warnAboutGuessing(user: User, context: AdminRequestContext): Promise<void> {
+  const now = new Date();
+  const since = new Date(now.getTime() - CHALLENGE_WARNING_INTERVAL_MS);
+
+  const claimed = await prisma.adminTwoFactor.updateMany({
+    where: {
+      userId: user.id,
+      OR: [{ challengeWarningAt: null }, { challengeWarningAt: { lte: since } }],
+    },
+    data: { challengeWarningAt: now },
+  });
+
+  if (claimed.count === 0) return;
+
+  afterResponse("admin-code-guessing-email", () =>
+    sendQuietly(
+      "admin code guessing",
+      adminCodeGuessingMessage(user.email, {
+        name: user.name,
+        device: context.device.label,
+        when: now,
       }),
     ),
   );

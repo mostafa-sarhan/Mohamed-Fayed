@@ -8,9 +8,10 @@ import { adminStudentRoutes } from "./students.routes.js";
 /**
  * Everything under /api/admin.
  *
- * Two of the three groups are unguarded, and they are the only two that ever
- * will be: setup is reached with a link and no account, sign-in is reached
- * with a password and no session. Everything else goes behind `requireAdmin`
+ * Exactly two groups are unguarded, and they are the only two that ever will
+ * be: setup is reached with a link and no account, sign-in is reached with a
+ * password and no session. Everything else — the account routes, the students
+ * routes, and whatever the dashboard grows next — goes behind `requireAdmin`
  * here, so adding a dashboard route cannot accidentally add an open one.
  */
 export const adminRoutes = Router();

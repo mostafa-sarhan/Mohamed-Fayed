@@ -2,12 +2,19 @@ import { EmailTokenPurpose, type User } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import { findUsableEmailToken, spendEmailToken, tokenInvalid } from "../../lib/email-tokens.js";
+import { assertUsablePassword } from "../../lib/admin-password.js";
 import { hashPassword } from "../../lib/password.js";
 import { replaceRecoveryCodes } from "../../lib/recovery-codes.js";
 import { open } from "../../lib/secret-box.js";
 import { checkTotp, createTotpSecret, otpauthUrl, qrDataUrl } from "../../lib/totp.js";
 import type { AdminRequestContext } from "./admin.service.js";
-import { invalidCode, noPendingTotp, storePendingSecret, twoFactorRow } from "./admin.service.js";
+import {
+  invalidCode,
+  noPendingTotp,
+  storePendingSecret,
+  twoFactorRow,
+  usablePendingSecret,
+} from "./admin.service.js";
 import { AppError } from "../../utils/app-error.js";
 
 /** The setup steps are in an order, and this is what says so. */
@@ -63,6 +70,11 @@ export async function checkSetupToken(token: string): Promise<SetupCheckResult> 
  */
 export async function setSetupPassword(token: string, password: string): Promise<{ ok: true }> {
   const { user } = await ownerFor(token);
+
+  // Checked here and not in the schema because the rule is about this
+  // account: the schema sees the password and the token, never the address or
+  // the name they belong to.
+  assertUsablePassword("password", password, user);
 
   await prisma.user.update({
     where: { id: user.id },
@@ -133,33 +145,46 @@ export async function confirmSetupTotp(
   if (user.passwordHash === null) throw passwordFirst();
 
   const row = await twoFactorRow(user.id);
-  if (!row.pendingSecretEncrypted) throw noPendingTotp();
+
+  // Ten minutes, counted from the QR code going on screen. A secret that has
+  // been sitting on a screen, in a screenshot or in a forgotten tab for
+  // longer than that is not worth confirming — and starting again costs one
+  // button. Stale and never-started are the same answer on purpose: both
+  // mean "scan a new code", which is what the page does with this.
+  const pending = usablePendingSecret(row);
+  if (!pending) throw noPendingTotp();
 
   // A wrong code leaves the link alone. Mistyping six digits is the most
   // ordinary thing that can happen here, and it should cost one more try, not
   // a trip back to the command line for a new link.
   //
-  // No step filter: this secret has never been used, so there is no window of
-  // its own to be after. `--reset` deletes the row and with it any step from
-  // the previous app, but relying on that would make this line correct by
-  // accident. The step is written below, which is what spends this code.
-  const result = checkTotp(open(row.pendingSecretEncrypted), code, null);
+  // `pendingLastUsedStep` rather than no filter at all: this secret keeps its
+  // own window of spent steps, separate from any the previous app left
+  // behind, so a code cannot be replayed here either.
+  const result = checkTotp(open(pending), code, row.pendingLastUsedStep);
   if (!result.valid) throw invalidCode();
 
   const now = new Date();
   const recoveryCodes = await prisma.$transaction(async (tx) => {
     await spendEmailToken(tx, tokenId);
 
-    await tx.adminTwoFactor.update({
-      where: { userId: user.id },
+    // Conditional on the pending secret still being the one just checked, so
+    // two confirms arriving together finish setup once. The step it spent
+    // becomes the live secret's, so the confirming code cannot be replayed
+    // against the app it just enrolled.
+    const promoted = await tx.adminTwoFactor.updateMany({
+      where: { userId: user.id, pendingSecretEncrypted: pending },
       data: {
-        secretEncrypted: row.pendingSecretEncrypted,
+        secretEncrypted: pending,
         pendingSecretEncrypted: null,
         pendingStartedAt: null,
+        pendingLastUsedStep: null,
         lastUsedStep: result.timeStep,
         enabledAt: now,
       },
     });
+
+    if (promoted.count === 0) throw noPendingTotp();
 
     return replaceRecoveryCodes(tx, user.id);
   });

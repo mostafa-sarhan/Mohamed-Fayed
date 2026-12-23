@@ -14,9 +14,13 @@ import {
  * mounts this one applies the guard, so nothing here can be reached without
  * it.
  *
- * No rate limiters: every route is behind both a session and an
- * authenticator code, which is a far tighter limit than counting requests,
- * and the owner is one person.
+ * No rate limiters. The routes that change a credential — the password, the
+ * recovery codes, both halves of moving to a new phone — are behind both a
+ * session and an authenticator code, and the five-wrong-codes lock is a far
+ * tighter limit than counting requests could be. The rest of this router is
+ * the session list and the two ways to end a session: those take no code,
+ * because ending a session is the safe direction to be wrong in and asking
+ * for the app before signing a lost laptop out would be a reason not to.
  */
 export const adminAccountRoutes = Router();
 

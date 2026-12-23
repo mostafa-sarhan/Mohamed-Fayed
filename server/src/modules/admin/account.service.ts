@@ -3,8 +3,17 @@ import { prisma } from "../../config/prisma.js";
 import { afterResponse } from "../../lib/after-response.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import { activeAdminSessions } from "../../lib/devices.js";
-import { adminPasswordChangedMessage } from "../../lib/mail-templates.js";
+import {
+  adminPasswordChangedMessage,
+  adminRecoveryCodesMessage,
+  adminTotpRotatedMessage,
+} from "../../lib/mail-templates.js";
 import { sendQuietly } from "../../lib/mailer.js";
+import {
+  assertUsablePassword,
+  passwordRejected,
+  REUSED_PASSWORD_MESSAGE,
+} from "../../lib/admin-password.js";
 import { hashPassword, verifyPassword } from "../../lib/password.js";
 import { countRecoveryCodesLeft, replaceRecoveryCodes } from "../../lib/recovery-codes.js";
 import { createTotpSecret, otpauthUrl, qrDataUrl } from "../../lib/totp.js";
@@ -15,6 +24,7 @@ import {
   requireFreshCode,
   storePendingSecret,
   twoFactorRow,
+  usablePendingSecret,
 } from "./admin.service.js";
 import type { TotpEnrolment } from "./setup.service.js";
 
@@ -86,6 +96,16 @@ export async function changeAdminPassword(
   if (user.passwordHash === null) throw badPassword();
   if (!(await verifyPassword(user.passwordHash, input.currentPassword))) throw badPassword();
 
+  assertUsablePassword("newPassword", input.newPassword, user);
+
+  // Against the stored hash rather than against `currentPassword`, so that
+  // changing the password to the one already in use is refused however the
+  // request is put together — including when the current one is sent wrong on
+  // purpose to slip the comparison.
+  if (await verifyPassword(user.passwordHash, input.newPassword)) {
+    throw passwordRejected("newPassword", REUSED_PASSWORD_MESSAGE);
+  }
+
   const passwordHash = await hashPassword(input.newPassword);
   const now = new Date();
 
@@ -101,6 +121,23 @@ export async function changeAdminPassword(
         id: { not: context.sessionId },
       },
       data: { revokedAt: now, revokeReason: "password_changed" },
+    });
+
+    // A challenge is half a sign-in that the old password bought. Leaving one
+    // open would mean the person who prompted this change still has five
+    // minutes and five guesses at a code, with the password they were not
+    // supposed to have any more.
+    await tx.adminSignInChallenge.updateMany({
+      where: { userId, consumedAt: null },
+      data: { consumedAt: now },
+    });
+
+    // And a secret scanned but never confirmed. Whoever started that move had
+    // the password; they should not be able to finish it with the new one in
+    // place.
+    await tx.adminTwoFactor.updateMany({
+      where: { userId },
+      data: { pendingSecretEncrypted: null, pendingStartedAt: null, pendingLastUsedStep: null },
     });
 
     return result.count;
@@ -144,6 +181,8 @@ export async function regenerateRecoveryCodes(
 ): Promise<{ recoveryCodes: string[] }> {
   await requireFreshCode(context, code);
 
+  const user = await loadOwner(userId);
+  const now = new Date();
   const recoveryCodes = await prisma.$transaction((tx) => replaceRecoveryCodes(tx, userId));
 
   await writeAuditLog({
@@ -154,6 +193,19 @@ export async function regenerateRecoveryCodes(
     meta: { deviceLabel: context.device.label },
     origin: context.origin,
   });
+
+  // The codes themselves are not in it, and could not be: only their hashes
+  // are kept. The owner is being told that the old list stopped working.
+  afterResponse("admin-recovery-codes-email", () =>
+    sendQuietly(
+      "admin recovery codes replaced",
+      adminRecoveryCodesMessage(user.email, {
+        name: user.name,
+        device: context.device.label,
+        when: now,
+      }),
+    ),
+  );
 
   return { recoveryCodes };
 }
@@ -211,28 +263,54 @@ export async function confirmTotpRotation(
   userId: string,
   code: string,
   context: AdminActionContext,
-): Promise<{ ok: true }> {
+): Promise<{ ok: true; revokedSessions: number }> {
   const row = await twoFactorRow(userId);
-  if (!row.pendingSecretEncrypted) throw noPendingTotp();
+
+  // Stale counts as absent, and says so in the same words: the page's job is
+  // to start the move again, which is what NO_PENDING_TOTP tells it to do.
+  const pending = usablePendingSecret(row);
+  if (!pending) throw noPendingTotp();
 
   // Through the same gate as everything else, against the pending secret and
   // with recovery codes refused: the only thing that proves the new phone has
   // the secret is a code from it.
-  await requireFreshCode(context, code, {
-    pendingSecret: row.pendingSecretEncrypted,
+  const check = await requireFreshCode(context, code, {
+    pendingSecret: pending,
     allowRecoveryCode: false,
   });
 
-  await prisma.adminTwoFactor.update({
-    where: { userId },
-    data: {
-      secretEncrypted: row.pendingSecretEncrypted,
-      pendingSecretEncrypted: null,
-      pendingStartedAt: null,
-      enabledAt: new Date(),
-      // lastUsedStep was written by the check above, and must not be undone
-      // here: that is what stops the confirming code being replayed.
-    },
+  const now = new Date();
+  const user = await loadOwner(userId);
+
+  const revokedSessions = await prisma.$transaction(async (tx) => {
+    // Conditional on the secret still being the one just proved, so two
+    // confirms arriving together promote one secret, not two.
+    const promoted = await tx.adminTwoFactor.updateMany({
+      where: { userId, pendingSecretEncrypted: pending },
+      data: {
+        secretEncrypted: pending,
+        pendingSecretEncrypted: null,
+        pendingStartedAt: null,
+        pendingLastUsedStep: null,
+        // The step the new app's code spent, carried over to the live secret
+        // so that code cannot be replayed now that it is the live one.
+        ...(check.usedRecoveryCode ? {} : { lastUsedStep: check.timeStep }),
+        enabledAt: now,
+      },
+    });
+
+    if (promoted.count === 0) throw noPendingTotp();
+
+    // The old phone may be exactly what was lost. Every other session was
+    // opened with the app that is being retired, so they go with it; this one
+    // stays, because the person using it has just proved they hold the new
+    // phone.
+    const result = await tx.session.updateMany({
+      where: { ...activeAdminSessions(userId), id: { not: context.sessionId } },
+      data: { revokedAt: now, revokeReason: "totp_rotated" },
+    });
+
+    return result.count;
   });
 
   await writeAuditLog({
@@ -240,15 +318,26 @@ export async function confirmTotpRotation(
     actorId: userId,
     targetType: "User",
     targetId: userId,
-    meta: { deviceLabel: context.device.label },
+    meta: { deviceLabel: context.device.label, revokedSessions },
     origin: context.origin,
   });
+
+  afterResponse("admin-totp-rotated-email", () =>
+    sendQuietly(
+      "admin authenticator moved",
+      adminTotpRotatedMessage(user.email, {
+        name: user.name,
+        device: context.device.label,
+        when: now,
+      }),
+    ),
+  );
 
   // The recovery codes are left alone on purpose: they are the way back in
   // when the phone is gone, and silently invalidating them while swapping
   // phones is how someone ends up locked out holding a list that no longer
   // works.
-  return { ok: true };
+  return { ok: true, revokedSessions };
 }
 
 /* -- sessions ------------------------------------------------------------- */

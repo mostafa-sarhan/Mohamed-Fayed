@@ -216,6 +216,34 @@ the same parameters. Without it, a missing account answers in a millisecond
 while a real one takes fifty, and that gap alone tells an attacker which emails
 are registered.
 
+### The owner's password rules
+
+Twelve characters where a student's needs eight, and three rules the server
+enforces itself:
+
+- **Not the address.** Neither the whole email nor its local part may appear
+  in it.
+- **Not the name.** No word of three characters or more from the name on the
+  account.
+- **Not the one already in use.** Checked against the stored hash on a
+  change, so it holds whatever is sent as the current password.
+
+The browser checks the first two as the page is typed, which is the version
+the owner sees. That check is a courtesy to the person filling the form in,
+not a rule: anything skippable by sending the request directly is not
+protecting anything. These live in `lib/admin-password.ts` and run in both
+`setup/password` and `account/password`.
+
+They cannot be Zod schemas, because the rule is about the account and the
+schema never sees it — so they throw a `ZodError` instead, which the error
+handler turns into the same `422 VALIDATION_FAILED` with the same `issues`
+shape. The page needs no second code path: the sentence arrives under the
+field it is about, the same as "too short" does.
+
+The rule is deliberately narrow. It is not a dictionary or a strength meter —
+it bans the first thing somebody who has seen the site would guess for this
+particular account, and nothing more.
+
 ## Tokens, cookies and sessions
 
 **Access token** — a JWT, HS256, 15 minutes, signed with `JWT_SECRET`. Short,
@@ -566,14 +594,39 @@ There is no endpoint that creates an admin. The only path is a shell on the
 server:
 
 ```bash
-npm run admin:setup             # start, or resume an unfinished setup
-npm run admin:setup -- --reset  # start again on an account already set up
+npm run admin:setup                # start, or resume an unfinished setup
+npm run admin:setup -- --reset     # start again on an account already set up
+npm run admin:setup -- --transfer  # move the dashboard to OWNER_EMAIL
 ```
 
 It finds (or creates) the `OWNER_EMAIL` account, prints a link good for thirty
 minutes, and invalidates any earlier one. `--reset` first clears the password,
 the TOTP secret and the recovery codes, and signs every dashboard session out.
 Without `--reset` it refuses to touch an account that is already set up.
+
+### One owner, and it is the account `OWNER_EMAIL` names
+
+Two conditions, never one: the `OWNER` role is the database's answer to "who
+runs this site", and `OWNER_EMAIL` is the configuration's. `isOwnerUsable`
+requires both, plus an active status, and it is the check behind the password
+step, the code step, the refresh, and `requireAdmin` — so all four read the
+same rule from one place.
+
+This matters when the setting moves. Checking only the role, as the code used
+to, meant that pointing `OWNER_EMAIL` at a new address left the previous one a
+working owner: same password, same authenticator app, same recovery codes, the
+exact account the change was meant to retire. Now that account cannot sign in,
+and a session it already holds stops working on its next request.
+
+It does still hold the role, which is a loaded gun if the setting is ever
+moved back, so `admin:setup` refuses to run while another account has it and
+prints what it found. `--transfer` is the way through, and in one transaction
+it takes away everything that account could sign in with: the role, its
+dashboard sessions, any open sign-in challenge, any unused setup link, the
+authenticator row, the recovery codes and its known devices. An audit row
+says where the dashboard went. The account itself stays, as an ordinary
+student — deleting it would take its enrolments and payments with it, and the
+person is not necessarily gone, just not the owner.
 
 The link is an `EmailToken` with purpose `ADMIN_SETUP` — the same 32 random
 bytes, the same SHA-256-at-rest, the same "a new one kills the old one" rule
@@ -595,6 +648,15 @@ The steps, in order, all under `/api/admin/setup`:
 the wrong thing is fixed by pressing the button again. `totp/confirm` is the
 only step that spends the link, and it does so in the same transaction that
 makes the secret live and writes the recovery codes.
+
+**A pending secret is good for ten minutes**, counted from `pendingStartedAt`,
+and this is the same for setup and for moving phones. Past that it answers
+`409 NO_PENDING_TOTP`, exactly as if nothing had been started: both mean "scan
+a new one", which is what the page does with it. Ten minutes is well past the
+slowest honest scan and short enough that a QR code left on a screen, in a
+screenshot or in a tab somebody walks back to is no longer worth anything.
+Changing the password clears a pending secret too — whoever started that move
+had the old password.
 
 A bad link answers `400 TOKEN_INVALID`, as everywhere else. A **wrong code**
 answers `401 INVALID_CODE` and leaves the link alone: mistyping six digits is
@@ -716,10 +778,10 @@ these are the actions that decide who can sign in tomorrow.
 
 | Action | Asks for | Also does |
 | --- | --- | --- |
-| `POST /password` | current password, new password, code | revokes every *other* admin session, emails the owner |
-| `POST /recovery-codes` | code | replaces all ten; the old ones stop working |
-| `POST /totp/start` | password, code | new pending secret; the old app keeps working |
-| `POST /totp/confirm` | a code from the **new** app | swaps it in; leaves the recovery codes alone; recovery codes are not accepted here |
+| `POST /password` | current password, new password, code | revokes every *other* admin session, consumes any open sign-in challenge, clears any pending secret, emails the owner |
+| `POST /recovery-codes` | code | replaces all ten; the old ones stop working; emails the owner |
+| `POST /totp/start` | password, code | new pending secret, good for ten minutes; the old app keeps working |
+| `POST /totp/confirm` | a code from the **new** app | swaps it in, revokes every *other* admin session, emails the owner; leaves the recovery codes alone; recovery codes are not accepted here |
 | `GET /sessions` | — | never returns a token value |
 | `DELETE /sessions/:id` | — | not the current one; 404 for an id that is not the owner's |
 | `POST /sessions/revoke-others` | — | keeps the one asking |
@@ -764,6 +826,67 @@ they are the way back in when the phone is gone, and silently invalidating
 them while swapping phones is how someone ends up locked out holding a list
 that no longer works.
 
+**A completed move signs every other session out.** The reason the owner is
+moving may be that the old phone is gone, and every other session was opened
+with the app that is being retired; a thirty-day refresh token in the hands
+of whoever found the phone is exactly what this has to take away. The session
+doing the moving stays, because the person using it has just proved they hold
+the new phone. The dialog says so before the owner commits, and the page
+reports how many went.
+
+### One code, once
+
+A TOTP code is six digits that are valid for a thirty-second window, and
+`lastUsedStep` is what stops the same one being used twice inside it. Reading
+that value, deciding, and then writing it unconditionally is not enough: two
+requests carrying one code both read the old step, both find the code valid,
+and both write the same new one, so one code opens two doors.
+
+So the step is **claimed, not recorded**. The update has to match a row whose
+step is still behind this one *and* whose secret is still the one that was
+checked; if no row matches, the code is refused. Postgres settles the race.
+Tests fire two sign-ins, two account actions and two phone-move confirmations
+at once, each pair carrying one code, and count one success each time.
+
+A pending secret keeps its own step, in `pendingLastUsedStep`. Sharing the
+live one would refuse the new app's first code whenever the owner scans
+inside the same thirty seconds as the code that authorised the move — which
+is the normal speed of doing it. When the secret is promoted, its step
+becomes `lastUsedStep`, so the confirming code cannot be replayed against the
+app it just enrolled.
+
+### Five wrong codes at the door
+
+The limit above is for the signed-in account routes. The sign-in challenge
+has its own: five wrong codes and it is consumed, and like the account
+routes, **the attempt is claimed before the code is checked** — one statement
+that both tests the allowance and spends it, so a burst of parallel guesses
+cannot overrun five.
+
+Reaching that step at all means the password was right. So the fifth wrong
+code also writes to the owner, and the message says the one thing they can
+act on: change the password. **At most one an hour**, claimed with a
+conditional update on `challengeWarningAt` so a hundred parallel attempts
+produce one email. Rate-limiting it is not politeness — a warning that
+arrives a thousand times in a night is one its reader learns to filter.
+
+### What the owner is told
+
+Four messages, all sent after the response, none carrying a secret, a code or
+a recovery code:
+
+| When | Says |
+| --- | --- |
+| A sign-in from a device not seen before | when, which device, what to do if it was not them |
+| A recovery code opens the dashboard | when, which device, how many codes are left |
+| The authenticator app is moved | the old app has stopped working, other sessions are out, recovery codes unchanged |
+| The recovery codes are replaced | any list written down before has stopped working |
+| Five wrong codes at the door | somebody has the password; change it. Once an hour at most |
+
+Each goes out through `afterResponse` and `sendQuietly`: an action that
+succeeded must not fail, or wait, because a mail server is slow, and there is
+nobody to tell about a failure who is not already reading the dashboard.
+
 ## What calls this
 
 The owner's dashboard, all of it loaded on demand so a student never downloads
@@ -779,16 +902,15 @@ on. Every action there spends a code, which is what the rate limit above is
 counting.
 
 `/admin/students` is the other side of the same machinery: the owner looking
-at a student's devices rather than their own. It reads `getDeviceStats` and
-reuses `resetDevices`, passing the real request origin so the audit row says
-where the reset came from. See the Students section of the top-level
-[README.md](../../README.md).
+at a student's devices rather than their own. It counts devices with its own
+queries — one shared window definition for the flagged list, the detail and
+the CSV — and reuses `resetDevices`, passing the real request origin so the
+audit row says where the reset came from. See the Students section of the
+top-level [README.md](../../README.md).
 
 ## Not built yet
 
 Payments, the course, coupons, the home page and settings: each has its
 address and its page in the frame, and nothing behind it yet.
 `requireVerifiedEmail` is written and tested but not mounted; checkout is what
-will use it. `listUsersByDeviceUsage` is written and tested, and the students
-list uses its own query instead — the list needs the same count joined to a
-page of students, which that function does not do.
+will use it.
