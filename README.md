@@ -9,10 +9,11 @@ video lessons with optional files; students pay, then watch.
 | --- | --- |
 | Design system and site chrome | navbar, footer, theme switch, holding page |
 | Student screens | sign-up, sign-in, Google, email confirmation, password reset, the device limit |
-| Owner screens | first-run setup and two-step sign-in, behind a placeholder dashboard |
-| Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset, the owner's two-step dashboard sign-in |
+| Owner screens | first-run setup, two-step sign-in, the dashboard frame, and the Account page |
+| Dashboard sections | every section has a route and a page in the frame; only Account is built |
+| Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset; admin: setup, two-step sign-in, account, devices |
 | Database | full schema and migration, seeded |
-| Payments, video, the dashboard itself | not started |
+| Payments, video, the sections themselves | not started |
 
 The public site is behind a coming-soon flag, and a production deploy shows the
 holding page unless it is explicitly switched off. See
@@ -104,10 +105,37 @@ owner's name, the word Dashboard and a way out.
 | --- | --- |
 | `VITE_COMING_SOON` | see below. Inlined at build time, so restart after a change |
 
+## The owner's dashboard
+
+Everything under `/admin` is one lazily-loaded chunk, so a student never
+downloads it. Inside it there are two layouts:
+
+- **`AdminLayout`** is the door — a single column on an empty page, for
+  `/admin/setup` and `/admin/login`, and for the "can't reach the server"
+  screen.
+- **`DashboardLayout`** is the room behind it: a sidebar beside a rounded
+  panel from 900px up, and a top bar with a drawer below that. Every page
+  under it is a nested route sharing one `<Outlet />`, so moving between
+  sections swaps the page and leaves the frame standing.
+
+`client/src/features/admin/dashboard-nav.tsx` is the single list of sections.
+The sidebar, the drawer, the top-bar title and the browser tab all read it, so
+**a new section is one entry there and one `<Route>` in `AdminApp`**. Each
+section has a real address that can be bookmarked and reloaded; most are
+placeholder pages that say what they will hold, one file each, so a later
+stage replaces one file and touches nothing else.
+
+`/admin/account` is the one that is built: the owner's name and email, when
+the password changed, changing it, making new recovery codes, moving to a new
+phone, and where the account is signed in. Every action there asks for a code,
+and five wrong codes lock the account for fifteen minutes and end the session
+— see [server/docs/auth.md](server/docs/auth.md).
+
 ## Database
 
-Postgres through Prisma: 19 models covering users and access, course content,
-payments and enrollments, the site content the owner edits, and an audit log.
+Postgres through Prisma: 22 models covering users and access, the owner's
+two-step sign-in, course content, payments and enrollments, the site content
+the owner edits, and an audit log.
 
 **[server/docs/database.md](server/docs/database.md) is the reference** — what
 each model is for, and the rules behind them: money as `Int` piastres,
@@ -160,31 +188,44 @@ course-platform/
 ├── docker-compose.yml        Postgres for local development, nothing else
 ├── designs/                  static HTML handoff files, reference only
 ├── server/
-│   ├── docs/database.md      what every model is for
+│   ├── docs/                 database.md, auth.md, testing.md
 │   ├── prisma/
 │   │   ├── schema.prisma     the source of truth for the database
 │   │   └── migrations/       generated SQL, never edited by hand
 │   ├── prisma.config.ts      Prisma CLI config: schema path, seed command
+│   ├── tests/                one file per area, against a real database
 │   └── src/
 │       ├── config/           Zod-validated env, Prisma client
 │       ├── db/seed.ts        idempotent seed
-│       ├── middlewares/      request validation, error handler, 404
-│       ├── modules/          one folder per feature; health is the only one
+│       ├── lib/              tokens, cookies, email, argon2, TOTP, crypto
+│       ├── middlewares/      guards, validation, rate limits, error handler
+│       ├── modules/          one folder per feature
+│       │   ├── admin/        the owner: setup, sign-in, account, devices
+│       │   ├── auth/         students: register, sign in, devices, email
 │       │   └── health/       routes → controller → service
+│       ├── types/            Express request augmentation
 │       ├── utils/            AppError
 │       ├── routes.ts         mounts every module under /api
 │       ├── app.ts            Express app: CORS, JSON, routes, error handling
 │       └── server.ts         starts the server, handles shutdown
 └── client/
     ├── public/               favicon set, web manifest, Instrument Sans
+    ├── tests/                Vitest + Testing Library, jsdom
     └── src/
         ├── styles/           tokens.css (design tokens), globals.css (base)
-        ├── components/layout/ Navbar, Footer, ThemeToggle, SiteLayout
+        ├── components/
+        │   ├── admin/        the dashboard's own parts: Dialog, CodeField…
+        │   ├── auth/         fields, buttons and notes the forms share
+        │   └── layout/       SiteLayout, AdminLayout, DashboardLayout
         ├── config/           env.ts (environment flags)
-        ├── features/theme/   ThemeProvider, useTheme, theme.ts
-        ├── lib/              motion.ts (prefers-reduced-motion)
-        ├── pages/            HomePage, ComingSoon
-        ├── router.tsx        routes, including the coming-soon switch
+        ├── features/
+        │   ├── admin/        the owner's session, nav list, error wording
+        │   ├── auth/         the student's session and guards
+        │   └── theme/        ThemeProvider, useTheme, theme.ts
+        ├── lib/              http.ts (the shared client), clipboard, titles
+        ├── pages/
+        │   └── admin/        AdminApp and one file per dashboard page
+        ├── router.tsx        routes; /admin/* is lazy and its own chunk
         └── main.tsx          entry point
 ```
 

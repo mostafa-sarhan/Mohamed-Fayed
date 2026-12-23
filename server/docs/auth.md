@@ -1,9 +1,10 @@
 # Authentication
 
 Students sign up and sign in with an email and a password. The owner does not:
-that account gets its own admin route with two-factor, and until it exists
-`POST /api/auth/login` refuses an `OWNER` with the same answer it gives a wrong
-password.
+that account signs in at `/api/admin/auth/login` with a password and a code
+from an authenticator app, and `POST /api/auth/login` refuses an `OWNER`
+with the same answer it gives a wrong password — the student door does not
+open for the owner, whichever password is put through it.
 
 ## The rule everything follows
 
@@ -290,6 +291,7 @@ numbers are set where only a flood reaches them.
 | `/forgot-password` | 5 per hour, per email address | 100 per hour, per IP |
 | `/resend-verification` | 3 per hour, **per user** | 100 per hour, per IP |
 | `/verify-email` | — | 100 per hour, per IP |
+| `/reset-password` | — | 60 per hour, per IP |
 | `/admin/setup/*` | 30 per hour, **per setup token** | 60 per hour, per IP |
 | `/admin/auth/login` | 5 per 15 min, **per account** | 60 per 15 min, per IP |
 | `/admin/auth/verify` | 10 per 15 min, **per account**, and 5 attempts per challenge | 60 per 15 min, per IP |
@@ -307,7 +309,6 @@ challenge belongs to. So abandoning a challenge and starting another does not
 buy five fresh guesses: the second one runs out of the account's allowance
 after five more, and the third gets nothing. Minting challenges is itself
 capped at five logins per quarter-hour, which runs out sooner.
-| `/reset-password` | — | 60 per hour, per IP |
 
 Two of these need a subject that is not in the request as it stands, so a small
 middleware works it out once and leaves it on `req.rateSubject`
@@ -378,11 +379,10 @@ is the first — and it fails closed if a browser ever disagrees about what "sam
 site" means. A missing `Origin` passes: curl sends none, and a browser always
 sends one on a cross-origin write, so its absence is not the attack.
 
-**Rate limits**, per 15 minutes: register 5 per IP; login 5 per IP *and* email,
-with 20 per IP on top so the per-email cap cannot be sidestepped by spraying
-one guess across many accounts; refresh 30 per IP. IPv6 addresses are counted
-per /56 block, because a single machine is routinely handed trillions of
-individual v6 addresses.
+**Rate limits** are the table above. One detail that belongs here rather than
+there: IPv6 addresses are counted per /56 block, because a single machine is
+routinely handed trillions of individual v6 addresses, and counting them one
+by one would be counting nothing.
 
 What `req.ip` means depends on `TRUST_PROXY`. Set it wrongly and a caller can
 forge `X-Forwarded-For` to walk around every limit, so it stays `false` unless
