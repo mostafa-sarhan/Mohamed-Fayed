@@ -442,6 +442,7 @@ model Lesson {
 
   module      Module             @relation(fields: [moduleId], references: [id], onDelete: Cascade)
   videoAsset  Asset?             @relation("LessonVideo", fields: [videoAssetId], references: [id], onDelete: SetNull)
+  videoUpload VideoUpload?
   attachments LessonAttachment[]
   progress    LessonProgress[]
 
@@ -452,23 +453,34 @@ model Lesson {
 /// the site content. `storageKey` is the path in object storage and is the
 /// identity of the bytes, so it is unique.
 model Asset {
-  id           String      @id @default(cuid())
-  kind         AssetKind
-  storageKey   String      @unique
-  originalName String
-  mimeType     String
+  id             String      @id @default(cuid())
+  kind           AssetKind
+  storageKey     String      @unique
+  originalName   String
+  mimeType       String
   /// BigInt: a long 4K lesson video passes the 2 GB Int ceiling.
-  sizeBytes    BigInt
-  status       AssetStatus @default(UPLOADING)
-  durationSec  Int?
-  width        Int?
-  height       Int?
-  uploadedById String
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  sizeBytes      BigInt
+  status         AssetStatus @default(UPLOADING)
+  durationSec    Int?
+  width          Int?
+  height         Int?
+  /// The AES-128 key the HLS segments are encrypted with, sealed with
+  /// VIDEO_ENC_KEY. The plain key never touches the database and lives on
+  /// disk only for as long as ffmpeg needs it.
+  videoKeySealed String?
+  /// A frame from the video, under the same prefix as the rest of it.
+  posterKey      String?
+  /// Which renditions came out, e.g. ["1080p","720p","480p"]. A short source
+  /// is never upscaled, so this is not always all three.
+  variants       String[]    @default([])
+  uploadedById   String
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
 
   uploadedBy        User               @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   lessonVideo       Lesson?            @relation("LessonVideo")
+  videoUpload       VideoUpload?
+  videoJob          VideoJob?
   lessonAttachments LessonAttachment[]
   showcaseItems     ShowcaseItem[]
   heroOf            HomeContent?       @relation("HomeHeroMedia")
@@ -705,4 +717,86 @@ model AuditLog {
   @@index([createdAt])
   @@index([actorId, createdAt])
   @@index([action])
+}
+
+/// How far a resumable video upload has got.
+///
+/// The server, not the browser, decides where the next chunk goes: the
+/// browser's idea of "I sent 400 MB" is a claim, and after a dropped
+/// connection it is usually wrong by exactly the chunk that was in flight.
+/// `receivedBytes` is what has been written to disk and committed here, in
+/// that order, so it is never ahead of the bytes.
+model VideoUpload {
+  id       String @id @default(cuid())
+  lessonId String @unique
+  /// The asset this will become. Created up front so the lesson page can
+  /// show "Uploading" without inventing a second kind of row to mean it.
+  assetId  String @unique
+
+  originalName  String
+  totalBytes    BigInt
+  receivedBytes BigInt @default(0)
+
+  /// What the browser said about the file, so a page reload can check it is
+  /// being offered the same one before continuing into the middle of it.
+  lastModifiedMs BigInt?
+
+  /// Set while a chunk is being written, so two requests cannot write to one
+  /// upload at once. `writingSince` lets a writer that died free the lock.
+  writing      Boolean   @default(false)
+  writingSince DateTime?
+
+  /// Unfinished uploads do not live forever. Not in storage "tmp/" either:
+  /// that sweep deletes after a day, and an owner may well start a big
+  /// upload on Friday and finish it on Monday.
+  expiresAt DateTime
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  asset  Asset  @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+enum VideoJobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// The transcoding queue.
+///
+/// In the database rather than in memory, because a restart in the middle of
+/// a forty-minute encode must not lose the job, and because the worker is
+/// meant to become a separate process later without anything above it
+/// changing.
+model VideoJob {
+  id       String @id @default(cuid())
+  assetId  String @unique
+  lessonId String
+
+  status   VideoJobStatus @default(QUEUED)
+  attempts Int            @default(0)
+  /// 0-100, written as ffmpeg reports time, so the owner sees real movement
+  /// rather than a bar that jumps from nothing to done.
+  progress Int            @default(0)
+  /// Why it failed, in words the owner can act on. Never a stack trace.
+  reason   String?
+
+  /// Who has it and when they last said so. A job whose heartbeat has
+  /// stopped is one whose worker died, and it goes back in the queue.
+  claimedBy   String?
+  claimedAt   DateTime?
+  heartbeatAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  asset Asset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt])
+  @@index([lessonId])
 }

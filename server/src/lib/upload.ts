@@ -224,24 +224,38 @@ export function checkingSignature(source: Readable, type: AllowedType): Readable
    * costs at most the 200 MB the upload was capped at anyway, and buys an
    * answer the owner can act on.
    */
-  check.on("error", () => {
-    source.unpipe(check);
+  return followed(source, check);
+}
+
+/**
+ * Pipes a request into a transform and makes the two live and die together.
+ *
+ * `pipe` alone does neither half of this, and both halves were bugs:
+ *
+ * **Downstream to upstream.** When the transform refuses — a wrong
+ * signature, a chunk over the limit — the request is still arriving. Left
+ * alone it fills a socket nobody is reading and the answer never gets out.
+ * It is drained rather than destroyed: destroying the request kills the
+ * socket under the response, so the browser sees a connection that hung up
+ * instead of the 415 explaining what was wrong with its file.
+ *
+ * **Upstream to downstream.** When the browser goes away the request is
+ * destroyed, and `pipe` only unpipes — the transform is left open waiting
+ * for bytes that will never come, and whatever it feeds never closes. The
+ * upload neither fails nor finishes, and its half-written file sits there
+ * until a sweep is willing to touch it. So the end of the request is
+ * forwarded by hand.
+ */
+export function followed(source: Readable, sink: Transform): Readable {
+  sink.on("error", () => {
+    source.unpipe(sink);
     source.resume();
   });
 
-  /*
-   * And the other direction, which `pipe` does not do either.
-   *
-   * When the browser goes away mid-upload the request is destroyed, but
-   * `pipe` only unpipes: the Transform is left open, waiting for bytes that
-   * will never come, and the write it feeds never closes. The upload neither
-   * fails nor finishes, and its half-written temporary file sits in the
-   * storage folder until the next startup sweep is willing to touch it — a
-   * day later. So the end of the request is forwarded by hand.
-   */
   const stop = (failure?: Error) => {
-    if (!check.destroyed) check.destroy(failure ?? uploadStopped());
+    if (!sink.destroyed) sink.destroy(failure ?? uploadStopped());
   };
+
   source.on("error", stop);
   source.on("aborted", () => {
     stop();
@@ -252,8 +266,35 @@ export function checkingSignature(source: Readable, type: AllowedType): Readable
     if (!source.readableEnded) stop();
   });
 
-  source.pipe(check);
-  return check;
+  source.pipe(sink);
+  return sink;
+}
+
+/**
+ * Reads at most `maxBytes` and refuses the rest.
+ *
+ * Against the bytes that arrive, never against `Content-Length`: a caller
+ * willing to send too much is equally willing to understate it.
+ */
+export function cappedAt(source: Readable, maxBytes: number, failure: () => Error): Readable {
+  let seen = 0;
+
+  const limit = new Transform({
+    transform(
+      piece: Buffer,
+      _encoding: BufferEncoding,
+      done: (error?: Error | null, data?: Buffer) => void,
+    ) {
+      seen += piece.length;
+      if (seen > maxBytes) {
+        done(failure());
+        return;
+      }
+      done(null, piece);
+    },
+  });
+
+  return followed(source, limit);
 }
 
 /**

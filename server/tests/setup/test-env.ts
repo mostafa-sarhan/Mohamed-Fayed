@@ -6,6 +6,7 @@
  * the development database by accident would quietly empty it.
  */
 import "dotenv/config";
+import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -39,3 +40,15 @@ process.env.NODE_ENV = "test";
  * cleaned up by the suite's teardown.
  */
 process.env.STORAGE_DIR = join(tmpdir(), `course-platform-test-storage-${String(process.pid)}`);
+
+/*
+ * A video key for the run, generated here rather than read from .env.
+ *
+ * VIDEO_ENC_KEY is required and has no default, so the suite needs one. It
+ * must not be the developer's: a test that happened to write a sealed key
+ * would be sealed with the real key, and a fixture encrypted with production
+ * secrets is a secret in the repository waiting to happen. A fresh random
+ * one per run also proves the sealing round-trips rather than that a
+ * particular key does.
+ */
+process.env.VIDEO_ENC_KEY ??= randomBytes(32).toString("base64");

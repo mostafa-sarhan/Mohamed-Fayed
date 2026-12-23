@@ -602,6 +602,69 @@ describe("renaming and removing", () => {
 
 /* -- what is left behind --------------------------------------------------- */
 
+describe("when the bytes are not where the row says", () => {
+  /**
+   * A row without its file answers 404, with no download headers.
+   *
+   * The two facts come apart in real life: a database restored without the
+   * storage folder, a half-finished move between disks, a deletion that
+   * took the bytes and left the row. Setting the headers first and
+   * discovering it afterwards is the worst of both — the answer is already
+   * a 200 with a Content-Length and an attachment disposition, so the
+   * browser saves an empty file under the right name and nobody finds out
+   * until a student opens it.
+   */
+  it("answers 404 FILE_MISSING, with no attachment headers", async () => {
+    const uploaded = await upload({ name: "notes.pdf", body: PDF });
+    expect(uploaded.status).toBe(201);
+
+    const attachment = await prisma.lessonAttachment.findFirstOrThrow({
+      select: { id: true, asset: { select: { storageKey: true } } },
+    });
+
+    // The bytes go; the row stays.
+    await rm(join(env.STORAGE_DIR, attachment.asset.storageKey), { force: true });
+
+    const res = await request(app)
+      .get(`/api/admin/course/lessons/${lessonId}/files/${attachment.id}`)
+      .set("Cookie", cookies);
+
+    expect(res.status).toBe(404);
+    expect(errorOf(res).code).toBe("FILE_MISSING");
+    expect(res.headers["content-disposition"]).toBeUndefined();
+    // No Content-Length claiming a size for a body that is an error.
+    expect(res.headers["content-type"]).toContain("application/json");
+  });
+
+  /**
+   * And the length that is sent is the file's, not the row's.
+   *
+   * They agree in every ordinary case. When they do not, the bytes are the
+   * truth: a Content-Length longer than the body leaves the browser waiting
+   * for data that never comes.
+   */
+  it("sends the length that is really on disk", async () => {
+    const uploaded = await upload({ name: "notes.pdf", body: PDF });
+    expect(uploaded.status).toBe(201);
+
+    const attachment = await prisma.lessonAttachment.findFirstOrThrow({
+      select: { id: true, assetId: true },
+    });
+    // A row that remembers the wrong size.
+    await prisma.asset.update({
+      where: { id: attachment.assetId },
+      data: { sizeBytes: 999_999n },
+    });
+
+    const res = await request(app)
+      .get(`/api/admin/course/lessons/${lessonId}/files/${attachment.id}`)
+      .set("Cookie", cookies);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-length"]).toBe(String(PDF.length));
+  });
+});
+
 describe("when an upload does not finish", () => {
   /**
    * The browser goes away mid-file. The pipeline tears down, and the

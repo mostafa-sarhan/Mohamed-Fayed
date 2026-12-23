@@ -16,12 +16,19 @@
  *
  * **Order is sent whole, or not at all.** See `reorder`.
  */
-import { AssetKind, AssetStatus, type Prisma, type PrismaClient } from "@prisma/client";
+import {
+  AssetKind,
+  AssetStatus,
+  type Prisma,
+  type PrismaClient,
+  VideoJobStatus,
+} from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { type RequestOrigin, writeAuditLog } from "../../lib/audit.js";
 import { MAX_FILES_PER_LESSON } from "../../lib/file-types.js";
 import { hiddenReason, isVisibleToStudents } from "../../lib/visibility.js";
 import { AppError } from "../../utils/app-error.js";
+import { purgeLessonVideo } from "./video.service.js";
 
 type Tx = Omit<PrismaClient, "$connect" | "$disconnect" | "$on" | "$transaction" | "$use" | "$extends">;
 
@@ -129,6 +136,12 @@ export type LessonSummary = {
   durationSec: number | null;
   fileCount: number;
   videoStatus: AssetStatus | null;
+  /**
+   * How far an upload or an encode has got, 0-100, or null when nothing is
+   * moving. The row shows it live, so the owner can see progress from the
+   * course list without opening the lesson.
+   */
+  videoPercent: number | null;
   /** The one rule, answered here so no screen has to work it out again. */
   visibleToStudents: boolean;
 };
@@ -186,6 +199,7 @@ export async function getCourse(): Promise<CourseOverview> {
 
   const lessonIds = modules.flatMap((module) => module.lessons.map((lesson) => lesson.id));
   const fileCounts = await countFiles(lessonIds);
+  const inFlight = await videosInFlight(lessonIds);
 
   let lessonCount = 0;
   let previewCount = 0;
@@ -195,7 +209,20 @@ export async function getCourse(): Promise<CourseOverview> {
     title: module.title,
     position: module.position,
     lessons: module.lessons.map((lesson) => {
-      const videoStatus = lesson.videoAsset?.status ?? null;
+      const settled = lesson.videoAsset?.status ?? null;
+      /*
+       * Something arriving beats what is already there.
+       *
+       * While a replacement uploads or encodes, the lesson still points at
+       * the video students are watching — that is what keeps it playing —
+       * so the row has to be told about the pending one separately. The row
+       * shows the work in progress, because that is the thing the owner is
+       * waiting on; what students see has not changed and is not what this
+       * tag is for.
+       */
+      const moving = inFlight.get(lesson.id) ?? null;
+      const videoStatus = moving?.status ?? settled;
+
       lessonCount += 1;
       if (lesson.isPreview) previewCount += 1;
 
@@ -208,7 +235,14 @@ export async function getCourse(): Promise<CourseOverview> {
         durationSec: lesson.durationSec,
         fileCount: fileCounts.get(lesson.id) ?? 0,
         videoStatus,
-        visibleToStudents: isVisibleToStudents({ isPublished: lesson.isPublished, videoStatus }),
+        videoPercent: moving?.percent ?? null,
+        // The rule still asks about the *lesson's* video, not the one on its
+        // way: a lesson whose replacement is half-encoded is exactly as
+        // visible as it was this morning.
+        visibleToStudents: isVisibleToStudents({
+          isPublished: lesson.isPublished,
+          videoStatus: settled,
+        }),
       };
     }),
   }));
@@ -222,6 +256,54 @@ export async function getCourse(): Promise<CourseOverview> {
     previewCount,
     modules: shaped,
   };
+}
+
+/**
+ * Every upload and encode in progress, in two flat queries.
+ *
+ * Two queries and not two-per-lesson: the same rule the file counts follow.
+ * A course with four hundred lessons costs the same four round trips as one
+ * with four, which is what keeps this page's speed independent of how much
+ * work has been done on the course.
+ */
+async function videosInFlight(
+  lessonIds: string[],
+): Promise<Map<string, { status: AssetStatus; percent: number | null }>> {
+  if (lessonIds.length === 0) return new Map();
+
+  const [uploads, jobs] = await Promise.all([
+    prisma.videoUpload.findMany({
+      where: { lessonId: { in: lessonIds } },
+      select: { lessonId: true, totalBytes: true, receivedBytes: true },
+    }),
+    prisma.videoJob.findMany({
+      where: {
+        lessonId: { in: lessonIds },
+        status: { in: [VideoJobStatus.QUEUED, VideoJobStatus.RUNNING] },
+      },
+      select: { lessonId: true, progress: true },
+    }),
+  ]);
+
+  const byLesson = new Map<string, { status: AssetStatus; percent: number | null }>();
+
+  for (const job of jobs) {
+    byLesson.set(job.lessonId, { status: AssetStatus.PROCESSING, percent: job.progress });
+  }
+
+  // Uploads last: a lesson with both is one where a *second* video is being
+  // sent while the first encodes, and the upload is the newer fact.
+  for (const upload of uploads) {
+    byLesson.set(upload.lessonId, {
+      status: AssetStatus.UPLOADING,
+      percent:
+        upload.totalBytes > 0n
+          ? Math.min(100, Number((upload.receivedBytes * 100n) / upload.totalBytes))
+          : 0,
+    });
+  }
+
+  return byLesson;
 }
 
 /** One grouped query for every lesson's file count, however many there are. */
@@ -613,7 +695,12 @@ export async function updateLesson(
 export async function deleteLesson(
   lessonId: string,
   context: CourseActionContext,
-): Promise<{ course: CourseOverview; storageKeys: string[]; studentsAffected: number }> {
+): Promise<{
+  course: CourseOverview;
+  storageKeys: string[];
+  videoKeys: string[];
+  studentsAffected: number;
+}> {
   const result = await prisma.$transaction(async (tx) => {
     const courseId = await lockCourse(tx);
 
@@ -633,6 +720,18 @@ export async function deleteLesson(
     const storageKeys = lesson.attachments.map((file) => file.asset.storageKey);
     const studentsAffected = lesson._count.progress;
 
+    /*
+     * The video goes too, whatever state it is in.
+     *
+     * A lesson being deleted mid-upload or mid-encode is not a rare case —
+     * it is what happens when the owner films the wrong thing and starts
+     * again — and leaving the rows behind would strand an asset nothing
+     * points at and an ffmpeg process working on a lesson that is gone.
+     * Deleting the job row is what stops the worker: its next heartbeat
+     * fails and it aborts the encode.
+     */
+    const videoKeys = await purgeLessonVideo(tx, lesson.id);
+
     // Attachments and progress cascade from the lesson. The assets do not —
     // LessonAttachment.asset is Restrict, which is what stops bytes still in
     // use being deleted by accident — so they are removed explicitly, after
@@ -645,7 +744,7 @@ export async function deleteLesson(
       data: { position: { decrement: 1 } },
     });
 
-    return { storageKeys, studentsAffected };
+    return { storageKeys, videoKeys, studentsAffected };
   });
 
   await writeAuditLog({
@@ -653,7 +752,11 @@ export async function deleteLesson(
     actorId: context.actorId,
     targetType: "Lesson",
     targetId: lessonId,
-    meta: { files: result.storageKeys.length, studentsAffected: result.studentsAffected },
+    meta: {
+      files: result.storageKeys.length,
+      videoFiles: result.videoKeys.length,
+      studentsAffected: result.studentsAffected,
+    },
     origin: context.origin,
   });
 

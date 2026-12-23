@@ -1,0 +1,552 @@
+/**
+ * Turning one uploaded file into encrypted HLS.
+ *
+ * The output is a master playlist, three renditions at most, segments of
+ * about six seconds encrypted with AES-128, and a poster frame. What follows
+ * is the reasoning behind the settings, because every one of them is a
+ * trade-off somebody will otherwise undo by accident.
+ *
+ * **One pass per rendition, not one pass with three outputs.** A single
+ * ffmpeg invocation can write all three, and it is faster. It is also
+ * all-or-nothing in the wrong way: a failure at 90% of a long encode loses
+ * every rendition, and progress across a multi-output run is not reportable
+ * as a percentage of anything the owner would recognise. Three runs means
+ * three honest progress bars end to end and a failure that costs one.
+ *
+ * **Keyframes forced on a fixed six-second expression.** For a player to
+ * switch from 1080p to 480p mid-stream without a stall, every rendition has
+ * to be able to start a segment at exactly the same timestamps. Forcing
+ * keyframes by time — rather than by frame count, which differs when the
+ * frame rate does — is what guarantees that, and `-sc_threshold 0` stops
+ * ffmpeg inserting extra ones at scene changes and knocking the alignment
+ * out again.
+ *
+ * **Constant frame rate.** A screen recording is variable by nature: nothing
+ * changes for four seconds, then a window opens. Alignment by time cannot
+ * survive that — the timestamps are irregular, so "a keyframe every six
+ * seconds" lands on different frames in different renditions. Normalising to
+ * CFR costs nothing visible on the kind of material this course is made of
+ * and is what makes the switch seamless.
+ *
+ * **Quality over size.** Slides and screen recordings are the hard case for
+ * a video encoder: large flat areas, thin high-contrast text, and a bitrate
+ * ladder tuned for faces will turn 10-point type into mush. CRF 20 at a slow
+ * preset, with a generous ceiling, costs disk and keeps text readable. That
+ * is the right way round for a course someone paid for.
+ */
+import { cpus } from "node:os";
+import { randomBytes } from "node:crypto";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { env } from "../../config/env.js";
+import { probeVideo, type VideoFacts } from "../../lib/video-probe.js";
+import { videoStorage } from "../../lib/video-storage.js";
+import { ENCODE_TIMEOUT_MS, runTool, safeInputArgs } from "../../lib/video-tools.js";
+
+/** About six seconds, which is the length most players buffer comfortably. */
+export const SEGMENT_SECONDS = 6;
+
+/**
+ * How many cores an encode may use.
+ *
+ * `nice` was supposed to be enough and is not, which the browser walk showed
+ * plainly: ffmpeg sat at 544% CPU on an eight-core machine at niceness 20,
+ * and the dashboard took over thirty seconds to answer a navigation. Low
+ * priority decides who wins a contested core; it does nothing about a process
+ * that has taken every core there is, and the scheduler then hands the site
+ * its slice a few milliseconds at a time.
+ *
+ * One core is left free. This is a single-box deployment — the site, the API
+ * and Postgres are all on the machine doing the encoding — so the core that
+ * is left is the one that keeps the course usable while a video is being
+ * prepared. It costs about an eighth of the encoding speed, once per video,
+ * for a dashboard that still works.
+ */
+const ENCODE_THREADS = Math.max(1, cpus().length - 1);
+
+/**
+ * What the playlists say the key is at.
+ *
+ * Relative, and relative by exactly two levels, which is the whole of it.
+ * A rendition playlist is served at `<base>/media/<rendition>/index.m3u8`
+ * and the key at `<base>/key`, so from the playlist the key is two
+ * directories up. Written as the bare word `key` — the obvious thing — the
+ * player resolved it against the playlist's own directory and asked for
+ * `<base>/media/<rendition>/key`, which is not a file in the video, so every
+ * segment decrypted to nothing and playback never started at all. That is
+ * what the browser walk found: segments fetching with 200s, the key 404ing,
+ * and a player sitting at readyState 0 for ever with no error to show for it.
+ *
+ * Relative rather than an absolute path on purpose. The published bytes then
+ * carry no assumption about where this video is mounted, so the student
+ * routes of the next stage can serve the same files under their own prefix
+ * without rewriting a single playlist.
+ */
+const KEY_URI = "../../key";
+
+export type Rendition = {
+  name: string;
+  height: number;
+  /** Ceiling, in kbit/s. CRF decides the real rate; this caps the peaks. */
+  maxrateKbps: number;
+  bufsizeKbps: number;
+  audioKbps: number;
+};
+
+/**
+ * The ladder, tallest first.
+ *
+ * Generous on purpose: these are maxima for a CRF encode, not targets. A
+ * talking head will come out far below them; a screen recording full of text
+ * will use them, which is exactly when it should.
+ */
+export const RENDITIONS: readonly Rendition[] = [
+  { name: "1080p", height: 1080, maxrateKbps: 6000, bufsizeKbps: 12000, audioKbps: 128 },
+  { name: "720p", height: 720, maxrateKbps: 3200, bufsizeKbps: 6400, audioKbps: 128 },
+  { name: "480p", height: 480, maxrateKbps: 1400, bufsizeKbps: 2800, audioKbps: 96 },
+];
+
+export type TranscodeResult = {
+  variants: string[];
+  durationSec: number;
+  width: number;
+  height: number;
+  posterName: string;
+  /** The random AES key, for the caller to seal. Never written to the database raw. */
+  key: Buffer;
+};
+
+export type TranscodeOptions = {
+  /** Where the original is. */
+  sourcePath: string;
+  /** Which demuxer it is, already decided from the extension and bytes. */
+  demuxer: string;
+  /** An empty directory to fill. */
+  workDir: string;
+  /** 0 to 1, called as each rendition advances. */
+  onProgress: (fraction: number) => void;
+  signal: AbortSignal;
+};
+
+export class TranscodeFailed extends Error {
+  constructor(
+    message: string,
+    /** What the owner is shown. Short, and never a stack or an ffmpeg dump. */
+    readonly ownerMessage: string,
+  ) {
+    super(message);
+    this.name = "TranscodeFailed";
+  }
+}
+
+/**
+ * Encodes one video.
+ *
+ * Everything is written into `workDir`, which the caller publishes only once
+ * this resolves. Nothing here touches the database or the published storage
+ * prefix: a failure leaves a temporary directory to delete and nothing else.
+ */
+export async function transcode(options: TranscodeOptions): Promise<TranscodeResult> {
+  const { sourcePath, demuxer, workDir, onProgress, signal } = options;
+
+  const facts = await probeVideo(sourcePath, demuxer);
+
+  /*
+   * One random key for this video, and a key file ffmpeg can read.
+   *
+   * The key exists as a file for exactly as long as the encodes run. The
+   * caller removes it in its `finally`, the startup sweep removes any that a
+   * crash left, and it never goes near the published directory — the key
+   * *info* file ffmpeg writes into the playlists points at a URL this server
+   * serves, not at the file.
+   */
+  const key = randomBytes(16);
+  const keyName = `${randomBytes(16).toString("hex")}.key`;
+  const keyPath = await videoStorage.writeKeyFile(keyName, key);
+
+  try {
+    const chosen = laddersFor(facts);
+    if (chosen.length === 0) {
+      throw new TranscodeFailed(
+        `no rendition fits ${String(facts.width)}x${String(facts.height)}`,
+        "That video is too small to be prepared for streaming.",
+      );
+    }
+
+    /*
+     * The key info file: three lines, which is ffmpeg's format.
+     *
+     *   1. the URI written into the playlist — a path on this server, which
+     *      the player will ask for and which the guard will check;
+     *   2. where ffmpeg reads the key from now;
+     *   3. the IV, fixed per video and public by design.
+     *
+     * The first line is why the segments are safe to sit on disk: a copied
+     * segment is useless without a key that is only handed out to someone
+     * the server has decided may watch.
+     */
+    const iv = randomBytes(16).toString("hex");
+    const keyInfo = join(workDir, "key_info");
+    await writeFile(keyInfo, `${KEY_URI}\n${keyPath}\n${iv}\n`, { mode: 0o600 });
+
+    const done: string[] = [];
+    for (const [index, rendition] of chosen.entries()) {
+      await encodeOne({
+        rendition,
+        facts,
+        sourcePath,
+        demuxer,
+        workDir,
+        keyInfo,
+        signal,
+        onProgress: (fraction) => {
+          // Each rendition is an equal share of the whole, so the bar moves
+          // at a steady pace rather than racing through 480p and crawling
+          // through 1080p.
+          onProgress((index + fraction) / chosen.length);
+        },
+      });
+      done.push(rendition.name);
+    }
+
+    await writeMasterPlaylist(workDir, chosen, facts);
+    const posterName = await writePoster({ sourcePath, demuxer, workDir, facts, signal });
+
+    onProgress(1);
+
+    return {
+      variants: done,
+      durationSec: Math.round(facts.durationSec),
+      width: widthFor(facts, chosen[0]!.height),
+      height: Math.min(chosen[0]!.height, evenHeight(facts.height)),
+      posterName,
+      key,
+    };
+  } finally {
+    await videoStorage.removeKeyFile(keyName);
+
+    /*
+     * And the key-info file, which lives in the directory that is published.
+     *
+     * It holds no key bytes — the URI the player will ask for, the path
+     * ffmpeg read the key from, and the IV — but it has no business being
+     * served, and the middle line names a path inside this server's storage.
+     * Nothing else in `workDir` is temporary, which is exactly how it came
+     * to be published: the whole directory is renamed into place, so
+     * anything left in it ships.
+     */
+    await rm(join(workDir, "key_info"), { force: true });
+  }
+}
+
+/**
+ * Which renditions this source can honestly produce.
+ *
+ * Never upscaled: a 720p original gets 720p and 480p and no 1080p rendition
+ * at all. Offering one would mean spending twice the disk and twice the
+ * bandwidth on an image with no more detail in it than the smaller file
+ * already has — and labelling it "1080p", which is a lie the player would
+ * then act on.
+ *
+ * Always at least one, even for a small source: the smallest rendition is
+ * taken when nothing else fits, because a 360p lecture should still play.
+ */
+export function laddersFor(facts: VideoFacts): Rendition[] {
+  const sourceHeight = evenHeight(facts.height);
+  const fits = RENDITIONS.filter((rendition) => rendition.height <= sourceHeight);
+  if (fits.length > 0) return fits;
+
+  // Smaller than 480p. Encode it at its own size rather than refusing.
+  const smallest = RENDITIONS[RENDITIONS.length - 1]!;
+  return [{ ...smallest, height: sourceHeight, name: `${String(sourceHeight)}p` }];
+}
+
+/** H.264 needs even dimensions; yuv420p needs them more. */
+function evenHeight(height: number): number {
+  return Math.max(2, Math.floor(height / 2) * 2);
+}
+
+function widthFor(facts: VideoFacts, height: number): number {
+  const scaled = Math.round((facts.width / facts.height) * height);
+  return Math.max(2, Math.floor(scaled / 2) * 2);
+}
+
+type EncodeOneOptions = {
+  rendition: Rendition;
+  facts: VideoFacts;
+  sourcePath: string;
+  demuxer: string;
+  workDir: string;
+  keyInfo: string;
+  signal: AbortSignal;
+  onProgress: (fraction: number) => void;
+};
+
+async function encodeOne(options: EncodeOneOptions): Promise<void> {
+  const { rendition, facts, sourcePath, demuxer, workDir, keyInfo, signal, onProgress } = options;
+
+  const dir = join(workDir, rendition.name);
+  await mkdir(dir, { recursive: true });
+
+  const fps = outputFps(facts);
+  // Keyframes every SEGMENT_SECONDS, expressed in frames for -g and in time
+  // for the expression. Both, because x264 wants a GOP length and the
+  // segmenter wants the cuts to land on the second.
+  const gop = Math.max(1, Math.round(fps * SEGMENT_SECONDS));
+
+  const args = [
+    "-nostdin",
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-progress",
+    "pipe:2",
+    ...safeInputArgs(demuxer),
+
+    "-i",
+    sourcePath,
+
+    /*
+     * Rotation is applied rather than passed along, by ffmpeg's default.
+     *
+     * A phone writes landscape frames with "turn this 90°" in the metadata.
+     * HLS segments carry no such metadata, so without rotation baked in a
+     * player shows a sideways lecture.
+     *
+     * There is deliberately no `-autorotate` flag here. It is on by default,
+     * and spelling it out is a trap: it is a valueless boolean, so
+     * `-autorotate 1` leaves a stray `1` on the command line, which ffmpeg
+     * reads as an output file — the whole command is then refused with a
+     * message about input options on an output file that points nowhere near
+     * the real mistake. `-noautorotate` is how it would be turned off, and
+     * nothing here wants that.
+     *
+     * The guarantee that rotation really is applied is a test that encodes a
+     * 640×360 clip tagged 90° and asserts the output is taller than it is
+     * wide, which is worth more than a flag that restates a default.
+     *
+     * `-metadata:s:v rotate=0` is an output option: it clears the tag on the
+     * result so nothing rotates it a second time.
+     */
+    "-metadata:s:v",
+    "rotate=0",
+
+    // Video: scale to the rendition's height, keep the aspect, keep it even.
+    "-vf",
+    `scale=-2:${String(rendition.height)}:flags=lanczos`,
+    "-c:v",
+    "libx264",
+    "-profile:v",
+    "high",
+    "-pix_fmt",
+    "yuv420p",
+    /*
+     * `slow`, and that is the point of the whole file.
+     *
+     * A faster preset is a smaller bill and a blurrier slide. This runs at
+     * low priority on a machine that is otherwise waiting, once per video,
+     * for a thing students will watch for years.
+     */
+    "-preset",
+    "slow",
+    "-crf",
+    "20",
+    // See ENCODE_THREADS: nice alone does not keep the site responsive.
+    "-threads",
+    String(ENCODE_THREADS),
+    "-maxrate",
+    `${String(rendition.maxrateKbps)}k`,
+    "-bufsize",
+    `${String(rendition.bufsizeKbps)}k`,
+
+    // Constant frame rate, so the keyframe times are honest.
+    "-fps_mode",
+    "cfr",
+    "-r",
+    fps.toFixed(3),
+
+    // Aligned keyframes: a fixed GOP, no scene-change insertions, and an
+    // explicit expression so the cuts land on the segment boundaries.
+    "-g",
+    String(gop),
+    "-keyint_min",
+    String(gop),
+    "-sc_threshold",
+    "0",
+    "-force_key_frames",
+    `expr:gte(t,n_forced*${String(SEGMENT_SECONDS)})`,
+
+    ...audioArgs(rendition, facts),
+
+    // HLS with AES-128.
+    "-f",
+    "hls",
+    "-hls_time",
+    String(SEGMENT_SECONDS),
+    // 0 means "keep every segment in the playlist": this is a recording, not
+    // a live stream with a sliding window.
+    "-hls_list_size",
+    "0",
+    "-hls_playlist_type",
+    "vod",
+    "-hls_key_info_file",
+    keyInfo,
+    "-hls_segment_filename",
+    join(dir, "%05d.ts"),
+    join(dir, "index.m3u8"),
+  ];
+
+  const run = await runTool(env.FFMPEG_PATH, args, {
+    timeoutMs: ENCODE_TIMEOUT_MS,
+    lowPriority: true,
+    signal,
+    onStderr: (chunk) => {
+      const seconds = progressSeconds(chunk);
+      if (seconds !== null && facts.durationSec > 0) {
+        onProgress(Math.min(1, seconds / facts.durationSec));
+      }
+    },
+  });
+
+  if (signal.aborted) throw new TranscodeFailed("cancelled", "The video was cancelled.");
+
+  if (run.code !== 0) {
+    throw new TranscodeFailed(
+      `ffmpeg exited ${String(run.code)} for ${rendition.name}: ${run.stderr.slice(-2000)}`,
+      run.timedOut
+        ? "Preparing this video took too long and was stopped."
+        : "This video could not be prepared for streaming. It may be damaged or in an unusual format.",
+    );
+  }
+}
+
+/**
+ * Sound, or an explicit silence.
+ *
+ * A screen recording with no microphone is a perfectly ordinary lesson, and
+ * `-c:a aac` on a file with no audio track makes ffmpeg fail rather than
+ * shrug. `-an` is the honest answer: the renditions all have no audio, so
+ * they still line up with each other.
+ */
+function audioArgs(rendition: Rendition, facts: VideoFacts): string[] {
+  if (!facts.hasAudio) return ["-an"];
+  return [
+    "-c:a",
+    "aac",
+    "-b:a",
+    `${String(rendition.audioKbps)}k`,
+    "-ac",
+    "2",
+    "-ar",
+    "48000",
+  ];
+}
+
+/**
+ * The frame rate to encode at.
+ *
+ * The source's own average where it is sane, capped at 60 — a 120 fps phone
+ * clip of a whiteboard is not worth four times the bitrate — and 30 when the
+ * file does not say, which is the right guess for everything this course
+ * will contain.
+ */
+function outputFps(facts: VideoFacts): number {
+  if (facts.fps === null || !Number.isFinite(facts.fps) || facts.fps <= 0) return 30;
+  return Math.min(60, Math.max(1, facts.fps));
+}
+
+/** `out_time_ms=12340000` from `-progress`, in seconds. */
+function progressSeconds(chunk: string): number | null {
+  let latest: number | null = null;
+  for (const line of chunk.split("\n")) {
+    const match = /^out_time_(?:ms|us)=(\d+)/.exec(line.trim());
+    // ffmpeg calls it out_time_ms and writes microseconds. A long-standing
+    // misnomer, and reading it as milliseconds makes a 40-minute video
+    // appear to finish in two seconds.
+    if (match) latest = Number(match[1]) / 1_000_000;
+  }
+  return latest;
+}
+
+/**
+ * The master playlist, written by hand.
+ *
+ * ffmpeg can write one with `-var_stream_map`, but only from a single
+ * invocation covering every rendition — which is the shape this file
+ * deliberately does not use. Writing eight lines here is a smaller price
+ * than giving up per-rendition progress and per-rendition failure.
+ */
+async function writeMasterPlaylist(
+  workDir: string,
+  chosen: Rendition[],
+  facts: VideoFacts,
+): Promise<void> {
+  const lines = ["#EXTM3U", "#EXT-X-VERSION:3"];
+
+  for (const rendition of chosen) {
+    const width = widthFor(facts, rendition.height);
+    // The advertised bandwidth is the ceiling, which is what a player uses
+    // to decide whether a connection can carry this rendition.
+    const bandwidth = (rendition.maxrateKbps + (facts.hasAudio ? rendition.audioKbps : 0)) * 1000;
+    const codecs = facts.hasAudio ? "avc1.640028,mp4a.40.2" : "avc1.640028";
+
+    lines.push(
+      `#EXT-X-STREAM-INF:BANDWIDTH=${String(bandwidth)},RESOLUTION=${String(width)}x${String(rendition.height)},CODECS="${codecs}"`,
+      `${rendition.name}/index.m3u8`,
+    );
+  }
+
+  await writeFile(join(workDir, "master.m3u8"), `${lines.join("\n")}\n`);
+}
+
+type PosterOptions = {
+  sourcePath: string;
+  demuxer: string;
+  workDir: string;
+  facts: VideoFacts;
+  signal: AbortSignal;
+};
+
+/**
+ * One frame, for the card and for the player before it starts.
+ *
+ * Taken a little way in rather than at zero: the first frame of a recording
+ * is very often black, a countdown, or somebody reaching for the keyboard.
+ */
+async function writePoster(options: PosterOptions): Promise<string> {
+  const { sourcePath, demuxer, workDir, facts, signal } = options;
+  const name = "poster.jpg";
+  const at = Math.min(Math.max(1, facts.durationSec * 0.1), Math.max(0, facts.durationSec - 0.5));
+
+  const run = await runTool(
+    env.FFMPEG_PATH,
+    [
+      "-nostdin",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      ...safeInputArgs(demuxer),
+      "-ss",
+      at.toFixed(2),
+      "-i",
+      sourcePath,
+      // Autorotation is ffmpeg's default; see the note in encodeOne for why
+      // it is not spelled out.
+      "-frames:v",
+      "1",
+      "-vf",
+      "scale=-2:720",
+      "-q:v",
+      "4",
+      "-y",
+      join(workDir, name),
+    ],
+    { timeoutMs: 2 * 60 * 1000, lowPriority: true, signal },
+  );
+
+  // A missing poster is a cosmetic loss, not a failed video. The card falls
+  // back to a placeholder, and a lesson nobody can watch because its
+  // thumbnail would not render would be a silly way to fail.
+  if (run.code !== 0) return "";
+  return name;
+}

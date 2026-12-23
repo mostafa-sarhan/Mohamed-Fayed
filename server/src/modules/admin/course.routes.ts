@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { validate } from "../../middlewares/validate.js";
 import * as course from "./course.controller.js";
+import { adminVideoRoutes } from "./video.routes.js";
 import {
   attachmentIdSchema,
   createLessonSchema,
@@ -49,6 +50,16 @@ adminCourseRoutes.delete(
   validate({ params: moduleIdSchema }),
   course.dropModule,
 );
+
+/*
+ * The video router, before the lesson routes that could swallow it.
+ *
+ * Its own module — routes, controller, schema and services — because a
+ * video is a days-long state machine with a background process attached,
+ * and folding that into the file every page reads would make the course's
+ * simplest query import ffmpeg.
+ */
+adminCourseRoutes.use("/lessons/:lessonId/video", adminVideoRoutes);
 
 adminCourseRoutes.post("/lessons", validate({ body: createLessonSchema }), course.addLesson);
 

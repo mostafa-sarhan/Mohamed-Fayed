@@ -1,10 +1,12 @@
 import { pipeline } from "node:stream/promises";
 import type { Request, RequestHandler } from "express";
 import { requestOrigin } from "../../lib/audit.js";
+import { AppError } from "../../utils/app-error.js";
 import { MAX_FILE_BYTES } from "../../lib/file-types.js";
 import { FileTooLarge, storage } from "../../lib/storage.js";
 import { checkingSignature, contentDisposition, describeIncoming, fileTooLarge } from "../../lib/upload.js";
 import { getAdmin } from "../../types/request-admin.js";
+import { forgetVideoKeys } from "./video.service.js";
 import type {
   AttachmentIdParams,
   CreateLessonInput,
@@ -101,10 +103,13 @@ export const editLesson: RequestHandler = async (req, res) => {
  */
 export const dropLesson: RequestHandler = async (req, res) => {
   const { lessonId } = req.params as unknown as LessonIdParams;
-  const { course, storageKeys } = await deleteLesson(lessonId, contextOf(req));
+  const { course, storageKeys, videoKeys } = await deleteLesson(lessonId, contextOf(req));
 
   res.json(course);
+  // Bytes after the answer, as everywhere else: the owner's screen does not
+  // wait on an unlink, and a file that will not delete is a log line.
   await forgetFiles(storageKeys);
+  await forgetVideoKeys(videoKeys);
 };
 
 /* -- the order ------------------------------------------------------------- */
@@ -210,10 +215,34 @@ export const downloadFile: RequestHandler = async (req, res) => {
   const { lessonId, attachmentId } = req.params as unknown as AttachmentIdParams;
   const file = await fileForDownload(lessonId, attachmentId);
 
+  /*
+   * Does the file actually exist, before a single header is written.
+   *
+   * The row saying a file is there and the bytes being there are two
+   * different facts, and they come apart: a restore from a database backup
+   * without the storage folder, a half-finished migration between disks, a
+   * deletion that removed the row's bytes but kept the row. Setting the
+   * headers first and finding out afterwards is the worst of both — the
+   * answer is already a 200 with a Content-Length and an attachment
+   * disposition, so the browser saves a truncated or empty file under the
+   * right name and the owner has no idea anything went wrong. Asking first
+   * costs one stat and turns a silently corrupt download into a 404.
+   */
+  const onDisk = await storage.size(file.storageKey);
+  if (onDisk === null) {
+    throw new AppError(
+      404,
+      "FILE_MISSING",
+      "That file’s record is here but its contents are not on the server.",
+    );
+  }
+
   res.setHeader("Content-Type", file.mimeType);
   res.setHeader("Content-Disposition", contentDisposition(file.originalName));
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Content-Length", String(file.sizeBytes));
+  // What is really there, not what the row remembers. They agree in every
+  // ordinary case; when they do not, the bytes are the truth.
+  res.setHeader("Content-Length", String(onDisk));
 
   // Through pipeline, so a reader that goes away closes the file handle
   // rather than leaving it open until the process notices.

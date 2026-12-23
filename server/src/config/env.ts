@@ -124,6 +124,45 @@ const storageDir = z
   .default("storage")
   .transform((value) => resolve(value));
 
+/**
+ * The key every video's own encryption key is sealed with.
+ *
+ * Separate from TOTP_ENC_KEY on purpose, though both are 32 base64 bytes.
+ * They protect different things for different lengths of time: the TOTP key
+ * can be rotated in an afternoon by re-enrolling one authenticator app,
+ * while this one is the only thing standing between a database dump and
+ * every video on the site, and rotating it means re-sealing every asset.
+ * Sharing one key would mean the cheap rotation could never happen without
+ * the expensive one.
+ *
+ * Required, with no default. A default here would be a key in the
+ * repository, which is not a key.
+ */
+const videoEncKey = z
+  .string()
+  .trim()
+  .min(1, "VIDEO_ENC_KEY is required — generate one with `openssl rand -base64 32`")
+  .refine(
+    (value) => {
+      try {
+        return Buffer.from(value, "base64").length === 32;
+      } catch {
+        return false;
+      }
+    },
+    { message: "must be 32 bytes, base64 — generate one with `openssl rand -base64 32`" },
+  );
+
+/**
+ * Where ffmpeg and ffprobe are.
+ *
+ * The bare names by default, found on PATH, which is right for a developer
+ * machine with Homebrew and for a container that installed them. A full path
+ * is for the server where they live somewhere unusual, or where two versions
+ * are installed and only one of them is the one that was tested.
+ */
+const toolPath = (fallback: string) => z.string().trim().min(1).default(fallback);
+
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -139,6 +178,23 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: googleClientId,
   TOTP_ENC_KEY: totpEncKey,
   STORAGE_DIR: storageDir,
+  VIDEO_ENC_KEY: videoEncKey,
+  FFMPEG_PATH: toolPath("ffmpeg"),
+  FFPROBE_PATH: toolPath("ffprobe"),
+  /** The largest video the owner may upload, in gigabytes. */
+  MAX_VIDEO_GB: z.coerce.number().positive().max(200).default(10),
+  /**
+   * Keep the uploaded original after a successful encode.
+   *
+   * Off by default, because the original is the biggest thing on the disk
+   * and the encode is what the site serves. Turn it on if you would rather
+   * be able to re-encode later — adding a quality, changing the segment
+   * length, fixing a bad run — without asking for the file again.
+   */
+  KEEP_VIDEO_ORIGINALS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
 
   /** Shown in the emails: the brand line, and who the message is about. */
   APP_NAME: z.string().trim().min(1).max(80).default("Mohamed Fayed"),
