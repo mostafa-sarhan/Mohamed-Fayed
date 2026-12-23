@@ -1,6 +1,7 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { AUTH_HEADING_SMALL, AUTH_SUBHEADING } from "../../components/auth/auth-text";
 import { SubmitButton } from "../../components/auth/SubmitButton";
+import { AdminLayout } from "../../components/layout/AdminLayout";
 import { useAdminSession } from "./useAdminSession";
 
 /**
@@ -10,12 +11,14 @@ import { useAdminSession } from "./useAdminSession";
  * every one of these calls itself, and answers a signed-in student with 404
  * rather than 401. The worst a bypass here achieves is an empty page.
  *
- * No `?next=`, unlike the students' guard. There is one page behind this door
- * at the moment, and remembering where someone was heading is worth doing
- * when there is somewhere to remember.
+ * Where they were heading travels in the history entry rather than in the
+ * address, unlike the students' `?next=`. Nothing here is worth putting in a
+ * URL that gets copied into a message, and the sign-in page is the only thing
+ * that reads it. `safeNextPath` decides what is worth honouring.
  */
 export function RequireAdmin() {
   const { status, reload } = useAdminSession();
+  const location = useLocation();
 
   if (status === "loading") {
     /**
@@ -30,7 +33,7 @@ export function RequireAdmin() {
 
   if (status === "unreachable") {
     return (
-      <>
+      <AdminLayout>
         <h1 className={AUTH_HEADING_SMALL}>Can&rsquo;t reach the server</h1>
         <p className={AUTH_SUBHEADING}>
           Check your connection and try again. You haven&rsquo;t been signed out.
@@ -41,11 +44,15 @@ export function RequireAdmin() {
             Try again
           </SubmitButton>
         </div>
-      </>
+      </AdminLayout>
     );
   }
 
-  if (status === "anonymous") return <Navigate to="/admin/login" replace />;
+  if (status === "anonymous") {
+    return (
+      <Navigate to="/admin/login" replace state={{ next: location.pathname + location.search }} />
+    );
+  }
 
   return <Outlet />;
 }

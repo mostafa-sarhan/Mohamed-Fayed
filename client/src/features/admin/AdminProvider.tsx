@@ -26,6 +26,7 @@ export function AdminProvider() {
   const [status, setStatus] = useState<AdminStatus>("loading");
   const [owner, setOwner] = useState<AdminAccount | null>(null);
   const [recoveryNotice, setRecoveryNotice] = useState<number | null>(null);
+  const [signOutNotice, setSignOutNotice] = useState<string | null>(null);
 
   // Stops a reply that arrives after the page has gone from writing state.
   const mounted = useRef(true);
@@ -41,6 +42,19 @@ export function AdminProvider() {
     setOwner(null);
     setStatus("anonymous");
     setRecoveryNotice(null);
+  }, []);
+
+  /** The same, with something to say about it on the way out. */
+  const endSession = useCallback(
+    (notice: string): void => {
+      forget();
+      setSignOutNotice(notice);
+    },
+    [forget],
+  );
+
+  const dismissSignOutNotice = useCallback((): void => {
+    setSignOutNotice(null);
   }, []);
 
   const noteRecoveryCodesLeft = useCallback((left: number): void => {
@@ -103,8 +117,22 @@ export function AdminProvider() {
       recoveryNotice,
       noteRecoveryCodesLeft,
       dismissRecoveryNotice,
+      signOutNotice,
+      endSession,
+      dismissSignOutNotice,
     }),
-    [status, owner, read, signOut, recoveryNotice, noteRecoveryCodesLeft, dismissRecoveryNotice],
+    [
+      status,
+      owner,
+      read,
+      signOut,
+      recoveryNotice,
+      noteRecoveryCodesLeft,
+      dismissRecoveryNotice,
+      signOutNotice,
+      endSession,
+      dismissSignOutNotice,
+    ],
   );
 
   return (

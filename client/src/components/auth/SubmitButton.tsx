@@ -16,6 +16,7 @@ export function SubmitButton({
   type = "submit",
   disabled = false,
   onClick,
+  form,
 }: {
   pending: boolean;
   pendingLabel: string;
@@ -25,12 +26,19 @@ export function SubmitButton({
   /** Disabled for a reason other than a request being in flight. */
   disabled?: boolean;
   onClick?: () => void;
+  /**
+   * The id of the form this submits, when the button is not inside it. A
+   * dialog keeps its footer outside the scrolling body so it stays reachable
+   * on a short screen, which puts the button out of the form's subtree.
+   */
+  form?: string;
 }) {
   return (
     <button
       type={type}
       disabled={pending || disabled}
       {...(onClick ? { onClick } : {})}
+      {...(form ? { form } : {})}
       className="flex h-[52px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-full border-0 bg-accent text-[15px] font-semibold text-on-accent transition-[background-color,opacity] duration-200 hover:bg-accent-2 disabled:cursor-not-allowed disabled:opacity-40"
     >
       {pending ? (

@@ -44,6 +44,20 @@ const client = createHttpClient({
     // it as one would sign them out every quarter of an hour.
     return error.status === 404 && error.code === "NOT_FOUND";
   },
+
+  /**
+   * Narrower than `shouldRetry`, and that gap is the point.
+   *
+   * A 404 is worth one refresh because it might be the guard talking; once a
+   * fresh token has been through and the answer is still 404, it is not the
+   * guard, it is a thing that is not there — a device already signed out from
+   * another browser, a session id from a stale list. That is an ordinary
+   * error for the page to show, not the end of the session.
+   */
+  endsSession(path, error) {
+    if (neverRefreshes(path)) return false;
+    return error.status === 401 && error.code === "UNAUTHENTICATED";
+  },
 });
 
 /** Called when the owner's session turns out to be gone. */
@@ -131,4 +145,60 @@ export type AdminAccount = {
 
 export function getAdminAccount(options: RequestOptions = {}): Promise<AdminAccount> {
   return adminRequest<AdminAccount>("/account", options);
+}
+
+/* -- changing the locks ---------------------------------------------------- */
+
+/**
+ * Every one of these carries a code, and every one of them is a credential
+ * change. The server counts five wrong codes across all of them together and
+ * then locks the account and ends the session — which is why nothing here may
+ * ever be retried automatically. `shouldRetry` above is what guarantees that.
+ */
+
+export function postChangePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+  code: string;
+}): Promise<{ ok: true; revokedSessions: number }> {
+  return adminRequest("/account/password", { method: "POST", body: input });
+}
+
+export function postNewRecoveryCodes(code: string): Promise<{ recoveryCodes: string[] }> {
+  return adminRequest("/account/recovery-codes", { method: "POST", body: { code } });
+}
+
+export function postRotationStart(input: {
+  password: string;
+  code: string;
+}): Promise<TotpEnrolment> {
+  return adminRequest("/account/totp/start", { method: "POST", body: input });
+}
+
+export function postRotationConfirm(code: string): Promise<{ ok: true }> {
+  return adminRequest("/account/totp/confirm", { method: "POST", body: { code } });
+}
+
+/* -- where the owner is signed in ------------------------------------------ */
+
+export type AdminDevice = {
+  id: string;
+  device: string;
+  createdAt: string;
+  lastSeenAt: string;
+  isCurrent: boolean;
+};
+
+export function getAdminDevices(options: RequestOptions = {}): Promise<{
+  sessions: AdminDevice[];
+}> {
+  return adminRequest("/account/sessions", options);
+}
+
+export function deleteAdminDevice(id: string): Promise<{ ok: true }> {
+  return adminRequest(`/account/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export function postRevokeOtherDevices(): Promise<{ ok: true; revokedSessions: number }> {
+  return adminRequest("/account/sessions/revoke-others", { method: "POST" });
 }

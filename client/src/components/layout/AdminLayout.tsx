@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Outlet } from "react-router-dom";
 import { useRobotsNoindex } from "../../lib/use-robots-noindex";
 import { BRAND_NAME } from "./nav-links";
@@ -21,7 +22,7 @@ import { ThemeToggle } from "./ThemeToggle";
  * The brand is plain text rather than a link home, for the same reason the
  * "Back to site" link is gone.
  */
-export function AdminLayout() {
+export function AdminLayout({ children }: { children?: ReactNode }) {
   useRobotsNoindex();
 
   return (
@@ -35,7 +36,11 @@ export function AdminLayout() {
           like the authenticator page would push its button under the fold. */}
       <main className="grid flex-1 place-items-start justify-items-center px-5 pb-8 pt-6 nav:place-items-center nav:pb-[72px]">
         <div className="w-full max-w-[400px]">
-          <Outlet />
+          {/* Routed pages come through the outlet. `children` is for the one
+              caller that is not a route — the guard's unreachable screen,
+              which sits outside both layouts and still has to look like the
+              door it belongs to. */}
+          {children ?? <Outlet />}
         </div>
       </main>
     </div>

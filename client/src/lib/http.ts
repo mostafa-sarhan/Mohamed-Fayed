@@ -101,6 +101,18 @@ export type ClientConfig = {
    * would silently spend a second attempt against the five they get.
    */
   shouldRetry: (path: string, error: ApiError) => boolean;
+  /**
+   * Whether a refusal that survived a refresh means the session is over.
+   *
+   * Separate from `shouldRetry`, because the two questions only look like
+   * one. "Worth another try" is deliberately generous — the owner's guard
+   * answers a lapsed token with 404 as readily as 401, so both are retried.
+   * "The session is over" has to be narrow: a 404 that comes back after a
+   * successful refresh is a thing that is really missing, such as a device
+   * signed out from somewhere else, and signing the owner out over it would
+   * throw them off a page they are entitled to.
+   */
+  endsSession: (path: string, error: ApiError) => boolean;
 };
 
 function issuesFrom(raw: unknown): ApiIssue[] | undefined {
@@ -163,7 +175,7 @@ async function parse<T>(response: Response): Promise<T> {
  * and neither can be made to wait on the other.
  */
 export function createHttpClient(config: ClientConfig): HttpClient {
-  const { root, refreshPath, lockName, shouldRetry } = config;
+  const { root, refreshPath, lockName, shouldRetry, endsSession } = config;
 
   const signedOutListeners = new Set<Listener>();
   let inFlight: Promise<boolean> | null = null;
@@ -255,11 +267,12 @@ export function createHttpClient(config: ClientConfig): HttpClient {
 
         response = await sendOrThrow(path, options);
 
-        // Refused even with a fresh token: there is no session to salvage, and
-        // this is deliberately the last attempt.
+        // Refused even with a fresh token: this is deliberately the last
+        // attempt either way, but only some refusals mean the session itself
+        // has gone.
         if (!response.ok) {
           const second = await errorFrom(response);
-          if (shouldRetry(path, second)) announceSignedOut();
+          if (endsSession(path, second)) announceSignedOut();
           throw second;
         }
       } else {

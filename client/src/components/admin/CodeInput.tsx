@@ -17,6 +17,16 @@ export type CodeInputProps = {
   /** The id of the message under the field, when there is one. */
   describedBy?: string | undefined;
   autoFocus?: boolean;
+  /**
+   * How big to draw it.
+   *
+   * `page` fills the column, as the setup and sign-in screens have it, where
+   * the code is the only thing being asked for. `dialog` is the design's
+   * smaller box, left-aligned: inside a dialog the code is the third of
+   * three fields, and six boxes stretched across the width would look like
+   * the most important one.
+   */
+  size?: "page" | "dialog";
 };
 
 /**
@@ -36,7 +46,17 @@ export type CodeInputProps = {
  * whether or not the text can be seen.
  */
 export const CodeInput = forwardRef<HTMLInputElement, CodeInputProps>(function CodeInput(
-  { id, value, onChange, onComplete, label, invalid = false, describedBy, autoFocus = false },
+  {
+    id,
+    value,
+    onChange,
+    onComplete,
+    label,
+    invalid = false,
+    describedBy,
+    autoFocus = false,
+    size = "page",
+  },
   ref,
 ) {
   function handleChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -56,8 +76,16 @@ export const CodeInput = forwardRef<HTMLInputElement, CodeInputProps>(function C
   // digit it stays on the sixth rather than disappearing.
   const active = Math.min(value.length, LENGTH - 1);
 
+  const wide = size === "page";
+
   return (
-    <div className="group relative grid grid-cols-6 gap-2 nav:gap-2.5">
+    <div
+      className={
+        wide
+          ? "group relative grid grid-cols-6 gap-2 nav:gap-2.5"
+          : "group relative flex w-fit gap-2"
+      }
+    >
       {Array.from({ length: LENGTH }, (_, index) => {
         // The ring follows the caret, and only while the field has focus —
         // `group-focus-within`, because the thing with focus is the invisible
@@ -72,7 +100,9 @@ export const CodeInput = forwardRef<HTMLInputElement, CodeInputProps>(function C
           <span
             key={index}
             aria-hidden="true"
-            className={`grid h-[58px] place-items-center rounded-[14px] border bg-surface text-[24px] font-medium text-ink transition-[border-color,box-shadow] duration-200 nav:h-16 ${border}`}
+            className={`grid place-items-center rounded-[14px] border bg-surface font-medium text-ink transition-[border-color,box-shadow] duration-200 ${
+              wide ? "h-[58px] text-[24px] nav:h-16" : "h-[52px] w-11 text-[20px]"
+            } ${border}`}
           >
             {value[index] ?? ""}
           </span>

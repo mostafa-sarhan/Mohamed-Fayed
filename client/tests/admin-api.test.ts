@@ -126,6 +126,32 @@ describe("the owner's client", () => {
     expect(paths[1]).toBe("/api/admin/auth/refresh");
   });
 
+  /**
+   * The other half of that: a 404 that survives a refresh is a 404.
+   *
+   * The two cases look identical on the wire and mean opposite things. A
+   * device that was signed out somewhere else is gone, and saying "you have
+   * been signed out" because one row is missing throws the owner off a page
+   * they are still perfectly entitled to be on.
+   */
+  it("does not end the session when a 404 is a genuinely missing thing", async () => {
+    const signedOut = vi.fn();
+    const stop = onAdminSignedOut(signedOut);
+
+    const { paths } = mockFetch((url) =>
+      url === "/api/admin/auth/refresh" ? json(200, { ok: true }) : refused("NOT_FOUND", 404),
+    );
+
+    await expect(
+      adminRequest("/account/sessions/gone", { method: "DELETE" }),
+    ).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
+
+    // It still tried the refresh — it cannot tell the two apart until then.
+    expect(paths).toHaveLength(3);
+    expect(signedOut).not.toHaveBeenCalled();
+    stop();
+  });
+
   it("gives up after one refresh and says the session has gone", async () => {
     const signedOut = vi.fn();
     const stop = onAdminSignedOut(signedOut);

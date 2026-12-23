@@ -41,7 +41,8 @@ function serveSignIn() {
       return json(200, { ok: true, recoveryCodesLeft: 9 });
     }
 
-    return signedIn ? json(200, OWNER) : json(401, { error: { code: "UNAUTHENTICATED" } });
+    if (!signedIn) return json(401, { error: { code: "UNAUTHENTICATED" } });
+    return url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, OWNER);
   });
 }
 
@@ -197,13 +198,13 @@ describe("the owner's sign-in", () => {
     await user.type(screen.getByLabelText("Recovery code"), "7kq4-m2xd");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
 
     const verify = paths.indexOf("/api/admin/auth/verify");
     expect(bodies[verify]).toEqual({ code: "7kq4-m2xd" });
   });
 
-  it("says once on the dashboard how many recovery codes are left", async () => {
+  it("says once, wherever the owner lands, how many recovery codes are left", async () => {
     const user = userEvent.setup();
     serveSignIn();
 
@@ -212,10 +213,13 @@ describe("the owner's sign-in", () => {
     await reachCodeStep(user);
 
     await user.type(screen.getByLabelText("6-digit code"), "481902");
-    await screen.findByRole("heading", { name: "Dashboard" });
+    // Overview, not Account: the notice is in the frame, so it is said on
+    // whichever page the sign-in lands on.
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
 
-    expect(screen.getByText(/signed in with a recovery code/i)).toBeInTheDocument();
-    expect(screen.getByText(/You have 9 left/)).toBeInTheDocument();
+    expect(screen.getByText(/signed in with a recovery code/i)).toHaveTextContent(
+      "9 codes are left",
+    );
   });
 
   it("says nothing about recovery codes after an ordinary sign-in", async () => {
@@ -228,7 +232,8 @@ describe("the owner's sign-in", () => {
         // No recoveryCodesLeft: the server only sends it when one was spent.
         return json(200, { ok: true });
       }
-      return signedIn ? json(200, OWNER) : json(401, { error: { code: "UNAUTHENTICATED" } });
+      if (!signedIn) return json(401, { error: { code: "UNAUTHENTICATED" } });
+      return url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, OWNER);
     });
 
     renderAdmin();
@@ -236,9 +241,9 @@ describe("the owner's sign-in", () => {
     await reachCodeStep(user);
 
     await user.type(screen.getByLabelText("6-digit code"), "481902");
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
 
-    expect(screen.queryByText(/recovery code/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/signed in with a recovery code/i)).not.toBeInTheDocument();
   });
 
   /**

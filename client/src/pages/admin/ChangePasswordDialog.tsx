@@ -1,0 +1,140 @@
+import { useRef, useState, type FormEvent } from "react";
+import { CodeField } from "../../components/admin/CodeField";
+import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
+import { InfoNote } from "../../components/auth/InfoNote";
+import { PasswordField } from "../../components/auth/PasswordField";
+import { postChangePassword } from "../../features/admin/admin.api";
+import {
+  isImpersonal,
+  isLongEnough,
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+} from "../../features/admin/password-rules";
+import { useAccountAction } from "../../features/admin/useAccountAction";
+
+/**
+ * Changing the dashboard password.
+ *
+ * Three things, and the order on screen is the order of effort: the password
+ * they know, the one they are choosing, then the code they have to go and
+ * fetch. Putting the code first would mean it is thirty seconds stale by the
+ * time the rest is typed.
+ *
+ * It signs every other device out, which the note says before the button is
+ * pressed rather than afterwards — it is the main consequence of the action
+ * and the reason someone would be doing it in a hurry.
+ */
+export function ChangePasswordDialog({
+  email,
+  onClose,
+  onChanged,
+}: {
+  email: string;
+  onClose: () => void;
+  /** The number of other devices that were signed out. */
+  onChanged: (revokedSessions: number) => void;
+}) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [code, setCode] = useState("");
+  const [usingRecovery, setUsingRecovery] = useState(false);
+
+  const currentField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
+
+  const action = useAccountAction(() => {
+    setCode("");
+    codeField.current?.focus();
+  });
+
+  const longEnough = isLongEnough(next);
+  const impersonal = isImpersonal(next, email);
+  const codeReady = usingRecovery ? code.trim().length >= 9 : code.length === 6;
+  const ready = current.length > 0 && longEnough && impersonal && codeReady;
+
+  function submit(event: FormEvent): void {
+    event.preventDefault();
+    if (!ready) return;
+
+    void action.run(async () => {
+      const { revokedSessions } = await postChangePassword({
+        currentPassword: current,
+        newPassword: next,
+        code: code.trim(),
+      });
+      onChanged(revokedSessions);
+    });
+  }
+
+  const newPasswordError = next.length === 0 || (longEnough && impersonal)
+    ? undefined
+    : longEnough
+      ? "Don’t use your name or email address."
+      : `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`;
+
+  return (
+    <Dialog
+      title="Change password"
+      onClose={onClose}
+      initialFocus={currentField}
+      footer={
+        <>
+          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogPrimary
+            form="change-password"
+            pending={action.pending}
+            pendingLabel="Changing…"
+            disabled={!ready}
+          >
+            Change password
+          </DialogPrimary>
+        </>
+      }
+    >
+      <form id="change-password" onSubmit={submit} noValidate className="flex flex-col gap-4">
+        <PasswordField
+          id="current-password"
+          ref={currentField}
+          label="Current password"
+          autoComplete="current-password"
+          maxLength={MAX_PASSWORD_LENGTH}
+          value={current}
+          onChange={(event) => setCurrent(event.target.value)}
+          // An empty string marks the field without repeating the sentence
+          // the banner under the code is already saying.
+          error={action.failure?.badPassword ? "" : undefined}
+        />
+
+        <PasswordField
+          id="new-password"
+          label="New password"
+          autoComplete="new-password"
+          maxLength={MAX_PASSWORD_LENGTH}
+          placeholder={`At least ${String(MIN_PASSWORD_LENGTH)} characters`}
+          value={next}
+          onChange={(event) => setNext(event.target.value)}
+          error={newPasswordError}
+        />
+
+        <CodeField
+          id="change-password-code"
+          ref={codeField}
+          label="Code from your authenticator app"
+          value={code}
+          onChange={setCode}
+          error={action.failure?.message ?? null}
+          recovery={{
+            using: usingRecovery,
+            onToggle: () => {
+              setUsingRecovery((on) => !on);
+              setCode("");
+              action.clearFailure();
+            },
+          }}
+        />
+
+        <InfoNote flush>Every other device will be signed out.</InfoNote>
+      </form>
+    </Dialog>
+  );
+}

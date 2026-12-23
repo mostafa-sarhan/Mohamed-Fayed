@@ -29,6 +29,20 @@ export type AdminSessionValue = {
   recoveryNotice: number | null;
   noteRecoveryCodesLeft: (left: number) => void;
   dismissRecoveryNotice: () => void;
+  /**
+   * Why the owner is suddenly back at the door, when there is a reason worth
+   * telling them.
+   *
+   * Five wrong codes ends the session on the server, so the next thing the
+   * owner sees is the sign-in page with no explanation at all — which reads
+   * as the site having lost their session rather than as the thing they just
+   * did. In memory and shown once, like the recovery notice: a reload is a
+   * new visit and has nothing to say.
+   */
+  signOutNotice: string | null;
+  /** Drops the session and leaves a line for the sign-in page. */
+  endSession: (notice: string) => void;
+  dismissSignOutNotice: () => void;
 };
 
 export const AdminSessionContext = createContext<AdminSessionValue | null>(null);

@@ -2,10 +2,10 @@ import { useRef, useState, type FormEvent, type ReactNode, type RefObject } from
 import { AUTH_HEADING, AUTH_SUBHEADING } from "../../components/auth/auth-text";
 import { ERROR_TEXT } from "../../components/auth/field-styles";
 import { SubmitButton } from "../../components/auth/SubmitButton";
+import { QrImage, SecretKeyChip } from "../../components/admin/AuthenticatorKey";
 import { CodeInput } from "../../components/admin/CodeInput";
 import { PillButton } from "../../components/admin/PillButton";
 import { QrSheet } from "../../components/admin/QrSheet";
-import { keyGroups } from "../../components/admin/secret-key";
 import { StepProgress } from "../../components/admin/StepProgress";
 import { describeAdminError, isApiCode } from "../../features/admin/admin-errors";
 import type { TotpEnrolment } from "../../features/admin/admin.api";
@@ -152,37 +152,16 @@ export function SetupAuthenticatorStep({
         </DesktopStep>
 
         <DesktopStep number="2" title="Scan this code with the app">
-          <img
-            src={enrolment.qrDataUrl}
-            alt="QR code for your authenticator app"
-            width={180}
-            height={180}
-            // A white mat whatever the theme: a QR code is read by contrast,
-            // and an inverted one is a picture of a QR code that no camera
-            // will accept.
-            className="mt-3.5 rounded-[14px] border border-line bg-white p-2.5"
-          />
+          <div className="mt-3.5">
+            <QrImage src={enrolment.qrDataUrl} />
+          </div>
 
           <p className="mt-3.5 text-[13px] text-muted">
             Can&rsquo;t scan? Enter this key in the app instead:
           </p>
 
-          <div className="mt-2 flex items-center gap-2 rounded-[12px] bg-chip py-2 pl-4 pr-2">
-            {/* Four groups to a row. A real key is thirty-two characters and
-                has to wrap; left to itself it breaks wherever the width runs
-                out and strands a group or two on the second line. */}
-            <code className="grid flex-1 grid-cols-[repeat(4,max-content)] gap-x-2.5 gap-y-0.5 font-mono text-[13px] tracking-[0.06em] text-ink">
-              {keyGroups(enrolment.secret).map((group, index) => (
-                <span key={`${group}-${String(index)}`}>{group}</span>
-              ))}
-            </code>
-            <button
-              type="button"
-              onClick={() => void onCopy()}
-              className="h-8 flex-none cursor-pointer rounded-[8px] border-0 bg-transparent px-2.5 text-[13px] font-semibold text-muted transition-colors duration-200 hover:bg-line hover:text-ink"
-            >
-              {copied ? "Copied" : "Copy"}
-            </button>
+          <div className="mt-2">
+            <SecretKeyChip secret={enrolment.secret} />
           </div>
         </DesktopStep>
       </div>

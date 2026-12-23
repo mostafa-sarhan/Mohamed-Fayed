@@ -38,6 +38,11 @@ const client = createHttpClient({
    * be this broad; see the comment on its own rule.
    */
   shouldRetry: (path, error) => error.status === 401 && !neverRefreshes(path),
+
+  // The same rule again, and for the students it genuinely is the same
+  // question: the only 401 their API gives is a missing access token, so a
+  // 401 that outlives a refresh is a session that has ended.
+  endsSession: (path, error) => error.status === 401 && !neverRefreshes(path),
 });
 
 /**

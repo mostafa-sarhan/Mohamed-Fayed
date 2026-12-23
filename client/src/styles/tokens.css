@@ -29,6 +29,16 @@
   --accent-soft: rgba(255, 255, 255, 0.16);
   --shadow: rgba(17, 17, 16, 0.14);
   --scrim: rgba(255, 255, 255, 0.72);
+  /* The dashboard only. --canvas sits behind the panel and behind the phone
+     page; --soft is the tint on the authenticator row inside a card. */
+  --canvas: #f3f3f1;
+  --soft: #f8f8f6;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  /* Behind a dialog or the drawer. Not --scrim, which is a near-opaque wash
+     used to fade the page under the site's own overlays; this one is a dark
+     veil that leaves the page readable behind it. */
+  --overlay: rgba(17, 17, 16, 0.32);
   color-scheme: light;
 }
 
@@ -53,6 +63,11 @@
   --accent-soft: rgba(17, 17, 16, 0.1);
   --shadow: rgba(0, 0, 0, 0.55);
   --scrim: rgba(17, 17, 16, 0.72);
+  --canvas: #0a0a09;
+  --soft: #161614;
+  --ok: #47cd89;
+  --ok-bg: rgba(71, 205, 137, 0.12);
+  --overlay: rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }
 

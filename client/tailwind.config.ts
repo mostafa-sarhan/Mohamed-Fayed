@@ -35,6 +35,13 @@ const config: Config = {
         // Translucent wash on top of the accent (the button's arrow circle).
         "accent-soft": "var(--accent-soft)",
         scrim: "var(--scrim)",
+        // The dashboard's own: the ground behind its panel, the tint inside a
+        // card, the "On" pair, and the veil behind a dialog or the drawer.
+        canvas: "var(--canvas)",
+        soft: "var(--soft)",
+        ok: "var(--ok)",
+        "ok-bg": "var(--ok-bg)",
+        overlay: "var(--overlay)",
       },
       fontFamily: {
         sans: "var(--font-sans)",

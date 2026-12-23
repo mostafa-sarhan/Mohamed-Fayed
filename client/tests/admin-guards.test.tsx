@@ -22,6 +22,22 @@ const OWNER = {
   recoveryCodesLeft: 10,
 };
 
+const DEVICES = {
+  sessions: [
+    {
+      id: "s1",
+      device: "Chrome on macOS",
+      createdAt: "2026-12-21T09:00:00.000Z",
+      lastSeenAt: new Date().toISOString(),
+      isCurrent: true,
+    },
+  ],
+};
+
+/** The signed-in owner: the account, and the one device reading it. */
+const signedIn = (url: string): Response =>
+  url.endsWith("/account/sessions") ? json(200, DEVICES) : json(200, OWNER);
+
 function serve(handler: (url: string) => Response | Promise<Response>) {
   const paths: string[] = [];
 
@@ -76,15 +92,14 @@ describe("the dashboard guard", () => {
     expect(path).toBe("/admin/login");
   });
 
-  it("lets the owner in", async () => {
-    serve(() => json(200, OWNER));
+  it("lets the owner in, and lands on Overview", async () => {
+    serve(signedIn);
     renderAdmin("/admin");
 
-    await screen.findByRole("heading", { name: "Dashboard" });
-    // Not just anywhere on the page: the brand in the header says the same
-    // words, and finding that would prove nothing.
-    expect(screen.getByText(/^Signed in as/)).toHaveTextContent("Signed in as Mohamed Fayed.");
-    expect(screen.getByText("owner@example.com")).toBeInTheDocument();
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
+    expect(path).toBe("/admin");
+    // The sidebar is there, with the owner in its footer.
+    expect(screen.getByRole("navigation", { name: "Dashboard" })).toBeInTheDocument();
   });
 
   /**
@@ -117,49 +132,50 @@ describe("the dashboard guard", () => {
     });
 
     renderAdmin("/admin");
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
   });
 
   it("offers Try again rather than signing the owner out when the server is down", async () => {
     const user = userEvent.setup();
 
     let down = true;
-    serve(() => (down ? json(503, { error: { code: "UNAVAILABLE" } }) : json(200, OWNER)));
+    serve((url) => (down ? json(503, { error: { code: "UNAVAILABLE" } }) : signedIn(url)));
 
     renderAdmin("/admin");
 
     await screen.findByRole("heading", { name: "Can’t reach the server" });
     expect(screen.getByText(/haven’t been signed out/i)).toBeInTheDocument();
-    // Still on the dashboard's address: nothing concluded, nothing redirected.
+    // Still on the page it was asked for: nothing concluded, and in
+    // particular nothing redirected to the sign-in page.
     expect(path).toBe("/admin");
 
     down = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
   });
 
   it("keeps a signed-in owner off the sign-in page", async () => {
-    serve(() => json(200, OWNER));
+    serve(signedIn);
     renderAdmin("/admin/login");
 
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
     expect(path).toBe("/admin");
   });
 
   it("signs out and goes back to the sign-in page", async () => {
     const user = userEvent.setup();
 
-    let signedIn = true;
+    let live = true;
     const paths = serve((url) => {
       if (url.endsWith("/auth/logout")) {
-        signedIn = false;
+        live = false;
         return json(200, { ok: true });
       }
-      return signedIn ? json(200, OWNER) : json(401, { error: { code: "UNAUTHENTICATED" } });
+      return live ? signedIn(url) : json(401, { error: { code: "UNAUTHENTICATED" } });
     });
 
     renderAdmin("/admin");
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
 
@@ -168,18 +184,18 @@ describe("the dashboard guard", () => {
   });
 
   it("sends an unknown admin path to the dashboard", async () => {
-    serve(() => json(200, OWNER));
-    renderAdmin("/admin/settings/billing");
+    serve(signedIn);
+    renderAdmin("/admin/nowhere/at/all");
 
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
     expect(path).toBe("/admin");
   });
 
   it("asks search engines to leave these pages out", async () => {
-    serve(() => json(200, OWNER));
+    serve(signedIn);
     const view = renderAdmin("/admin");
 
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
     expect(document.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex");
 
     view.unmount();
@@ -187,10 +203,10 @@ describe("the dashboard guard", () => {
   });
 
   it("never asks the students' API who is signed in", async () => {
-    const paths = serve(() => json(200, OWNER));
+    const paths = serve(signedIn);
     renderAdmin("/admin");
 
-    await screen.findByRole("heading", { name: "Dashboard" });
+    await screen.findByRole("heading", { level: 1, name: "Overview" });
 
     // /api/auth/me is the students' session. Nothing on the owner's pages has
     // any business asking for it, and `AuthProvider` is not mounted here.

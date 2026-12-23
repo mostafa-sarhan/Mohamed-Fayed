@@ -30,7 +30,8 @@ type Step = "password" | "code" | "recovery";
 export function AdminLoginPage() {
   usePageTitle("Sign in to your dashboard");
 
-  const { reload, noteRecoveryCodesLeft } = useAdminSession();
+  const { reload, noteRecoveryCodesLeft, signOutNotice, dismissSignOutNotice } =
+    useAdminSession();
 
   // Resumes the code step after a reload — which is what a phone does when it
   // comes back from the authenticator app. Only a timestamp is stored: the
@@ -45,6 +46,19 @@ export function AdminLoginPage() {
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+
+  /**
+   * Why the owner is here, when something sent them.
+   *
+   * Five wrong codes on the Account page ends the session, and without a
+   * word the sign-in page reads as the site having lost it rather than as
+   * the thing they just did. Read once into local state and forgotten in
+   * the provider, so a reload is a new visit with nothing to say.
+   */
+  const [arrivalNotice] = useState(signOutNotice);
+  useEffect(() => {
+    if (signOutNotice !== null) dismissSignOutNotice();
+  }, [signOutNotice, dismissSignOutNotice]);
 
   const heading = useRef<HTMLHeadingElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
@@ -169,7 +183,7 @@ export function AdminLoginPage() {
         <p className={AUTH_SUBHEADING}>For the course owner only.</p>
 
         <form onSubmit={(event) => void submitPassword(event)} noValidate className="mt-8">
-          <ErrorBanner message={message} />
+          <ErrorBanner message={message ?? arrivalNotice} />
 
           <TextField
             id="admin-email"
