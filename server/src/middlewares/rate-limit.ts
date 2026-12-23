@@ -119,10 +119,23 @@ export const RATE_LIMITS = {
   /* -- the owner's two-step sign-in -------------------------------------- */
 
   /**
-   * Per account. There is exactly one admin account, so "per account" and
-   * "per attacker" are the same bucket here, and five password tries a
-   * quarter-hour is the right number for a password nobody should be
-   * guessing.
+   * Per account, and separately per device the account already knows. Five
+   * password tries a quarter-hour is the right number for a password nobody
+   * should be guessing.
+   *
+   * Why the second bucket: there is exactly one admin account and its
+   * address is on the website, so a limit keyed on the address alone is a
+   * lockout tool. Anyone willing to send five wrong passwords every fifteen
+   * minutes could keep the owner out of their own dashboard indefinitely —
+   * and from any address, so the per-IP limit above does not help.
+   *
+   * A device the account has signed in from before — a row in
+   * `AdminKnownDevice`, written only after a sign-in that succeeded — gets
+   * its own bucket of the same size. The `did` cookie is no credential and
+   * buys nothing by itself: forging one, or arriving with a fresh one, falls
+   * back to the account's shared bucket. So the owner's own laptop keeps
+   * working while a stranger's guessing is still counted and still stopped
+   * at five.
    *
    * Note what this does *not* key on: the IP. Locking the dashboard to an
    * address would be no protection (an attacker changes address) and real
@@ -309,10 +322,25 @@ export const adminSetupTokenLimiter = makeLimiter(RATE_LIMITS.adminSetupPerToken
 
 export const adminLoginIpLimiter = makeLimiter(RATE_LIMITS.adminLoginPerIp, ipKey);
 
-/** Per account, by the address on the form — the only admin account there is. */
+/**
+ * Per account, by the address on the form — and per device, when the account
+ * knows the device.
+ *
+ * Keyed on the address alone this is a lockout tool: the owner's email is on
+ * their own website, and five wrong passwords a quarter of an hour from
+ * anywhere would keep them out of their dashboard for as long as somebody
+ * cared to keep typing. A device the account has signed in from before gets
+ * its own bucket of the same size, so the owner's own machine still works
+ * while a stranger's guesses are still counted and still stopped.
+ *
+ * `identifyKnownAdminDevice` does the lookup, in front of this.
+ */
 export const adminLoginAccountLimiter = makeLimiter(RATE_LIMITS.adminLoginPerAccount, (req) => {
   const email = emailOf(req);
-  return email === undefined ? undefined : `admin:${email}`;
+  if (email === undefined) return undefined;
+
+  const device = req.knownAdminDeviceHash;
+  return device === undefined ? `admin:${email}` : `admin:${email}:${device}`;
 });
 
 export const adminVerifyIpLimiter = makeLimiter(RATE_LIMITS.adminVerifyPerIp, ipKey);

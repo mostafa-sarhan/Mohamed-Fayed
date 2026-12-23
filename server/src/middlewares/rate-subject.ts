@@ -1,8 +1,10 @@
+import { Role } from "@prisma/client";
 import type { RequestHandler } from "express";
 import { prisma } from "../config/prisma.js";
 import {
   ADMIN_CHALLENGE_COOKIE,
   DEVICE_CHALLENGE_COOKIE,
+  DEVICE_COOKIE,
   readCookie,
   REFRESH_COOKIE,
 } from "../lib/cookies.js";
@@ -82,5 +84,42 @@ export const identifyAdminChallenge: RequestHandler = async (req, _res, next) =>
   });
 
   if (challenge) req.rateSubject = challenge.userId;
+  next();
+};
+
+/**
+ * Marks a sign-in that comes from a device this account already knows.
+ *
+ * The problem it solves: a limit keyed on the email alone is a way to lock
+ * the owner out of their own dashboard. The address is on the website, and
+ * five wrong passwords every quarter of an hour — from anywhere, by anyone —
+ * is enough to keep the one person who needs to get in from getting in.
+ *
+ * A device the account has signed in from before is given a bucket of its
+ * own, with the same allowance. Everyone else keeps sharing the account's
+ * bucket, so the limit still bites exactly where guessing happens. The
+ * cookie is no credential, which is why it buys nothing on its own: it has
+ * to match a row this account wrote on a sign-in that already succeeded.
+ *
+ * Runs after the per-IP guard, so a flood is turned away before it costs a
+ * database lookup. Silent about what it finds, for the usual reason: the
+ * answer must not depend on whether the address or the device was
+ * recognised.
+ */
+export const identifyKnownAdminDevice: RequestHandler = async (req, _res, next) => {
+  const deviceId = readCookie(req.cookies, DEVICE_COOKIE);
+  if (!deviceId) return next();
+
+  const body = req.body as { email?: unknown } | undefined;
+  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : undefined;
+  if (!email) return next();
+
+  const deviceIdHash = hashOpaqueToken(deviceId);
+  const known = await prisma.adminKnownDevice.findFirst({
+    where: { deviceIdHash, user: { email, role: Role.OWNER } },
+    select: { id: true },
+  });
+
+  if (known) req.knownAdminDeviceHash = deviceIdHash;
   next();
 };

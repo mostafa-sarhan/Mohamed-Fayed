@@ -53,6 +53,20 @@ of whenever a token happens to expire.
 | GET | `/api/admin/account/sessions` | `requireAdmin` |
 | DELETE | `/api/admin/account/sessions/:id` | `requireAdmin` |
 | POST | `/api/admin/account/sessions/revoke-others` | `requireAdmin` |
+| GET | `/api/admin/students` | `requireAdmin` |
+| GET | `/api/admin/students/export` | `requireAdmin` |
+| GET | `/api/admin/students/:id` | `requireAdmin` |
+| POST | `/api/admin/students/:id/access` | `requireAdmin` |
+| POST | `/api/admin/students/:id/access/revoke` | `requireAdmin` |
+| POST | `/api/admin/students/:id/suspend` | `requireAdmin` |
+| POST | `/api/admin/students/:id/unsuspend` | `requireAdmin` |
+| POST | `/api/admin/students/:id/devices/reset` | `requireAdmin` |
+| DELETE | `/api/admin/students/:id/devices/:sessionId` | `requireAdmin` |
+
+Only `STUDENT` accounts are reachable under `/students`: the owner's own id
+and an id that does not exist give the same 404, so the route cannot be used
+to find out who is an admin. `/export` is declared before `/:id` so it is not
+read as a student id.
 
 Every write also passes the Origin check. Register, login, Google, refresh,
 resolve and `/me` answer with the same user object:
@@ -178,11 +192,13 @@ agent, and one of `REFUSED`, `RESOLVED`, `COOLDOWN`. It is written outside the
 transaction that produced it, because a refusal rolls its transaction back and
 the record that it happened has to survive that.
 
-`getDeviceStats` and `listUsersByDeviceUsage` read sessions and attempts
-together, because an account being passed around shows up as refusals, not
-sessions — the limit is exactly what stopped those sessions existing.
-`resetDevices` clears an account's devices and its cooldown for support. None
-of the three is on a route yet; the owner's screens come later.
+The students module counts sessions and attempts together, because an account
+being passed around shows up as refusals rather than sessions — the limit is
+exactly what stopped those sessions existing. It counts a session by its
+`lastSeenAt`: the question is which devices have been *used* lately, and a
+phone signed in last year and opened this morning is one of them.
+`resetDevices` clears an account's devices and its cooldown, and the owner's
+student page is what calls it.
 
 ## Passwords
 
@@ -293,9 +309,24 @@ numbers are set where only a flood reaches them.
 | `/verify-email` | — | 100 per hour, per IP |
 | `/reset-password` | — | 60 per hour, per IP |
 | `/admin/setup/*` | 30 per hour, **per setup token** | 60 per hour, per IP |
-| `/admin/auth/login` | 5 per 15 min, **per account** | 60 per 15 min, per IP |
+| `/admin/auth/login` | 5 per 15 min, **per account** — and a separate 5 per 15 min for each device the account already knows | 60 per 15 min, per IP |
 | `/admin/auth/verify` | 10 per 15 min, **per account**, and 5 attempts per challenge | 60 per 15 min, per IP |
 | `/admin/account/*` (the routes that take a code) | 5 wrong codes per 15 min, **per account** | — |
+
+The second bucket on `/admin/auth/login` exists because the first one, alone,
+is a way to lock the owner out. There is one admin account, its address is on
+the owner's own website, and five wrong passwords every quarter of an hour —
+from any address, so the per-IP limit does not help — would keep the one
+person who needs the dashboard out of it for as long as somebody kept typing.
+
+A device with a row in `AdminKnownDevice`, which is only ever written after a
+sign-in that succeeded, is counted in a bucket of its own. The `did` cookie is
+no credential and buys nothing by itself: a forged one, a fresh one, or one
+belonging to another account all fall back to the shared bucket. The answer is
+identical either way — the same 401 for a wrong password, the same 429 when a
+bucket is spent — so this cannot be used to find out whether an address or a
+device is known. `identifyKnownAdminDevice` does the lookup, after the per-IP
+guard so that a flood is turned away before it costs a query.
 
 The last row is not in `RATE_LIMITS`, because it is not that kind of limit:
 it counts failures rather than requests, it has to survive a restart, and it
@@ -735,17 +766,29 @@ that no longer works.
 
 ## What calls this
 
-The owner's setup and sign-in screens do: `/admin/setup`, `/admin/login` and
-`/admin`, each loaded on demand so a student never downloads them. They keep
-their own session, separate from the student one, and their own refresh: a
-browser can hold both at once, which is why the guard answers 404 rather than
-401 to a signed-in student, and why the client tries one refresh on a 404 from
-`/admin/account` before deciding the owner is signed out.
+The owner's dashboard, all of it loaded on demand so a student never downloads
+it: `/admin/setup` and `/admin/login` at the door, and the sections behind it.
+It keeps its own session, separate from the student one, and its own refresh:
+a browser can hold both at once, which is why the guard answers 404 rather
+than 401 to a signed-in student, and why the client tries one refresh on a 404
+from `/admin/account` before deciding the owner is signed out.
+
+`/admin/account` is the owner's own security screen — the password, the
+recovery codes, moving to a new phone, and the devices the owner is signed in
+on. Every action there spends a code, which is what the rate limit above is
+counting.
+
+`/admin/students` is the other side of the same machinery: the owner looking
+at a student's devices rather than their own. It reads `getDeviceStats` and
+reuses `resetDevices`, passing the real request origin so the audit row says
+where the reset came from. See the Students section of the top-level
+[README.md](../../README.md).
 
 ## Not built yet
 
-The dashboard itself — everything above is the API its screens will call. The
-owner's account-security and device screens are not built either, though the
-service functions they will call — `getDeviceStats`, `listUsersByDeviceUsage`,
-`resetDevices` — are, and are tested. `requireVerifiedEmail` is written and
-tested but not mounted; checkout is what will use it.
+Payments, the course, coupons, the home page and settings: each has its
+address and its page in the frame, and nothing behind it yet.
+`requireVerifiedEmail` is written and tested but not mounted; checkout is what
+will use it. `listUsersByDeviceUsage` is written and tested, and the students
+list uses its own query instead — the list needs the same count joined to a
+page of students, which that function does not do.

@@ -1,8 +1,11 @@
+import type { Request, Response } from "express";
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
+import { errorHandler } from "../src/middlewares/error-handler.js";
+import { AppError } from "../src/utils/app-error.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import { createUser, errorOf, resetDatabase, VALID_PASSWORD } from "./setup/helpers.js";
 
@@ -98,5 +101,54 @@ describe("hardening", () => {
 
     expect(res.status).toBe(404);
     expect(errorOf(res).code).toBe("NOT_FOUND");
+  });
+});
+
+/* -- failing after the answer has started ---------------------------------- */
+
+describe("an error raised mid-response", () => {
+  /**
+   * A streamed answer that fails halfway has already sent its status line.
+   * Calling `res.json` on top of it throws ERR_HTTP_HEADERS_SENT, which buries
+   * the real failure under a second one. Handing the error to Express instead
+   * lets its final handler close the connection, which is what tells the
+   * browser the download it is holding is not a whole file.
+   */
+  it("hands the error on rather than writing a second answer", () => {
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const json = vi.fn();
+    const status = vi.fn().mockReturnValue({ json });
+    const next = vi.fn();
+
+    const res = { headersSent: true, status, json } as unknown as Response;
+    const failure = new Error("the database went away mid-stream");
+
+    errorHandler(failure, {} as Request, res, next);
+
+    // Nothing is written on top of what the client already has...
+    expect(json).not.toHaveBeenCalled();
+    expect(status).not.toHaveBeenCalled();
+    // ...it goes to Express, which closes the connection...
+    expect(next).toHaveBeenCalledWith(failure);
+    // ...and it is still logged, because it is still a bug.
+    expect(quiet).toHaveBeenCalled();
+
+    quiet.mockRestore();
+  });
+
+  it("still answers normally when nothing has been sent yet", () => {
+    const json = vi.fn();
+    const status = vi.fn().mockReturnValue({ json });
+    const next = vi.fn();
+
+    const res = { headersSent: false, status, json } as unknown as Response;
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    errorHandler(new AppError(409, "NOPE", "No."), {} as Request, res, next);
+
+    expect(status).toHaveBeenCalledWith(409);
+    expect(next).not.toHaveBeenCalled();
+    quiet.mockRestore();
   });
 });

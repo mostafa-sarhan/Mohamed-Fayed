@@ -1,6 +1,6 @@
-import { Role, UserStatus, type User } from "@prisma/client";
+import { UserStatus, type User } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
-import { writeAuditLog } from "../../lib/audit.js";
+import { writeAuditLog, type RequestOrigin } from "../../lib/audit.js";
 import type { Device } from "../../lib/device.js";
 import {
   activeSessions,
@@ -233,111 +233,24 @@ export async function resolveDeviceLimit(
   return result;
 }
 
-/* -- for the owner's screens, which do not exist yet ---------------------- */
-
-export type DeviceStats = {
-  /** Distinct devices seen, whether they got a session or were turned away. */
-  distinctDevices: number;
-  refusedAttempts: number;
-  lastAttemptAt: Date | null;
-};
-
-function since(days: number): Date {
-  return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-}
+/* -- resetting an account, for the owner --------------------------------- */
 
 /**
- * How many devices one account has been used from lately.
+ * Clears an account's devices and its cooldown.
  *
- * Counts sessions and refused attempts together on purpose: an account being
- * passed around shows up as refusals, not sessions, because the limit is
- * exactly what stopped those sessions existing.
+ * Both halves matter and the second is the one people forget: revoking the
+ * sessions alone leaves the seven-day wait running, so the student is signed
+ * out *and* unable to sign in on a new device — the opposite of the help
+ * being offered.
+ *
+ * Reached from the owner's student page, which passes the real request
+ * origin; the default is for a call from a script, where there is none.
  */
-export async function getDeviceStats(userId: string, sinceDays = 30): Promise<DeviceStats> {
-  const from = since(sinceDays);
-
-  const [sessions, attempts, refusedAttempts, latest] = await Promise.all([
-    prisma.session.findMany({
-      where: { userId, createdAt: { gte: from } },
-      select: { deviceId: true },
-      distinct: ["deviceId"],
-    }),
-    prisma.deviceAttempt.findMany({
-      where: { userId, createdAt: { gte: from } },
-      select: { deviceId: true },
-      distinct: ["deviceId"],
-    }),
-    prisma.deviceAttempt.count({ where: { userId, createdAt: { gte: from }, outcome: "REFUSED" } }),
-    prisma.deviceAttempt.findFirst({
-      where: { userId, createdAt: { gte: from } },
-      orderBy: { createdAt: "desc" },
-      select: { createdAt: true },
-    }),
-  ]);
-
-  const distinct = new Set([
-    ...sessions.map((row) => row.deviceId),
-    ...attempts.map((row) => row.deviceId),
-  ]);
-
-  return {
-    distinctDevices: distinct.size,
-    refusedAttempts,
-    lastAttemptAt: latest?.createdAt ?? null,
-  };
-}
-
-export type DeviceUsageRow = {
-  userId: string;
-  email: string;
-  name: string;
-  distinctDevices: number;
-  refusedAttempts: number;
-  lastAttemptAt: Date | null;
-};
-
-/**
- * The accounts used from the most devices, for the owner's suspicious-devices
- * view. Not on a route yet — the admin side comes later.
- */
-export async function listUsersByDeviceUsage(options: {
-  sinceDays?: number;
-  minDistinctDevices?: number;
-} = {}): Promise<DeviceUsageRow[]> {
-  const from = since(options.sinceDays ?? 30);
-  const minimum = options.minDistinctDevices ?? DEVICE_LIMIT + 1;
-
-  // One pass over both tables: a device that was refused never became a
-  // session, so neither table alone is the answer.
-  return prisma.$queryRaw<DeviceUsageRow[]>`
-    SELECT
-      u."id"    AS "userId",
-      u."email" AS "email",
-      u."name"  AS "name",
-      COUNT(DISTINCT seen."deviceId")::int AS "distinctDevices",
-      COALESCE(SUM(CASE WHEN seen."outcome" = 'REFUSED' THEN 1 ELSE 0 END), 0)::int
-        AS "refusedAttempts",
-      MAX(seen."attemptAt") AS "lastAttemptAt"
-    FROM (
-      SELECT "userId", "deviceId", NULL::text AS "outcome", NULL::timestamp AS "attemptAt"
-      FROM "Session" WHERE "createdAt" >= ${from}
-      UNION ALL
-      SELECT "userId", "deviceId", "outcome"::text, "createdAt"
-      FROM "DeviceAttempt" WHERE "createdAt" >= ${from}
-    ) AS seen
-    JOIN "User" u ON u."id" = seen."userId"
-    WHERE u."role" = ${Role.STUDENT}::"Role"
-    GROUP BY u."id", u."email", u."name"
-    HAVING COUNT(DISTINCT seen."deviceId") >= ${minimum}
-    ORDER BY "distinctDevices" DESC, "refusedAttempts" DESC
-  `;
-}
-
-/**
- * Clears an account's devices and its cooldown, for support to use when
- * someone is genuinely locked out. Not on a route yet.
- */
-export async function resetDevices(userId: string, actorId: string): Promise<number> {
+export async function resetDevices(
+  userId: string,
+  actorId: string,
+  origin: RequestOrigin = {},
+): Promise<number> {
   const revoked = await prisma.$transaction(async (tx) => {
     const result = await tx.session.updateMany({
       where: { ...activeSessions(userId), revokedAt: null },
@@ -354,7 +267,7 @@ export async function resetDevices(userId: string, actorId: string): Promise<num
     targetType: "User",
     targetId: userId,
     meta: { revokedSessions: revoked },
-    origin: {},
+    origin,
   });
 
   return revoked;

@@ -420,3 +420,107 @@ describe("the owner at the students' door", () => {
     expect(res.status).toBe(401);
   });
 });
+
+/* -- being kept out of your own account ------------------------------------ */
+
+describe("the per-account sign-in limit", () => {
+  /**
+   * Keyed on the email alone, this limit is a way to lock the owner out.
+   * The address is on the website; five wrong passwords every quarter of an
+   * hour, from anywhere, and the one person who needs to get in cannot.
+   *
+   * A device this account has signed in from before gets a bucket of its
+   * own. Everyone else keeps sharing the account's, so the limit still bites
+   * where the guessing actually happens.
+   */
+  const KNOWN_DEVICE = "device-the-owner-uses";
+
+  async function remember(userId: string, deviceId: string): Promise<void> {
+    await prisma.adminKnownDevice.create({
+      data: {
+        userId,
+        deviceIdHash: hashOpaqueToken(deviceId),
+        label: "Chrome on Mac",
+      },
+    });
+  }
+
+  const loginFrom = (email: string, password: string, deviceId?: string) => {
+    const call = request(app).post("/api/admin/auth/login");
+    if (deviceId !== undefined) call.set("Cookie", `did=${deviceId}`);
+    return call.send({ email, password });
+  };
+
+  async function useUpTheSharedBucket(email: string): Promise<void> {
+    for (let n = 0; n < RATE_LIMITS.adminLoginPerAccount.limit; n += 1) {
+      await loginFrom(email, "not the password");
+    }
+  }
+
+  it("lets a known device in after a stranger has used up the shared bucket", async () => {
+    const owner = await setUpOwner();
+    await remember(owner.user.id, KNOWN_DEVICE);
+
+    await useUpTheSharedBucket(owner.user.email);
+
+    // The stranger is now locked out, as they should be.
+    expect((await loginFrom(owner.user.email, ADMIN_PASSWORD)).status).toBe(429);
+
+    // The owner, at their own desk, is not.
+    const res = await loginFrom(owner.user.email, ADMIN_PASSWORD, KNOWN_DEVICE);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ step: "code" });
+  });
+
+  it("still holds a known device to five tries", async () => {
+    const owner = await setUpOwner();
+    await remember(owner.user.id, KNOWN_DEVICE);
+
+    for (let n = 0; n < RATE_LIMITS.adminLoginPerAccount.limit; n += 1) {
+      const res = await loginFrom(owner.user.email, "wrong", KNOWN_DEVICE);
+      expect(res.status).toBe(401);
+    }
+
+    // A stolen laptop is not an unlimited supply of guesses.
+    expect((await loginFrom(owner.user.email, ADMIN_PASSWORD, KNOWN_DEVICE)).status).toBe(429);
+  });
+
+  it("gives a made-up device cookie no extra tries at all", async () => {
+    const owner = await setUpOwner();
+    await remember(owner.user.id, KNOWN_DEVICE);
+
+    await useUpTheSharedBucket(owner.user.email);
+
+    // A fresh cookie, and one that is simply invented: both share the
+    // account's bucket, which is spent.
+    expect((await loginFrom(owner.user.email, ADMIN_PASSWORD, "brand-new-device")).status).toBe(429);
+    expect((await loginFrom(owner.user.email, ADMIN_PASSWORD, KNOWN_DEVICE + "x")).status).toBe(429);
+  });
+
+  it("gives a device belonging to another account no help either", async () => {
+    const owner = await setUpOwner();
+    const other = await createUser({ email: "someone-else@example.com" });
+    await remember(other.id, KNOWN_DEVICE);
+
+    await useUpTheSharedBucket(owner.user.email);
+
+    expect((await loginFrom(owner.user.email, ADMIN_PASSWORD, KNOWN_DEVICE)).status).toBe(429);
+  });
+
+  /** Telling the two apart would turn this into a way to enumerate devices. */
+  it("answers a wrong password the same way whichever device asks", async () => {
+    const owner = await setUpOwner();
+    await remember(owner.user.id, KNOWN_DEVICE);
+
+    const known = await loginFrom(owner.user.email, "wrong", KNOWN_DEVICE);
+    const stranger = await loginFrom(owner.user.email, "wrong", "some-other-device");
+    const unknownAccount = await loginFrom("nobody@example.com", "wrong", KNOWN_DEVICE);
+
+    expect(known.status).toBe(401);
+    expect(stranger.status).toBe(401);
+    expect(unknownAccount.status).toBe(401);
+    expect(new Set([known, stranger, unknownAccount].map((r) => JSON.stringify(r.body))).size).toBe(
+      1,
+    );
+  });
+});

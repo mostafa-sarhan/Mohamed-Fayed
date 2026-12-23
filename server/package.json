@@ -19,7 +19,8 @@
     "prisma:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "admin:setup": "tsx src/db/admin-setup.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "db:demo": "tsx src/db/demo.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",

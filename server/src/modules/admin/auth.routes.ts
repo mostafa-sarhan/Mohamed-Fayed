@@ -6,7 +6,10 @@ import {
   adminVerifyIpLimiter,
   refreshIpLimiter,
 } from "../../middlewares/rate-limit.js";
-import { identifyAdminChallenge } from "../../middlewares/rate-subject.js";
+import {
+  identifyAdminChallenge,
+  identifyKnownAdminDevice,
+} from "../../middlewares/rate-subject.js";
 import { validate } from "../../middlewares/validate.js";
 import * as auth from "./auth.controller.js";
 import { adminLoginSchema, adminVerifySchema } from "./auth.schema.js";
@@ -23,6 +26,9 @@ export const adminAuthRoutes = Router();
 adminAuthRoutes.post(
   "/login",
   adminLoginIpLimiter,
+  // After the per-IP guard, so a flood costs no database lookup, and before
+  // the per-account limit, which reads what it finds.
+  identifyKnownAdminDevice,
   adminLoginAccountLimiter,
   validate({ body: adminLoginSchema }),
   auth.login,

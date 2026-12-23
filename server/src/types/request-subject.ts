@@ -9,6 +9,17 @@ declare module "express-serve-static-core" {
      * so the cheap per-IP flood guard can run before it.
      */
     rateSubject?: string;
+
+    /**
+     * Set when the `did` cookie names a device this admin account has signed
+     * in from before. The sign-in limiter gives such a device a bucket of
+     * its own, so that filling the account's shared bucket cannot keep the
+     * owner out of their own dashboard.
+     *
+     * The hash, not the id: it is only ever used as part of a key, and there
+     * is no reason for the raw cookie to travel any further than the lookup.
+     */
+    knownAdminDeviceHash?: string;
   }
 }
 

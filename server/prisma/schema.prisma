@@ -299,6 +299,16 @@ model Session {
   @@index([userId, revokedAt])
   @@index([userId, deviceId])
   @@index([expiresAt])
+  // The owner's student list asks "which accounts were used from four or more
+  // devices in the last thirty days" on every page load, which is a time range
+  // over every session there has ever been. Without this it is a sequential
+  // scan of a table that grows with every sign-in: measurably so at 40,000
+  // rows, and the table only goes one way.
+  //
+  // By `lastSeenAt`, not `createdAt`: the question is which devices have been
+  // *used* in the window, and a phone signed in last year and opened this
+  // morning is one of them.
+  @@index([lastSeenAt])
 }
 
 /// A one-time link sent by email. Only the hash is stored; the plain token
@@ -535,8 +545,15 @@ model Enrollment {
   source       EnrollmentSource
   /// The admin who granted it, for a manual grant.
   grantedById  String?
+  /// Why the owner gave this away, for a grant with no payment behind it.
+  /// A paid enrolment keeps its reference on the payment instead.
+  note         String?
   revokedAt    DateTime?
   revokeReason String?
+  /// When access was last given. Not `createdAt`: an enrolment that was
+  /// revoked and granted again is restored on this same row, and the owner
+  /// needs the date it came back, not the date it first existed.
+  grantedAt    DateTime         @default(now())
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 

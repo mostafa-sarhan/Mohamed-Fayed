@@ -32,7 +32,24 @@ function clientErrorFrom(err: unknown): { status: number; code: string; message:
 }
 
 /** The single place that shapes an error response. */
-export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (err, _req, res, next) => {
+  /*
+   * Nothing can be said once the answer has started.
+   *
+   * A streamed response — the students CSV is the one that exists today —
+   * has sent its status line and some of its body before anything can go
+   * wrong. Calling `res.json` then throws ERR_HTTP_HEADERS_SENT, burying the
+   * real failure under a second one, and leaves the client holding what
+   * looks like a complete file. Handing the error to Express instead lets
+   * its final handler destroy the connection, which is how a half-written
+   * download is supposed to announce itself.
+   */
+  if (res.headersSent) {
+    console.error("Unhandled error after the response began:", err);
+    next(err);
+    return;
+  }
+
   if (err instanceof ZodError) {
     const body: ErrorBody = {
       error: {

@@ -653,74 +653,13 @@ describe("what gets recorded", () => {
   });
 });
 
-describe("the owner's device figures", () => {
-  it("counts devices from sessions and refusals together", async () => {
-    const user = await createUser({ email: "stats@example.com" });
-    await createSession(user.id, LAPTOP);
-    await createSession(user.id, PHONE);
-    await loginFrom(user.email, TABLET);
-    await loginFrom(user.email, "device-fourth");
-
-    const stats = await devicesService.getDeviceStats(user.id);
-
-    // Two that got sessions, two that were turned away.
-    expect(stats.distinctDevices).toBe(4);
-    expect(stats.refusedAttempts).toBe(2);
-    expect(stats.lastAttemptAt).toBeInstanceOf(Date);
-  });
-
-  it("ignores anything older than the window", async () => {
-    const user = await createUser({ email: "window@example.com" });
-    const old = await createSession(user.id, "device-ancient");
-    await prisma.session.update({
-      where: { id: old.id },
-      data: { createdAt: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) },
-    });
-    await createSession(user.id, LAPTOP);
-
-    expect((await devicesService.getDeviceStats(user.id, 30)).distinctDevices).toBe(1);
-    expect((await devicesService.getDeviceStats(user.id, 120)).distinctDevices).toBe(2);
-  });
-
-  it("is empty for an account nobody has touched", async () => {
-    const user = await createUser({ email: "quiet@example.com" });
-    const stats = await devicesService.getDeviceStats(user.id);
-    expect(stats).toEqual({ distinctDevices: 0, refusedAttempts: 0, lastAttemptAt: null });
-  });
-
-  it("lists the accounts used from the most devices", async () => {
-    const busy = await createUser({ email: "busy@example.com" });
-    await createSession(busy.id, LAPTOP);
-    await createSession(busy.id, PHONE);
-    await loginFrom(busy.email, TABLET);
-    await loginFrom(busy.email, "device-fourth");
-
-    const normal = await createUser({ email: "normal@example.com" });
-    await createSession(normal.id, LAPTOP);
-    await createSession(normal.id, PHONE);
-
-    const rows = await devicesService.listUsersByDeviceUsage({ minDistinctDevices: 3 });
-
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.userId).toBe(busy.id);
-    expect(rows[0]?.email).toBe(busy.email);
-    expect(rows[0]?.distinctDevices).toBe(4);
-    expect(rows[0]?.refusedAttempts).toBe(2);
-    expect(rows[0]?.lastAttemptAt).toBeInstanceOf(Date);
-
-    // The ordinary account appears once the bar is lowered to its level.
-    const everyone = await devicesService.listUsersByDeviceUsage({ minDistinctDevices: 2 });
-    expect(everyone.map((row) => row.email).sort()).toEqual([busy.email, normal.email]);
-  });
-
-  it("leaves the owner out of the suspicious list", async () => {
-    const owner = await createUser({ email: "theowner@example.com", role: Role.OWNER });
-    for (const device of [LAPTOP, PHONE, TABLET, "device-fourth"]) {
-      await createSession(owner.id, device);
-    }
-
-    expect(await devicesService.listUsersByDeviceUsage({ minDistinctDevices: 3 })).toEqual([]);
-  });
+describe("resetting an account for a student", () => {
+  /*
+   * The device-sharing figures the owner reads now live with the students
+   * module, which asks the same question with one threshold and one window.
+   * The tests that covered them moved to `admin.students.test.ts`; what is
+   * left here is resetting an account, which is this module's own.
+   */
 
   it("clears every device and the cooldown when support resets an account", async () => {
     const user = await createUser({ email: "reset@example.com" });

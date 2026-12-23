@@ -3,6 +3,7 @@ import { requireAdmin } from "../../middlewares/require-admin.js";
 import { adminAccountRoutes } from "./account.routes.js";
 import { adminAuthRoutes } from "./auth.routes.js";
 import { adminSetupRoutes } from "./setup.routes.js";
+import { adminStudentRoutes } from "./students.routes.js";
 
 /**
  * Everything under /api/admin.
@@ -14,6 +15,22 @@ import { adminSetupRoutes } from "./setup.routes.js";
  */
 export const adminRoutes = Router();
 
+/**
+ * Nothing under here may be kept.
+ *
+ * Every answer on this side is about one person's account or their students
+ * — names, email addresses, what was paid. A browser's back button, a shared
+ * machine or a proxy that reads "no explicit policy" as "cache it" would
+ * each be enough to hand one owner's students to whoever sits down next.
+ * Set before the routes, so it covers refusals and the streamed CSV as well
+ * as the ordinary answers.
+ */
+adminRoutes.use((_req, res, next) => {
+  res.setHeader("Cache-Control", "no-store");
+  next();
+});
+
 adminRoutes.use("/setup", adminSetupRoutes);
 adminRoutes.use("/auth", adminAuthRoutes);
 adminRoutes.use("/account", requireAdmin, adminAccountRoutes);
+adminRoutes.use("/students", requireAdmin, adminStudentRoutes);
