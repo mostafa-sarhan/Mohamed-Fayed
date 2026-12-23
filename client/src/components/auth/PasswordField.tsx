@@ -7,7 +7,12 @@ export type PasswordFieldProps = {
   error?: string | undefined;
   hint?: string | undefined;
   labelAction?: ReactNode;
-} & Omit<InputHTMLAttributes<HTMLInputElement>, "id" | "className" | "type">;
+  /** Id of something else that describes the field, such as a rule list. */
+  describes?: string | undefined;
+} & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "id" | "className" | "type" | "aria-describedby"
+>;
 
 /**
  * A password input with a Show/Hide button.
@@ -18,7 +23,7 @@ export type PasswordFieldProps = {
  * someone typing a long password on a phone keyboard needs to reach it.
  */
 export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(function PasswordField(
-  { id, label, error, hint, labelAction, ...input },
+  { id, label, error, hint, labelAction, describes, ...input },
   ref,
 ) {
   const [visible, setVisible] = useState(false);
@@ -30,7 +35,13 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(fu
   // has been broken, repeating it above the complaint says the same thing
   // twice and doubles what a screen reader reads out.
   const showHint = hint !== undefined && !error;
-  const describedBy = [showHint ? hintId : null, error ? errorId : null].filter(Boolean).join(" ");
+  // `describes` is joined in rather than passed through as aria-describedby:
+  // the attribute is set below, after the spread, so anything handed in that
+  // way would be silently dropped — and with it the error the field writes
+  // itself.
+  const describedBy = [showHint ? hintId : null, error ? errorId : null, describes ?? null]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div>

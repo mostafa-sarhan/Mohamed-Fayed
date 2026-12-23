@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { CodeField } from "../../components/admin/CodeField";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
+import { PasswordRules } from "../../components/admin/PasswordRules";
 import { InfoNote } from "../../components/auth/InfoNote";
 import { PasswordField } from "../../components/auth/PasswordField";
 import { postChangePassword } from "../../features/admin/admin.api";
@@ -66,16 +67,18 @@ export function ChangePasswordDialog({
     });
   }
 
-  // The server's answer first, where there is one: it knows two rules this
-  // page cannot check — the password already in use, and the name the
-  // account is really under.
-  const newPasswordError =
-    action.failure?.fieldMessages.newPassword ??
-    (next.length === 0 || (longEnough && impersonal)
-      ? undefined
-      : longEnough
-        ? "Don’t use your name or email address."
-        : `Use at least ${String(MIN_PASSWORD_LENGTH)} characters.`);
+  /*
+   * The server's answer first, where there is one: it knows two rules this
+   * page cannot check — the password already in use, and the name the account
+   * is really under.
+   *
+   * Only the server's sentence is shown as a field error now. The two local
+   * rules are the checklist below instead, which says "Met" or "Not met" in
+   * words and announces each change: a red border and a sentence that only
+   * appears once the field is left behind told a screen reader nothing while
+   * the password was being typed, which is the moment the rules are for.
+   */
+  const newPasswordError = action.failure?.fieldMessages.newPassword;
 
   return (
     <Dialog
@@ -119,6 +122,14 @@ export function ChangePasswordDialog({
           value={next}
           onChange={(event) => setNext(event.target.value)}
           error={newPasswordError}
+          describes="new-password-rules"
+        />
+
+        <PasswordRules
+          id="new-password-rules"
+          longEnough={longEnough}
+          impersonal={impersonal}
+          minLength={MIN_PASSWORD_LENGTH}
         />
 
         <CodeField

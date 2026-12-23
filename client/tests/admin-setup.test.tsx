@@ -331,6 +331,105 @@ describe("the owner's setup link", () => {
     expect(screen.getByLabelText("6-digit code from the app")).toHaveValue("");
   });
 
+  /**
+   * The silent swap. The pending secret expires, the page quietly mints
+   * another, and the owner carries on typing from an entry in their app that
+   * no longer corresponds to anything. Nothing on screen has changed, so
+   * every code is refused for a reason they cannot see.
+   */
+  it("says the QR code expired, and what to do about the old entry", async () => {
+    const user = userEvent.setup();
+    let starts = 0;
+
+    serve((url) => {
+      if (url.endsWith("/setup/check")) {
+        return json(200, { ok: true, email: "owner@example.com", passwordSet: true });
+      }
+      if (url.endsWith("/setup/totp/start")) {
+        starts += 1;
+        return json(200, enrolment(starts));
+      }
+      return json(409, { error: { code: "NO_PENDING_TOTP", message: "Gone." } });
+    });
+
+    renderSetup();
+    await screen.findByRole("heading", { name: "Connect your authenticator app" });
+    const first = shownKey();
+
+    await user.type(screen.getByLabelText("6-digit code from the app"), "000000");
+
+    // A new secret, and the page says so rather than letting the owner find
+    // out six refused codes later.
+    await screen.findByText(/This QR code expired/);
+    await waitFor(() => expect(shownKey()).not.toBe(first));
+    expect(starts).toBe(2);
+
+    const notice = screen.getByText(/This QR code expired/);
+    expect(notice.textContent).toMatch(/Delete the old entry/);
+    // Announced, not merely present: the QR looks the same, so a screen
+    // reader gets no hint from the picture changing.
+    expect(notice.closest("[role='status']")).not.toBeNull();
+  });
+
+  /* -- the password rules ------------------------------------------------- */
+
+  /**
+   * The checklist is a tick and a colour, which is nothing at all without
+   * sight. The state has to be in the text, and it has to be announced while
+   * the password is being typed — which is the only time the rules matter.
+   */
+  it("says in words whether each password rule is met", async () => {
+    const user = userEvent.setup();
+    serveSetup();
+
+    renderSetup();
+    await screen.findByRole("heading", { name: "Choose a password" });
+
+    const rules = screen.getByRole("list", { name: "Password rules" });
+    expect(rules).toHaveAttribute("aria-live", "polite");
+    expect(rules.textContent).toContain("Not met: At least 12 characters");
+
+    await user.type(screen.getByLabelText("Password"), GOOD_PASSWORD);
+
+    await waitFor(() =>
+      expect(rules.textContent).toContain("Met: At least 12 characters"),
+    );
+    expect(rules.textContent).toContain("Met: Not your email or name");
+  });
+
+  it("ties the rules to the password field, so they are read with it", async () => {
+    serveSetup();
+
+    renderSetup();
+    await screen.findByRole("heading", { name: "Choose a password" });
+
+    const field = screen.getByLabelText("Password");
+    const described = field.getAttribute("aria-describedby") ?? "";
+    expect(described.split(" ")).toContain("setup-password-rules");
+  });
+
+  it("marks a rule unmet again when the password stops meeting it", async () => {
+    const user = userEvent.setup();
+    serveSetup();
+
+    renderSetup();
+    await screen.findByRole("heading", { name: "Choose a password" });
+
+    const field = screen.getByLabelText("Password");
+    await user.type(field, GOOD_PASSWORD);
+    const rules = screen.getByRole("list", { name: "Password rules" });
+    await waitFor(() => expect(rules.textContent).toContain("Met: At least 12 characters"));
+
+    await user.clear(field);
+    // Short, and the local part of the address: both rules go back to unmet.
+    await user.type(field, "owner");
+
+    await waitFor(() =>
+      expect(rules.textContent).toContain("Not met: Not your email or name"),
+    );
+    expect(rules.textContent).toContain("Not met: At least 12 characters");
+  });
+
   /* -- step 3 ------------------------------------------------------------- */
 
   async function reachCodes(user: ReturnType<typeof userEvent.setup>) {

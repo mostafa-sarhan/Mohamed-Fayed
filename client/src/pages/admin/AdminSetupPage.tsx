@@ -67,6 +67,8 @@ export function AdminSetupPage() {
   const [attempt, setAttempt] = useState(0);
   const [email, setEmail] = useState("");
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null);
+  /** True once a pending secret has been replaced, so the page can say so. */
+  const [rescan, setRescan] = useState(false);
   const [codes, setCodes] = useState<string[]>([]);
 
   const heading = useRef<HTMLHeadingElement>(null);
@@ -286,7 +288,14 @@ export function AdminSetupPage() {
           setStep("codes");
         }}
         onExpired={expire}
-        onRestart={() => setEnrolment(null)}
+        rescan={rescan}
+        // Dropping the enrolment makes the effect ask for a new one. The flag
+        // is what stops the swap being silent: the owner's app is still
+        // holding the secret that has just been thrown away.
+        onRestart={() => {
+          setRescan(true);
+          setEnrolment(null);
+        }}
       />
     );
   }

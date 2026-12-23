@@ -200,6 +200,65 @@ describe("changing the password", () => {
     });
   });
 
+  /**
+   * The rules used to be a red border and a sentence that only appeared once
+   * the field had been left behind — nothing at all to a screen reader while
+   * the password was being typed, which is when the rules are for.
+   */
+  it("says in words whether each password rule is met", async () => {
+    const user = userEvent.setup();
+    serveAccount({});
+
+    renderAccount();
+    await onAccount();
+    await openDialog(user, "Change password");
+
+    const rules = within(dialog()).getByRole("list", { name: "Password rules" });
+    expect(rules).toHaveAttribute("aria-live", "polite");
+    expect(rules.textContent).toContain("Not met: At least 12 characters");
+
+    await user.type(within(dialog()).getByLabelText("New password"), "quiet-harbour-73-lantern");
+
+    await waitFor(() => expect(rules.textContent).toContain("Met: At least 12 characters"));
+    expect(rules.textContent).toContain("Met: Not your email or name");
+
+    const field = within(dialog()).getByLabelText("New password");
+    expect((field.getAttribute("aria-describedby") ?? "").split(" ")).toContain(
+      "new-password-rules",
+    );
+  });
+
+  /**
+   * The server knows two rules this page cannot — the password already in
+   * use, and the real name on the account — so its sentence still goes under
+   * the field, where a red border marks which field it is about.
+   */
+  it("still shows the server's own complaint on the field", async () => {
+    const user = userEvent.setup();
+    serveAccount({
+      "/account/password": () =>
+        json(422, {
+          error: {
+            code: "VALIDATION_FAILED",
+            message: "No.",
+            issues: [{ path: "newPassword", message: "Don’t reuse your current password." }],
+          },
+        }),
+    });
+
+    renderAccount();
+    await onAccount();
+    await openDialog(user, "Change password");
+    await fill(user);
+    await user.click(within(dialog()).getByRole("button", { name: "Change password" }));
+
+    await screen.findByText("Don’t reuse your current password.");
+    expect(within(dialog()).getByLabelText("New password")).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
+  });
+
   it("refreshes the device list afterwards", async () => {
     const user = userEvent.setup();
     const calls = serveAccount({ "/account/password": () => json(200, { ok: true, revokedSessions: 0 }) });
@@ -502,6 +561,45 @@ describe("moving to a new phone", () => {
     // Back at step one, where Continue mints a fresh secret.
     await screen.findByRole("heading", { name: "Move to a new phone" });
     expect(screen.getByLabelText("Your password")).toBeInTheDocument();
+  });
+
+  /**
+   * And it says why, on the second QR code, which is indistinguishable from
+   * the first. The owner's app is holding an entry for a secret the server
+   * has discarded; without this they scan the new code into the same app,
+   * end up with two entries, and type from whichever one they happen to
+   * look at.
+   */
+  it("says the QR code expired and the old entry has to go", async () => {
+    const user = userEvent.setup();
+    let confirms = 0;
+
+    serveAccount({
+      "/account/totp/start": () => json(200, ENROLMENT),
+      "/account/totp/confirm": () => {
+        confirms += 1;
+        return confirms === 1
+          ? json(409, { error: { code: "NO_PENDING_TOTP", message: "Gone." } })
+          : json(200, { ok: true, revokedSessions: 0 });
+      },
+    });
+
+    renderAccount();
+    await onAccount();
+    await start(user);
+    await screen.findByRole("heading", { name: "Scan with your new phone" });
+
+    await user.type(within(dialog()).getByLabelText(/Code from the new app/i), "662110");
+    await user.click(within(dialog()).getByRole("button", { name: "Finish" }));
+
+    // Back at step one; the owner starts again and reaches a new QR code.
+    await screen.findByRole("heading", { name: "Move to a new phone" });
+    await start(user);
+    await screen.findByRole("heading", { name: "Scan with your new phone" });
+
+    const notice = within(dialog()).getByText(/This QR code expired/);
+    expect(notice.textContent).toMatch(/Delete the old entry/);
+    expect(notice.closest("[role='status']")).not.toBeNull();
   });
 
   /**

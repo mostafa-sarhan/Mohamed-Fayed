@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { QrImage, SecretKeyChip } from "../../components/admin/AuthenticatorKey";
+import { EXPIRED_QR_MESSAGE, ExpiredQrNotice } from "../../components/admin/ExpiredQrNotice";
 import { CodeField } from "../../components/admin/CodeField";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { InfoNote } from "../../components/auth/InfoNote";
@@ -41,6 +42,8 @@ export function NewPhoneDialog({
   const [usingRecovery, setUsingRecovery] = useState(false);
   const [enrolment, setEnrolment] = useState<TotpEnrolment | null>(null);
   const [newCode, setNewCode] = useState("");
+  /** True once a pending secret has been replaced, so the dialog can say so. */
+  const [rescan, setRescan] = useState(false);
 
   const passwordField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
@@ -59,6 +62,10 @@ export function NewPhoneDialog({
     // never enrolled, is the one outcome worth a special case: send them back
     // to the start, where the button mints a new one.
     if (failure?.restart) {
+      // Flagged, not just reset: the next QR code looks exactly like the one
+      // that stopped working, and the entry the app is already holding is the
+      // reason the codes were refused. See ExpiredQrNotice.
+      setRescan(true);
       setEnrolment(null);
       return;
     }
@@ -97,6 +104,12 @@ export function NewPhoneDialog({
           </>
         }
       >
+        {rescan ? (
+          <div className="mb-5">
+            <ExpiredQrNotice>{EXPIRED_QR_MESSAGE}</ExpiredQrNotice>
+          </div>
+        ) : null}
+
         <div className="flex justify-center">
           <QrImage src={enrolment.qrDataUrl} />
         </div>

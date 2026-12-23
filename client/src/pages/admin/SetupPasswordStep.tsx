@@ -5,6 +5,7 @@ import { InfoNote } from "../../components/auth/InfoNote";
 import { PasswordField } from "../../components/auth/PasswordField";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { TextField } from "../../components/auth/TextField";
+import { PasswordRules } from "../../components/admin/PasswordRules";
 import { StepProgress } from "../../components/admin/StepProgress";
 import { describeAdminError } from "../../features/admin/admin-errors";
 import {
@@ -13,36 +14,6 @@ import {
   MAX_PASSWORD_LENGTH,
   MIN_PASSWORD_LENGTH,
 } from "../../features/admin/password-rules";
-
-/** One rule, with the tick the design shows once it is met. */
-function Rule({ met, children }: { met: boolean; children: string }) {
-  return (
-    <li className={`flex items-center gap-2 ${met ? "text-ink" : "text-muted"}`}>
-      <span
-        aria-hidden="true"
-        className={`grid h-4 w-4 flex-none place-items-center rounded-full border-[1.5px] ${
-          met ? "border-ink bg-ink text-bg" : "border-field"
-        }`}
-      >
-        <svg width="10" height="10" viewBox="0 0 12 12">
-          <path
-            d="m2.5 6.2 2.3 2.3 4.7-5"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
-      {/* The rules are a live summary of the field above, so a screen reader
-          is told when one is met rather than having to go back and re-read
-          the list to find out. */}
-      <span className="sr-only">{met ? "Met: " : "Not met: "}</span>
-      {children}
-    </li>
-  );
-}
 
 export function SetupPasswordStep({
   email,
@@ -118,12 +89,17 @@ export function SetupPasswordStep({
           placeholder={`At least ${String(MIN_PASSWORD_LENGTH)} characters`}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
+          // So the rules are read when the field is reached, not only once
+          // one of them changes.
+          describes="setup-password-rules"
         />
 
-        <ul className="mt-2.5 flex list-none flex-col gap-1.5 p-0 text-[13px]">
-          <Rule met={longEnough}>At least 12 characters</Rule>
-          <Rule met={impersonal}>Not your email or name</Rule>
-        </ul>
+        <PasswordRules
+          id="setup-password-rules"
+          longEnough={longEnough}
+          impersonal={impersonal}
+          minLength={MIN_PASSWORD_LENGTH}
+        />
 
         {/* A plain field, with no way to reveal it, as the design has it.
             Revealing the one above is enough to check what was typed, and

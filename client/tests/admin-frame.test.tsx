@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { DASHBOARD_NAV } from "../src/features/admin/dashboard-nav";
@@ -53,8 +53,39 @@ const STUDENT = {
   course: null,
 };
 
+const COURSE = {
+  id: "course_1",
+  title: "AI Commercials",
+  isPublished: true,
+  moduleCount: 0,
+  lessonCount: 0,
+  previewCount: 0,
+  modules: [],
+};
+
+const LESSON = {
+  id: "les_9",
+  title: "Your first prompt",
+  description: null,
+  isPreview: false,
+  isPublished: false,
+  durationSec: null,
+  videoStatus: null,
+  visibleToStudents: false,
+  hiddenReason: "unpublished",
+  moduleId: "mod_1",
+  moduleTitle: "Foundations",
+  lessonNumber: 1,
+  moduleNumber: 1,
+  modules: [{ id: "mod_1", title: "Foundations" }],
+  files: [],
+  studentsWithProgress: 0,
+};
+
 const signedIn = (url: string): Response => {
   if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+  if (url.includes("/admin/course/lessons/")) return json(200, LESSON);
+  if (url.includes("/admin/course")) return json(200, COURSE);
   if (url.includes("/admin/students/")) return json(200, STUDENT);
   if (url.includes("/admin/students")) {
     return json(200, {
@@ -87,16 +118,32 @@ function Here() {
   return null;
 }
 
+/*
+ * A data router, as `main.tsx` has it. Not MemoryRouter: the lesson page asks
+ * before leaving with unsaved changes, and `useBlocker` exists only on a data
+ * router — on any other it throws, which would make this test a test of the
+ * harness rather than of the frame.
+ */
 function renderAdmin(entry: string) {
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/admin/*",
+        element: (
+          <>
+            <Here />
+            <AdminApp />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: [entry] },
+  );
+
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <ThemeProvider>
-        <Here />
-        <Routes>
-          <Route path="/admin/*" element={<AdminApp />} />
-        </Routes>
-      </ThemeProvider>
-    </MemoryRouter>,
+    <ThemeProvider>
+      <RouterProvider router={router} />
+    </ThemeProvider>,
   );
 }
 
@@ -136,7 +183,7 @@ describe("the dashboard's routes", () => {
     { at: "/admin/students/stu_123", heading: "Sara Ali" },
     { at: "/admin/payments", heading: "Payments" },
     { at: "/admin/course", heading: "Course" },
-    { at: "/admin/course/lessons/les_9", heading: "Edit lesson" },
+    { at: "/admin/course/lessons/les_9", heading: "Your first prompt" },
     { at: "/admin/coupons", heading: "Coupons" },
     { at: "/admin/home-page", heading: "Home page" },
     { at: "/admin/settings", heading: "Settings" },
@@ -371,17 +418,27 @@ describe("coming back after a sign-in", () => {
     });
 
     // A path the guard would never have set, standing in for a crafted link.
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/admin/*",
+          element: (
+            <>
+              <Here />
+              <AdminApp />
+            </>
+          ),
+        },
+      ],
+      {
+        initialEntries: [{ pathname: "/admin/login", state: { next: "https://evil.test/" } }],
+      },
+    );
+
     render(
-      <MemoryRouter
-        initialEntries={[{ pathname: "/admin/login", state: { next: "https://evil.test/" } }]}
-      >
-        <ThemeProvider>
-          <Here />
-          <Routes>
-            <Route path="/admin/*" element={<AdminApp />} />
-          </Routes>
-        </ThemeProvider>
-      </MemoryRouter>,
+      <ThemeProvider>
+        <RouterProvider router={router} />
+      </ThemeProvider>,
     );
 
     await screen.findByRole("heading", { name: "Sign in to your dashboard" });

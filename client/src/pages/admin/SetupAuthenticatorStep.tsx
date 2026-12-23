@@ -4,6 +4,7 @@ import { ERROR_TEXT } from "../../components/auth/field-styles";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { QrImage, SecretKeyChip } from "../../components/admin/AuthenticatorKey";
 import { CodeInput } from "../../components/admin/CodeInput";
+import { EXPIRED_QR_MESSAGE, ExpiredQrNotice } from "../../components/admin/ExpiredQrNotice";
 import { PillButton } from "../../components/admin/PillButton";
 import { QrSheet } from "../../components/admin/QrSheet";
 import { StepProgress } from "../../components/admin/StepProgress";
@@ -43,10 +44,20 @@ export function SetupAuthenticatorStep({
   onConfirmed,
   onExpired,
   onRestart,
+  rescan,
   confirm,
 }: {
   enrolment: TotpEnrolment;
   heading: RefObject<HTMLHeadingElement>;
+  /**
+   * True when this QR code replaced one that expired.
+   *
+   * Without it the page looks identical: a new code appears where the old one
+   * was, the owner carries on typing from the entry already in their app, and
+   * every code is refused with nothing to explain it. The app is not wrong —
+   * it is faithfully showing codes for a secret the server has thrown away.
+   */
+  rescan: boolean;
   onConfirmed: (recoveryCodes: string[]) => void;
   onExpired: () => void;
   /** The server has no pending secret for us; ask for a new one. */
@@ -108,6 +119,12 @@ export function SetupAuthenticatorStep({
       <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
         Connect your authenticator app
       </h1>
+
+      {rescan ? (
+        <div className="mt-5">
+          <ExpiredQrNotice>{EXPIRED_QR_MESSAGE}</ExpiredQrNotice>
+        </div>
+      ) : null}
 
       {/*
         The two layouts differ in more than width, which makes this page the
