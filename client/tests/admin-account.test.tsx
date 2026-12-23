@@ -519,8 +519,8 @@ describe("devices", () => {
     let listed = [THIS_DEVICE, OTHER_DEVICE];
     vi.stubGlobal(
       "fetch",
-      // eslint-disable-next-line @typescript-eslint/require-await -- the shape fetch has
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        await Promise.resolve();
         const url = urlOf(input);
         if (url.endsWith("/account/sessions/s2") && init?.method === "DELETE") {
           listed = [THIS_DEVICE];

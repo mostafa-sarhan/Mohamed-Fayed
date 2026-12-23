@@ -1,4 +1,6 @@
 import { NavLink } from "react-router-dom";
+import { FindStudent } from "./FindStudent";
+import { initialsOf } from "./initials";
 import { useAdminSession } from "../../features/admin/useAdminSession";
 import { DASHBOARD_NAV, SECTION_LABELS, type NavSection } from "../../features/admin/dashboard-nav";
 import { BRAND_NAME } from "../layout/nav-links";
@@ -24,6 +26,8 @@ export function SidebarContents({ onNavigate }: { onNavigate?: (() => void) | un
           Admin
         </span>
       </div>
+
+      <FindStudent onNavigate={onNavigate} />
 
       <nav aria-label="Dashboard">
         {sections.map((section) => {
@@ -109,14 +113,4 @@ export function SidebarContents({ onNavigate }: { onNavigate?: (() => void) | un
       </div>
     </>
   );
-}
-
-/** First letters of the first two words, for the avatar. */
-function initialsOf(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0]?.toUpperCase() ?? "")
-    .join("");
 }

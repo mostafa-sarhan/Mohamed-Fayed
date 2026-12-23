@@ -31,8 +31,42 @@ const OWNER = {
   recoveryCodesLeft: 10,
 };
 
-const signedIn = (url: string): Response =>
-  url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, OWNER);
+/** Enough of a student for the frame tests to render the child routes. */
+const STUDENT = {
+  id: "stu_123",
+  name: "Sara Ali",
+  email: "sara@example.com",
+  emailConfirmed: true,
+  access: "unpaid",
+  flagged: false,
+  joinedAt: "2026-12-01T09:00:00.000Z",
+  lastActiveAt: null,
+  suspendedAt: null,
+  suspendReason: null,
+  enrolment: null,
+  payment: null,
+  devices: [],
+  deviceLimit: 2,
+  cooldownUntil: null,
+  activity: [],
+  stats: { distinctDevices: 0, refusedAttempts: 0, days: 30 },
+  course: null,
+};
+
+const signedIn = (url: string): Response => {
+  if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+  if (url.includes("/admin/students/")) return json(200, STUDENT);
+  if (url.includes("/admin/students")) {
+    return json(200, {
+      students: [],
+      total: 0,
+      page: 1,
+      pageSize: 25,
+      counts: { all: 0, enrolled: 0, unpaid: 0, suspended: 0, flagged: 0 },
+    });
+  }
+  return json(200, OWNER);
+};
 
 function serve(handler: (url: string) => Response | Promise<Response>) {
   const paths: string[] = [];
@@ -99,7 +133,7 @@ describe("the dashboard's routes", () => {
   const ROUTES: { at: string; heading: string }[] = [
     { at: "/admin", heading: "Overview" },
     { at: "/admin/students", heading: "Students" },
-    { at: "/admin/students/stu_123", heading: "Student" },
+    { at: "/admin/students/stu_123", heading: "Sara Ali" },
     { at: "/admin/payments", heading: "Payments" },
     { at: "/admin/course", heading: "Course" },
     { at: "/admin/course/lessons/les_9", heading: "Edit lesson" },
@@ -143,8 +177,8 @@ describe("the dashboard's routes", () => {
     serve(signedIn);
     renderAdmin("/admin/students/stu_123");
 
-    await screen.findByRole("heading", { level: 1, name: "Student" });
-    await user.click(screen.getByRole("link", { name: "Back to students" }));
+    await screen.findByRole("heading", { level: 1, name: "Sara Ali" });
+    await user.click(screen.getByRole("link", { name: "All students" }));
 
     await screen.findByRole("heading", { level: 1, name: "Students" });
     expect(path).toBe("/admin/students");
@@ -194,7 +228,7 @@ describe("the sidebar", () => {
     serve(signedIn);
     renderAdmin("/admin/students/stu_123");
 
-    await screen.findByRole("heading", { level: 1, name: "Student" });
+    await screen.findByRole("heading", { level: 1, name: "Sara Ali" });
     expect(within(menu()).getByRole("link", { name: "Students" })).toHaveAttribute(
       "aria-current",
       "page",

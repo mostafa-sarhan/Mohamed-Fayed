@@ -24,7 +24,8 @@ export function DashboardLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const main = useRef<HTMLElement>(null);
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname } = location;
 
   const title = titleForPath(pathname);
 
@@ -68,8 +69,16 @@ export function DashboardLayout() {
     // `scrollTop`, not `scrollTo`: the plain property, which every
     // browser and jsdom both have, and there is no animation to want.
     if (main.current) main.current.scrollTop = 0;
-    main.current?.querySelector<HTMLElement>("h1")?.focus();
-  }, [pathname]);
+    // Unless the page arriving said it would place focus itself. "Find a
+    // student" sends the owner here to type, so taking focus to the heading
+    // would be answering a different question from the one they asked.
+    const claimed =
+      typeof location.state === "object" &&
+      location.state !== null &&
+      "focus" in location.state;
+
+    if (!claimed) main.current?.querySelector<HTMLElement>("h1")?.focus();
+  }, [pathname, location.state]);
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas nav:h-dvh nav:flex-row nav:p-2.5 nav:pl-0">

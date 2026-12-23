@@ -96,8 +96,8 @@ write down the ten recovery codes — they are shown once. After that the owner
 signs in at `/admin/login` with the password and a six-digit code.
 
 Every page under `/admin` is loaded on demand, so a student never downloads
-it, and carries a `noindex` tag. `/admin` itself is a placeholder for now: the
-owner's name, the word Dashboard and a way out.
+it, and carries a `noindex` tag. `/admin` is the dashboard's Overview, with
+the sections beside it; Students is the first of them that is built.
 
 **`client/.env`**
 
@@ -125,11 +125,91 @@ section has a real address that can be bookmarked and reloaded; most are
 placeholder pages that say what they will hold, one file each, so a later
 stage replaces one file and touches nothing else.
 
-`/admin/account` is the one that is built: the owner's name and email, when
-the password changed, changing it, making new recovery codes, moving to a new
-phone, and where the account is signed in. Every action there asks for a code,
-and five wrong codes lock the account for fifteen minutes and end the session
-— see [server/docs/auth.md](server/docs/auth.md).
+Two sections are built.
+
+`/admin/account` is the owner's own: their name and email, when the password
+changed, changing it, making new recovery codes, moving to a new phone, and
+where the account is signed in. Every action there asks for a code, and five
+wrong codes lock the account for fifteen minutes and end the session — see
+[server/docs/auth.md](server/docs/auth.md).
+
+`/admin/students` is everyone else's — see below.
+
+## Students
+
+`/admin/students` lists every student account, and `/admin/students/:id` is
+one of them. The filter, the search and the page number all live in the
+address, so a view can be bookmarked, reloaded and shared, and so coming back
+from a student lands on the list exactly as it was left.
+
+A student has **one** access value, in this order: `suspended`, then
+`enrolled` (an enrolment that has not been revoked), then `unpaid`. The
+filters, the counts beside them, the rows and the student's own page all read
+that one definition, in `students.service.ts`.
+
+**Flagged** is separate, and overlaps all three: four or more different
+devices in thirty days, counting the ones that were refused. "In thirty days"
+means *used* in thirty days — a session's `lastSeenAt`, not when it was made —
+so a phone signed in last year and opened this morning counts. It is a question
+rather than a verdict — clearing cookies, a private window and a replaced
+phone all look like a new device — so the page says the account "may be
+shared" and leaves the judgement to the owner. The threshold is
+`FLAGGED_MIN_DEVICES`, derived from `DEVICE_LIMIT`, and used everywhere.
+
+What the owner can do, each in one transaction with the student's row locked:
+
+| Action | What it does |
+| --- | --- |
+| Grant access | A paid InstaPay enrolment, or a free one with a note |
+| Remove access | Revokes the enrolment; **the payment record is untouched**, and the student's page goes on showing what they paid, when access was given and when it was taken away |
+| Suspend | Sets the reason and signs every session out, in the same transaction |
+| Lift suspension | Lets them back in; does not overwrite the first reason |
+| Reset devices | Signs them out everywhere and clears the seven-day wait |
+| Sign out one device | Ends one session; neither uses nor clears the wait |
+
+An InstaPay reference is compared in one folded form — NFKC, invisible
+formatting characters removed, Arabic-Indic and Persian digits turned into
+0-9, upper-cased, and everything that is not a letter or a digit dropped —
+and stored as `instapay:<that form>` in `Payment.providerRef`, which is unique
+across every provider. So `AB 12 CD`, `ab-12-cd` and the same reference typed
+on an Arabic keyboard are one transfer, a reference pasted out of WhatsApp
+with its direction marks still attached is accepted, and none of them can ever
+collide with a card provider's own reference. The owner's own text is kept
+beside it, because that is what they hold against their bank statement. Two clicks or
+two tabs produce one payment and one enrolment: the second gets a 409 it can
+read, not a duplicate.
+
+Suspending, lifting, granting, revoking, resetting and **each export** write
+an audit row saying who did it, to whom, and what. The export is UTF-8 with a
+BOM, quoted to RFC 4180, with `=`, `+`, `-`, `@` and tab-leading cells
+neutralised with a leading apostrophe — a space is not enough, because Excel
+trims those back off in several of its import paths — so a spreadsheet cannot
+be talked into running them. It is capped and streamed in batches rather than
+built in memory, through `stream.pipeline`: a browser that goes away stops the
+generator and its queries instead of leaving them waiting for a drain that can
+never come, and a failure part-way breaks the download rather than ending it
+as a short but perfectly valid file.
+
+"Last active" is the newest `lastSeenAt` across a student's sessions, revoked
+ones included, falling back to `lastLoginAt`. `User.lastLoginAt` alone only
+moves at sign-in, which would show a student who watches the course daily as
+last active the day they first signed in.
+
+Amounts are typed in EGP and sent as whole piastres. `features/admin/money.ts`
+parses `2500`, `2,500`, `2500.50` and Arabic-Indic digits by building the
+integer as a string, so `2500.50` is exactly `250050` and never `250049.999…`.
+
+### Sample data
+
+```bash
+cd server
+npm run db:demo            # about 40 students covering every state
+npm run db:demo -- --clear # removes only those
+```
+
+Their addresses all end in `@demo.invalid`. It refuses to run when
+`NODE_ENV` is `production`, never touches an account that is not its own, and
+sends no email.
 
 ## Database
 

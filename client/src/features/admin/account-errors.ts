@@ -80,6 +80,21 @@ export function describeAccountError(thrown: unknown): AccountFailure {
     case "VALIDATION_FAILED":
       return failure({ message: "Check what you typed and try again." });
 
+    /**
+     * The student routes. These are the refusals the owner can act on, and
+     * each one says what to do rather than that something went wrong — a
+     * generic failure on a payment screen leaves them wondering whether the
+     * money was taken.
+     */
+    case "REFERENCE_USED":
+      return failure({
+        message:
+          "That InstaPay reference has already been recorded. Check the number, or find the payment it belongs to.",
+      });
+
+    case "NO_COURSE":
+      return failure({ message: "There is no course to give access to yet." });
+
     default:
       return failure({ message: GENERIC_ERROR });
   }

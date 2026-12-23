@@ -11,6 +11,14 @@ const config: Config = {
       // Phone layout below 900px, desktop from 900px up.
       screens: {
         nav: "900px",
+        /*
+         * Where the students table has room for all six of its columns, with
+         * the design's own cell padding. Below here the sidebar leaves too
+         * little for six columns of dates and counts, and the page would
+         * slide sideways under its heading. Measured, not guessed: six
+         * columns need about 875px of table and this leaves about 890.
+         */
+        wide: "1160px",
       },
       colors: {
         bg: "var(--bg)",
@@ -41,6 +49,8 @@ const config: Config = {
         soft: "var(--soft)",
         ok: "var(--ok)",
         "ok-bg": "var(--ok-bg)",
+        warn: "var(--warn)",
+        "warn-bg": "var(--warn-bg)",
         overlay: "var(--overlay)",
       },
       fontFamily: {

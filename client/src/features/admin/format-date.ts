@@ -83,3 +83,29 @@ export function formatLastSeen(iso: string): string {
 
   return `last active ${formatShortDay(iso) ?? "a while ago"}`;
 }
+
+/**
+ * "Today, 18:42", "19 Dec, 21:15".
+ *
+ * For the activity table, where "16 days ago" is the wrong answer: what the
+ * owner is reading that table for is the shape of the attempts — four in one
+ * evening, or four over a month — and that only shows in clock times.
+ */
+export function formatMoment(iso: string): string {
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return "";
+
+  const clock = new Intl.DateTimeFormat(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(when);
+
+  const now = new Date();
+  const sameDay =
+    when.getFullYear() === now.getFullYear() &&
+    when.getMonth() === now.getMonth() &&
+    when.getDate() === now.getDate();
+
+  return `${sameDay ? "Today" : (parts(when, false) ?? "")}, ${clock}`;
+}

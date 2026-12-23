@@ -35,6 +35,11 @@
   --soft: #f8f8f6;
   --ok: #067647;
   --ok-bg: #ecfdf3;
+  /* Flagged devices, the cooldown, and the warning line on a student's page:
+     a caution, not a refusal. The site's danger red says "this failed"; this
+     says "look at this". */
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
   /* Behind a dialog or the drawer. Not --scrim, which is a near-opaque wash
      used to fade the page under the site's own overlays; this one is a dark
      veil that leaves the page readable behind it. */
@@ -67,6 +72,8 @@
   --soft: #161614;
   --ok: #47cd89;
   --ok-bg: rgba(71, 205, 137, 0.12);
+  --warn: #fdb022;
+  --warn-bg: rgba(253, 176, 34, 0.12);
   --overlay: rgba(0, 0, 0, 0.6);
   color-scheme: dark;
 }

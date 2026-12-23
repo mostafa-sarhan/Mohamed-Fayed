@@ -37,7 +37,8 @@ export function ThemeToggle({ className }: { className?: string }) {
       aria-label="Dark theme"
       onClick={toggleTheme}
       className={[
-        "relative flex h-10 w-[76px] shrink-0 cursor-pointer items-center rounded-full border-0 bg-chip px-1",
+        // 44px on a phone, where it is tapped; the design's 40px from 900px up.
+        "relative flex h-11 w-[76px] shrink-0 cursor-pointer items-center rounded-full border-0 bg-chip px-1 nav:h-10",
         className,
       ]
         .filter(Boolean)

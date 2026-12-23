@@ -104,3 +104,18 @@ export function CardButton({ children, onClick }: { children: ReactNode; onClick
     </button>
   );
 }
+
+/**
+ * A card heading on its own.
+ *
+ * `CardHeader` above always carries a line of explanation, because the
+ * Account page's cards are about things the owner does rarely and may need
+ * reminding of. The student cards are the opposite: "Access" and "Signed-in
+ * devices" explain themselves, and a sentence under each would be noise on a
+ * page that already holds a lot.
+ */
+export function CardTitle({ children }: { children: ReactNode }) {
+  return (
+    <h2 className="m-0 text-[16px] font-semibold tracking-[-0.02em] text-ink">{children}</h2>
+  );
+}
