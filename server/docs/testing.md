@@ -55,6 +55,26 @@ database before anything else, so a new migration is picked up automatically.
 - Tests are typechecked and linted like the rest of the code, through
   `tsconfig.test.json`.
 
+## The tests that need ffmpeg
+
+`tests/admin.video-processing.test.ts` is the only file that runs ffmpeg, and
+it builds its own fixtures with it: two-second clips of colour bars, one
+silent, one portrait. **No video file is committed**, and nothing depends on
+a sample somebody has to remember to keep.
+
+Without ffmpeg the file skips — and reports a passing test whose name says
+which binary is missing and how to install it. A `console.warn` at module
+scope is swallowed by the runner, so a file reported as skipped with no
+reason is a green tick that means nothing; the reader has to already know why
+to notice. The reason goes in the results instead.
+
+```bash
+brew install ffmpeg       # macOS
+```
+
+Those are the tests that prove a segment on disk really is encrypted, so a
+run without them has not checked the one thing most worth checking.
+
 ## Conventions
 
 `tests/setup/helpers.ts` holds the shared pieces: `createUser()` to put a user

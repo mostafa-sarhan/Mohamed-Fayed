@@ -19,6 +19,20 @@ The public site is behind a coming-soon flag, and a production deploy shows the
 holding page unless it is explicitly switched off. See
 [Coming-soon switch](#coming-soon-switch).
 
+## What has to be installed
+
+Node 20 or later, Docker for the database, and **ffmpeg** for lesson video:
+
+```bash
+brew install ffmpeg              # macOS
+sudo apt-get install ffmpeg      # Debian and Ubuntu
+```
+
+Everything but lesson video works without it. A server that cannot find
+ffmpeg starts anyway, logs one line saying so, and answers
+`503 VIDEO_TOOLS_MISSING` to a video upload until it is installed &mdash;
+a missing encoder should not take a working course offline.
+
 ## Running it
 
 You need Node 22 or newer, npm and Docker.
@@ -74,6 +88,10 @@ refuses to start if anything is missing or malformed.
 | `MAIL_FROM` | an address, or `Name <address>` |
 | `TOTP_ENC_KEY` | encrypts the owner's authenticator secret and keys the recovery-code hashes. 32 bytes, base64: `openssl rand -base64 32` |
 | `STORAGE_DIR` | where uploaded lesson files are written. Defaults to `server/storage`. Not served statically, ignored by git, and **the one thing a backup must include that `git clone` will not restore** &mdash; see [Backing up](#backing-up) |
+| `VIDEO_ENC_KEY` | seals every lesson video's own key. 32 bytes, base64: `openssl rand -base64 32`. Required. Deliberately separate from `JWT_SECRET` and `TOTP_ENC_KEY`, so rotating one of those does not make every video unplayable |
+| `FFMPEG_PATH` / `FFPROBE_PATH` | default to the names on `PATH`. The server starts without them and answers 503 to a video upload &mdash; see [Lesson video](#lesson-video) |
+| `MAX_VIDEO_GB` | the largest video per lesson. Default 10, at most 200 |
+| `KEEP_VIDEO_ORIGINALS` | `true` keeps the uploaded file after a successful encode. Default `false`; `true` roughly doubles the disk a course takes |
 
 To walk through the email flows without an SMTP account:
 
@@ -289,6 +307,33 @@ Deleting a lesson takes its files and its students' progress with it. The
 answer that opens the dialog says how many students have progress in it, so
 the warning is on screen before the button is pressed rather than after.
 
+## Lesson video
+
+A lesson can have one video. The owner drops a file on the lesson page, it
+uploads in 8 MB chunks that survive a dropped connection, a closed laptop and
+a page reload, and the server re-encodes it into encrypted HLS at up to three
+qualities. The owner can play the result back in the dashboard.
+
+**[server/docs/video.md](server/docs/video.md) is the reference** &mdash;
+installing ffmpeg, every setting, how the resumable upload decides offsets,
+what the queue does on a restart, where the keys live, and roughly how much
+disk an hour of video takes.
+
+The three things worth knowing before touching any of it:
+
+- **The server decides the offset**, always. A resumable upload where the
+  client says how far it got is one that corrupts files.
+- **The queue is the database** &mdash; one job at a time, claimed with a
+  conditional update, kept alive by a heartbeat. A restart puts an
+  interrupted encode back; nothing lives in memory that a crash would lose.
+- **`STORAGE_DIR` and `VIDEO_ENC_KEY` are one backup.** See
+  [Backing up](#backing-up); this is the part that fails silently.
+
+Rough disk: about **5 GB per published hour** of 1080p material, and about
+9 GB per hour while it is being encoded. Plan around the peak.
+
+Student playback, signed links and the watermark are a later stage.
+
 ## Database
 
 Postgres through Prisma: 22 models covering users and access, the owner's
@@ -337,7 +382,14 @@ already exist keep the value they have, because changing them would take
 lessons that are on the site today off it, and a migration that quietly
 unpublishes a course is not one anybody wants to run twice.
 
-Apply it with:
+`20261223160000_lesson_video` adds what lesson video needs: three columns on
+`Asset` (the sealed key, the poster and the list of renditions), and the
+`VideoUpload` and `VideoJob` tables. Additive only &mdash; it adds columns
+and tables and changes nothing that exists, so applying it to a live database
+takes nothing away. It is hand-written, for the same reason the one above
+is: read it before you apply it.
+
+Apply both with:
 
 ```bash
 cd server
@@ -370,9 +422,24 @@ Restore both or neither. A file that cannot be found is logged when it is
 removed and is otherwise silent, so a half restore shows up as broken
 downloads weeks later rather than as an error at the time.
 
+**`VIDEO_ENC_KEY`** is the third thing, and it is the one that fails
+quietly. Every lesson video is encrypted with a key of its own, and each of
+those keys is stored sealed with `VIDEO_ENC_KEY`. Restore the database and
+`STORAGE_DIR` without it and you have every byte of every video and no way to
+decrypt any of them. Nothing reports it: the rows are intact, the dashboard
+looks right, the segments are all there, and playback fails.
+
+So: **the database, `STORAGE_DIR` and `VIDEO_ENC_KEY`, as one unit.** Keep
+the key wherever your other secrets live, and make restoring it part of the
+written procedure rather than something somebody remembers.
+
 Abandoned temporary files are swept at startup, but only when they are over a
 day old: an upload still arriving is a file nothing should delete, and 200 MB
 on a slow connection takes minutes.
+
+Unfinished **video** uploads are kept for seven days instead, in
+`video-partials/` rather than `tmp/`. A day is right for an abandoned lesson
+attachment and wrong for a 4 GB video somebody is coming back to on Monday.
 
 ## The owner's account
 
@@ -418,9 +485,13 @@ Vercel.
 ## Checks
 
 ```bash
-cd server && npm run typecheck && npm run lint && npm run build
-cd client && npm run typecheck && npm run lint && npm run build
+cd server && npm run typecheck && npm run lint && npm test && npm run build
+cd client && npm run typecheck && npm run lint && npm test && npm run build
 ```
+
+The video processing tests need ffmpeg. Without it they skip, and say which
+binary is missing as a test of their own, because a file reported as skipped
+with no reason is a green run that proves nothing.
 
 ## Folder structure
 
@@ -429,7 +500,7 @@ course-platform/
 ├── docker-compose.yml        Postgres for local development, nothing else
 ├── designs/                  static HTML handoff files, reference only
 ├── server/
-│   ├── docs/                 database.md, auth.md, testing.md
+│   ├── docs/                 database.md, auth.md, testing.md, video.md
 │   ├── prisma/
 │   │   ├── schema.prisma     the source of truth for the database
 │   │   └── migrations/       generated SQL; read before applying
@@ -439,7 +510,7 @@ course-platform/
 │   └── src/
 │       ├── config/           Zod-validated env, Prisma client
 │       ├── db/seed.ts        idempotent seed
-│       ├── lib/              tokens, cookies, email, argon2, TOTP, crypto
+│       ├── lib/              tokens, cookies, email, argon2, TOTP, crypto, ffmpeg
 │       │                     storage.ts, upload.ts, file-types.ts, visibility.ts
 │       ├── middlewares/      guards, validation, rate limits, error handler
 │       ├── modules/          one folder per feature
