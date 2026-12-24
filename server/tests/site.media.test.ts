@@ -627,6 +627,18 @@ describe("the first save, from a page nobody has edited", () => {
     expect(await prisma.faqItem.count()).toBe(6);
   });
 
+  it("saves a page whose questions were written by a migration", async () => {
+    // Those are named by the database, as UUIDs, rather than by this server.
+    const id = "3f2b8c1e-5d47-4a90-9b6e-0c1d2e3f4a5b";
+    await prisma.faqItem.create({
+      data: { id, question: "Q", questionAr: "س", answer: "A", answerAr: "ج", position: 1 },
+    });
+
+    const res = await saveHome(untouched(await read()));
+    expect(res.status).toBe(200);
+    expect((res.body as Site).home.questions.map((row) => row.id)).toEqual([id]);
+  });
+
   it("replaces one of the site's own films with an upload, in its place", async () => {
     const before = await read();
     const picture = await upload("photo", "new.png", PNG);

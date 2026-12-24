@@ -10,7 +10,12 @@
 import { z } from "zod";
 import { BUILT_IN_FILM_KEYS, BUILT_IN_LOGO_KEYS } from "../services/built-in.js";
 
-const ID = z.string().regex(/^[a-z0-9]+$/iu).max(64);
+/**
+ * A row's name in the database. Nearly all are letters and digits, but the
+ * questions that a migration wrote are UUIDs, so a hyphen is one too: without
+ * it, a page holding those questions could never be saved.
+ */
+const ID = z.string().regex(/^[a-z0-9-]+$/iu).max(64);
 
 /** A file the site ships with. Its name goes into an address, so it is looked up, never trusted. */
 const startingFile = (known: ReadonlySet<string>) =>
