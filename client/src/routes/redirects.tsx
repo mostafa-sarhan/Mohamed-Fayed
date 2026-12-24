@@ -58,24 +58,33 @@ export function RetiredLegacyRedirect({ page }: { page: RetiredKey }) {
 }
 
 /**
- * An address that used to be the account page.
+ * An address that used to be the account page, or the course page.
  *
- * A student who has the course goes into it; everybody else goes to the
- * course page, which is where the things that were on the account page now
- * are. Somebody not signed in goes there too rather than to a sign-in form:
- * the course page is readable without an account, and demanding one to show
- * a public page would be a worse answer than the one the old link gave.
+ * A student who has the course goes into it; everybody else goes to the join
+ * page. Somebody not signed in goes there too rather than to a sign-in form:
+ * the join page is readable without an account.
+ *
+ * The course page had two halves, and a link to it says which one it meant.
+ * `#lessons`, `#free` and `?lesson=` were about what is inside the course, and
+ * that is the content page now, for a student as well.
  *
  * `replace`, so the dead address does not sit in the back button.
  */
-export function RetiredPage() {
+export function RetiredPage({ page }: { page: RetiredKey }) {
   const { lang } = useI18n();
   const { status, user } = useAuth();
+  const { search, hash } = useLocation();
+
+  if (
+    page === "course" &&
+    (hash === "#lessons" || hash === "#free" || new URLSearchParams(search).has("lesson"))
+  ) {
+    return <Navigate to={pagePath(lang, "content")} replace />;
+  }
 
   // Not "sign them out of the decision" — just "do not guess yet". The
   // session is read once when the app starts, so this is a frame or two.
   if (status === "loading") return null;
 
-  return <Navigate to={pagePath(lang, isLearner(user) ? "learn" : "course")} replace />;
+  return <Navigate to={pagePath(lang, isLearner(user) ? "learn" : "join")} replace />;
 }
-

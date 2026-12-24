@@ -5,6 +5,7 @@ import { isLearner, joinCourse } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
+import { pagePath } from "../../routes/paths";
 import { useLinks } from "../../routes/use-links";
 import { AccountMenu } from "./AccountMenu";
 import { CurriculumMenu } from "./CurriculumMenu";
@@ -14,7 +15,6 @@ import { ArrowIcon, ChevronIcon, CloseIcon, MenuIcon, PersonIcon } from "./nav-i
 import { NAV_ITEMS } from "./nav-items";
 import { SiteThemeToggle } from "./SiteThemeToggle";
 import { useActiveSection } from "./use-active-section";
-import { useNavTarget } from "./nav-target";
 import { useDismissable } from "./use-dismissable";
 import { useHideOnScroll } from "./use-hide-on-scroll";
 
@@ -28,15 +28,9 @@ const FILLED = `${PILL} bg-accent text-on-accent hover:bg-accent-2`;
  *
  * It is one control with two jobs, because to the person pressing it there is
  * only ever one: "take me to the course". For somebody who has not bought it
- * that means the price; for a student it means the lessons, and it says
- * "Continue learning" instead.
- *
- * Where it goes is `joinCourse`'s decision and not this component's — the same
- * decision the price section and the phone bar make, so the four of them
- * cannot drift apart. The one thing it keeps for itself is the signed-out
- * case: a visitor is sent to the enrol *section* of the page they are already
- * on rather than away to a form, because that section is where the price and
- * the answer to "what is this" are.
+ * that means the join page; for a student it means the lessons, and it says
+ * "Continue learning" instead. Where it goes is `joinCourse`'s decision, the
+ * same one every other button on the site asks.
  */
 function EnrolButton({
   onClick,
@@ -49,15 +43,6 @@ function EnrolButton({
   const { user } = useAuth();
 
   const learner = isLearner(user);
-  /*
-   * One destination now, signed in or not.
-   *
-   * A visitor used to be sent to the price *section* of the page they were
-   * already on, on the reasoning that the price and the answer to "what is
-   * this" were there. They are not: they are on the course page, which also
-   * has three lessons to watch for nothing. So everybody goes there, and
-   * `joinCourse` is the one place that says so.
-   */
   const target = joinCourse({ user, lang });
 
   return (
@@ -77,13 +62,7 @@ function EnrolButton({
 export function Navbar() {
   const { t, locale } = useI18n();
   const figures = useOfferFigures();
-  const { to } = useLinks();
-  /*
-   * On the course page "Curriculum" and "Pricing" are places on that page,
-   * not on the home page, and the curriculum needs no menu because the real
-   * one is right there.
-   */
-  const { target, onCoursePage } = useNavTarget();
+  const { lang, to, section } = useLinks();
   const location = useLocation();
   const navigate = useNavigate();
   const { status, user, signOut } = useAuth();
@@ -166,13 +145,13 @@ export function Navbar() {
   const selling = !isLearner(user);
 
   /*
-   * And the course page brings its own bar.
-   *
-   * It has the course's name in it and it gets out of the way over the
-   * payment section, neither of which this one can do. Two fixed bars at the
-   * bottom of a phone would simply sit on top of each other.
+   * Nor on the join page, where the price and the button are already on the
+   * screen and the bar would lie on top of them.
    */
-  const phoneBar = selling && !onCoursePage;
+  const joining = location.pathname === pagePath(lang, "join");
+  const phoneBar = selling && !joining;
+  /** The server has answered, and the owner has set no price. */
+  const unpriced = figures.known && figures.price === null;
 
   const onSignOut = useCallback(() => {
     setAccountOpen(false);
@@ -223,11 +202,11 @@ export function Navbar() {
                     current ? "font-semibold text-green-text" : ""
                   }`;
 
-                  if (!item.hasMenu || onCoursePage) {
+                  if (!item.hasMenu) {
                     return (
                       <Link
                         key={item.section}
-                        to={target(item.section)}
+                        to={section(item.section)}
                         {...(current
                           ? { "aria-current": "true" as const }
                           : {})}
@@ -341,7 +320,8 @@ export function Navbar() {
                   {NAV_ITEMS.map((item) => (
                     <Link
                       key={item.section}
-                      to={target(item.section)}
+                      /* The menu a computer opens is a page on a phone. */
+                      to={item.hasMenu ? to("content") : section(item.section)}
                       onClick={closeSheet}
                       className="flex min-h-[54px] items-center justify-between border-b border-line px-1.5 text-[17px] font-medium"
                     >
@@ -405,6 +385,9 @@ export function Navbar() {
             course — see `selling` above. */}
         {phoneBar ? (
           <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
+            {/* With no price set there is nothing to say on this side, so the
+                button takes the whole bar instead of standing by a hole. */}
+            {unpriced ? null : (
             <div className="min-w-0 flex-1">
               {/*
                 Non-breaking spaces while the price is on its way, so the bar
@@ -429,7 +412,10 @@ export function Navbar() {
                 )}
               </small>
             </div>
-            <EnrolButton className="h-[50px] flex-none rounded-xl pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base" />
+            )}
+            <EnrolButton
+              className={`h-[50px] rounded-xl ${unpriced ? "flex-1 justify-between" : "flex-none"}  pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base`}
+            />
           </div>
         ) : null}
       </div>

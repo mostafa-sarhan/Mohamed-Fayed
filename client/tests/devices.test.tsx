@@ -95,7 +95,7 @@ function renderApp(route: string, state?: unknown) {
             <Route path="/en/register" element={<SignUpPage />} />
             <Route path="/en/devices" element={<DeviceLimitPage />} />
             <Route path="/en" element={<p>the site</p>} />
-            <Route path="/en/course" element={<p>the course page</p>} />
+            <Route path="/en/join" element={<p>the join page</p>} />
             <Route path="/en/learn" element={<p>the lessons</p>} />
           </Routes>
         </AuthProvider>
@@ -158,7 +158,7 @@ describe("getting to the device page", () => {
     );
     const user = userEvent.setup();
     /* Somewhere the fallback would not also land, so this really does test
-       that the `next` was carried through: the fallback is the course page,
+       that the `next` was carried through: the fallback is the join page,
        and a safe `next` has to beat it. */
     renderApp("/login?next=%2Flearn");
 
@@ -189,8 +189,8 @@ describe("getting to the device page", () => {
     /* The unsafe `next` is still refused — nothing goes to elsewhere.example.
        What has changed is the fallback: the device screen hands over to the
        same `afterSignIn` the sign-in form uses, so a signed-in account with
-       nothing bought lands on the course page, at its price. */
-    expect(await screen.findByText("the course page")).toBeInTheDocument();
+       nothing bought lands on the join page. */
+    expect(await screen.findByText("the join page")).toBeInTheDocument();
   });
 
   it("sends a direct visit back to sign in", async () => {
@@ -270,7 +270,7 @@ describe("the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Safari on iPhone" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    await waitFor(() => expect(screen.getByText("the course page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("the join page")).toBeInTheDocument());
     expect(bodies).toContainEqual({ sessionId: "s-phone" });
     expect(calls).toContain("POST /api/auth/devices/resolve");
   });

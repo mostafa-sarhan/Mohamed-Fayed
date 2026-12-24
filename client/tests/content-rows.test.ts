@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildModules } from "../src/features/content/rows";
+import { buildModules, lockedStill, moduleFromHash } from "../src/features/content/rows";
 import { ar } from "../src/i18n/ar";
 import { en } from "../src/i18n/en";
 import type { WayModule } from "../src/features/course/use-outline";
@@ -15,7 +15,7 @@ import { OUTLINE } from "./helpers/course";
  * none of it — are a line each here and a whole mounted page each there.
  *
  * The rule underneath every one of them: the padlock is a picture. Nothing
- * here opens a film; a locked row is a link to the payment section, and what
+ * here opens a film; a locked row is a link to the join page, and what
  * keeps a lesson shut is the server.
  */
 
@@ -26,7 +26,7 @@ const MODULES: WayModule[] = OUTLINE.modules.map((module) => ({
   lessons: module.lessons,
 }));
 
-const PAY = "/en/course#pay";
+const PAY = "/en/join";
 
 function build({
   modules = MODULES,
@@ -41,7 +41,6 @@ function build({
     modules,
     enrolled,
     completed,
-    freeHref: (id) => `/en/course?lesson=${id}#lessons`,
     lockedHref: PAY,
     lessonHref: (id) => `/en/learn/${id}`,
   });
@@ -77,7 +76,7 @@ describe("the lesson numbers", () => {
 });
 
 describe("somebody who has not bought the course", () => {
-  it("gets a lock on a paid lesson, pointing at the payment section", () => {
+  it("gets a lock on a paid lesson, pointing at the join page", () => {
     const rows = allRows(build());
     const paid = rows.filter((row) => !row.lesson.isFree);
 
@@ -88,20 +87,20 @@ describe("somebody who has not bought the course", () => {
     }
   });
 
-  it("gets a play mark on a free lesson, pointing at that film", () => {
+  it("gets a play mark on a free lesson, which plays where it is", () => {
     const rows = allRows(build());
     const free = rows.filter((row) => row.lesson.isFree);
 
     expect(free).toHaveLength(2);
     for (const row of free) {
       expect(row.mark).toBe("free");
-      expect(row.href).toBe(`/en/course?lesson=${row.lesson.id}#lessons`);
+      expect(row.href).toBeNull();
     }
   });
 
   it("never gets a row pointing into the course itself", () => {
     for (const row of allRows(build())) {
-      expect(row.href).not.toContain("/learn/");
+      expect(row.href ?? "").not.toContain("/learn/");
     }
   });
 });
@@ -154,7 +153,7 @@ describe("access taken away", () => {
     const lost = allRows(build({ enrolled: false, completed: new Set(["l1", "l3"]) }));
     expect(lost.map((row) => row.mark)).toEqual(["free", "free", "locked", "locked", "locked"]);
     for (const row of lost) {
-      expect(row.href).not.toContain("/learn/");
+      expect(row.href ?? "").not.toContain("/learn/");
     }
   });
 });
@@ -166,6 +165,39 @@ describe("a course with nothing published", () => {
     });
     expect(built).toHaveLength(1);
     expect(built[0]?.rows).toEqual([]);
+  });
+});
+
+describe("a module's own line", () => {
+  it("counts the free lessons and adds up the lengths it knows", () => {
+    const [first, second] = build();
+    expect(first?.free).toBe(2);
+    expect(first?.seconds).toBe(1547);
+    // One of the two has no length yet; the other still counts.
+    expect(second?.free).toBe(0);
+    expect(second?.seconds).toBe(1200);
+  });
+
+  it("offers a student nothing for free: all of it is his", () => {
+    expect(build({ enrolled: true }).every((module) => module.free === 0)).toBe(true);
+  });
+});
+
+describe("the picture behind a lock", () => {
+  it("is one of the home page's own, and never the lesson's", () => {
+    for (let index = 0; index < 30; index += 1) {
+      expect(lockedStill(index)).toMatch(/^\/home\/work-[1-7]\.jpg$/u);
+    }
+  });
+});
+
+describe("an address that names a module", () => {
+  it("is read when the module exists, and ignored when it does not", () => {
+    expect(moduleFromHash("#m0", 8)).toBe(0);
+    expect(moduleFromHash("#m7", 8)).toBe(7);
+    for (const hash of ["", "#m8", "#m", "#m-1", "#m1x", "#lessons"]) {
+      expect(moduleFromHash(hash, 8)).toBeNull();
+    }
   });
 });
 

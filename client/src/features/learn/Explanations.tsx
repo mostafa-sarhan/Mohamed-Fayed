@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
 import { useAuth } from "../auth/useAuth";
@@ -14,9 +15,25 @@ import { useLinks } from "../../routes/use-links";
  * is.
  */
 
+/**
+ * Reads the session again, once.
+ *
+ * The server has just said this account may not have the course, and the
+ * session in this tab was read before that was true. Left alone, the button
+ * below would still think it is talking to a student and lead straight back
+ * to this page.
+ */
+function useFreshSession(): void {
+  const { refresh } = useAuth();
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+}
+
 export function NotYours() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
+  useFreshSession();
 
   return (
     <Explanation title={t.learn.notEnrolled.title} detail={t.learn.notEnrolled.detail}>
@@ -43,14 +60,8 @@ export function AccessEnded() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
 
-  /*
-   * The course page, not the account page, which no longer exists.
-   *
-   * It is also the better destination of the two: somebody whose access has
-   * ended is one of the few people for whom "here is what the course is and
-   * what it costs" is the useful screen, and it carries the way to get in
-   * touch at the bottom of it.
-   */
+  useFreshSession();
+
   return (
     <Explanation title={t.learn.trouble.access.title} detail={t.learn.trouble.access.detail}>
       <Link

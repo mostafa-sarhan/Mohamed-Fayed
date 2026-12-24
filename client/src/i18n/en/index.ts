@@ -3,7 +3,7 @@ import { nav } from "./nav";
 import { auth } from "./auth";
 import { devices } from "./devices";
 import { errors } from "./errors";
-import { course } from "./course";
+import { join } from "./join";
 import { content } from "./content";
 import { payment } from "./payment";
 import { learn } from "./learn";
@@ -17,7 +17,7 @@ export const en = {
   auth,
   devices,
   errors,
-  course,
+  join,
   content,
   payment,
   learn,

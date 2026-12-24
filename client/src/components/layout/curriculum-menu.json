@@ -99,8 +99,8 @@
       "summary": "Get to know the program, how to learn effectively, and how to make the most of the community.",
       "points": [
         "Program overview",
-        "learning approach",
-        "community guidelines"
+        "Learning approach",
+        "Community guidelines"
       ],
       "outcome": "Your learning roadmap"
     },
@@ -109,9 +109,9 @@
       "summary": "Understand the basics of generative AI and the terminology behind it.",
       "points": [
         "LLMs",
-        "image models",
-        "video models",
-        "prompts and instructions"
+        "Image models",
+        "Video models",
+        "Prompts and instructions"
       ],
       "outcome": "A clear understanding of AI"
     },
@@ -123,7 +123,7 @@
         "ChatGPT",
         "Magnific",
         "Higgsfield",
-        "platform walkthroughs"
+        "Platform walkthroughs"
       ],
       "outcome": "Your AI toolkit"
     },
@@ -132,11 +132,11 @@
       "summary": "Create professional commercial images through practical projects and structured workflows.",
       "points": [
         "Two product campaigns",
-        "web visuals",
-        "static ads",
+        "Web visuals",
+        "Static ads",
         "AI photoshoots",
-        "image editing",
-        "image model benchmark"
+        "Image editing",
+        "Image model benchmark"
       ],
       "outcome": "Product campaigns and commercial visuals"
     },
@@ -145,12 +145,12 @@
       "summary": "Explore the different ways to produce AI videos, from simple generations to advanced reference-driven commercials.",
       "points": [
         "Text to video",
-        "product references",
-        "start frames",
-        "start and end frames",
-        "multiple references",
+        "Product references",
+        "Start frames",
+        "Start and end frames",
+        "Multiple references",
         "3D-to-AI workflows",
-        "camera and motion control"
+        "Camera and motion control"
       ],
       "outcome": "A finished commercial"
     },
@@ -159,10 +159,10 @@
       "summary": "Learn how to position your services, find prospects and build an outreach system using Claude.",
       "points": [
         "Niche selection",
-        "freelance tips",
-        "outreach",
-        "freelance platforms",
-        "pricing and closing deals"
+        "Freelance tips",
+        "Outreach",
+        "Freelance platforms",
+        "Pricing and closing deals"
       ],
       "outcome": "Your client acquisition plan"
     },
@@ -171,9 +171,9 @@
       "summary": "Explore my real commercial projects and the decisions behind them, from brief to final delivery.",
       "points": [
         "Research",
-        "creative concepts",
-        "art direction",
-        "production and final results"
+        "Creative concepts",
+        "Art direction",
+        "Production and final results"
       ],
       "outcome": "Insights from real projects"
     },
@@ -182,10 +182,10 @@
       "summary": "Practical resources to help you build your presence and work more effectively.",
       "points": [
         "Portfolio website",
-        "content creation",
-        "freelancing tips",
+        "Content creation",
+        "Freelancing tips",
         "Seedance tips and tricks",
-        "client communication"
+        "Client communication"
       ],
       "outcome": "Your professional toolkit"
     }

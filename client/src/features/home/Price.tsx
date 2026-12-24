@@ -32,6 +32,7 @@ export function Price({
         <RisingLines lines={[price.heading]} />
       </h2>
 
+      {/* No price set: no figure, and no gap where one would be. */}
       {now === null || oldPrice === null ? null : <BigPrice now={now} before={oldPrice} />}
 
       <div className="hm-split">

@@ -41,12 +41,10 @@ describe("the not-found page", () => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(t.title);
       expect(screen.getByText(t.lead)).toBeVisible();
       expect(screen.getByRole("link", { name: t.home })).toHaveAttribute("href", `/${lang}`);
-      // "See the course" opens the course's own page, in this language —
-      // not the home page's price section, which is where it pointed while
-      // the course had no page of its own.
+      // "See the course" opens what is in it, in this language.
       expect(screen.getByRole("link", { name: t.course })).toHaveAttribute(
         "href",
-        `/${lang}/course`,
+        `/${lang}/content`,
       );
     });
   }

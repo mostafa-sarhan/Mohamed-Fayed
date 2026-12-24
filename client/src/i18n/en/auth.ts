@@ -158,7 +158,7 @@ export const auth = {
 
   /** The strip under the bar for an address that is not confirmed yet. */
   confirmBar: {
-    lead: "Confirm your email to enrol. We sent a link to",
+    lead: "Confirm your email. We sent a link to",
     tail: ".",
     resend: "Resend link",
     sent: "Sent ✓",

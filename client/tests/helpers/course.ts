@@ -1,9 +1,6 @@
 /**
- * The course page's two server answers, for a test that renders it.
- *
- * The page asks for three things on sight — the outline, the price and the
- * site's settings — and a test that stubs `fetch` for its own reasons has to
- * answer all three or it is reporting on a page that is still waiting.
+ * What the server says about the course, for the tests of the join and
+ * content pages: the outline, a quote, and the owner's settings.
  */
 import type { PublicOutline, Quote } from "../../src/features/course/course.types";
 
@@ -80,33 +77,6 @@ export const REFUSED: Quote = { ...NO_COUPON, couponApplied: false, couponCode: 
  * being reached, so a test about either has something to find and something
  * to miss.
  */
-/**
- * The home page's own answer, which the course page reads for the trailer.
- *
- * Only the fields it touches: the film and the still. A test that wants a
- * course with no free lesson spreads over these two to say what the owner
- * has uploaded.
- */
-export const HOME = {
-  trailerSrc: "/api/site/media/trailer",
-  trailerPosterSrc: "/api/site/media/trailer-still",
-};
-
-/** An outline with modules, no free lesson in it, and no lesson at all in
-    the second module — the shape the owner reported. */
-export const NOTHING_FREE: PublicOutline = {
-  ...OUTLINE,
-  modules: [
-    {
-      ...OUTLINE.modules[0]!,
-      lessons: OUTLINE.modules[0]!.lessons.map((lesson) => ({ ...lesson, isFree: false })),
-    },
-    { id: "m2", title: "AI Fundamentals", description: null, lessons: [] },
-  ],
-  lessonsTotal: 3,
-  freeLessonsTotal: 0,
-};
-
 export const SETTINGS = {
   whatsappNumber: "+20 100 000 0000",
   supportEmail: null,

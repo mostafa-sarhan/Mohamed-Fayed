@@ -98,8 +98,6 @@ export type HomeContent = {
 
   curriculum: {
     headingLines: string[];
-    /** The label above each module's outcome. */
-    outcomeLabel: string;
   };
 
   mentor: {

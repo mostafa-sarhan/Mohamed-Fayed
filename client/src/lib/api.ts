@@ -47,11 +47,11 @@ function neverRefreshes(path: string): boolean {
  * site, and none of them would know why.
  *
  * `/checkout/waiting` is here for the same reason as the quote, one step
- * further on. The course page asks it on every load to find out whether this
+ * further on. The join page asks it on every load to find out whether this
  * person has already said they sent a transfer. It *does* need a session, and
  * answers 401 without one — but the question it answers is "is there anything
  * waiting", and "no session, so nothing" is a perfectly good answer to that.
- * Treating its 401 as an expiry would mean one unlucky request on the course
+ * Treating its 401 as an expiry would mean one unlucky request on the join
  * page could sign somebody out on their way to paying.
  */
 const PUBLIC_PATHS = ["/site", "/offer", "/course", "/checkout/quote", "/checkout/waiting"];
@@ -95,9 +95,9 @@ export const resetRefreshState = client.resetRefreshState;
  * Sends a request and returns its JSON body, refreshing once if the session
  * has expired underneath it.
  *
- * The language header is added here rather than at the three call sites that
+ * The language header is added here rather than at the call sites that
  * need it, because it is a fact about the page and not about the call: see
- * ./mail-language.ts. It goes on those three paths and no others — the
+ * ./mail-language.ts. It goes on those paths and no others — the
  * server has no use for it anywhere else, and a header on every request is a
  * header nobody can reason about.
  */

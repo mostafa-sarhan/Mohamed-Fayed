@@ -73,16 +73,16 @@ describe("how long the course is", () => {
 });
 
 describe("what the page knows before the server answers", () => {
-  it("draws the built-in modules, and claims nothing about lessons", () => {
+  it("draws the built-in modules, with nothing free and no lengths", () => {
     const way = combineForTest("en", null);
 
     expect(way.modules).toHaveLength(8);
     expect(way.modules[0]?.title).toBe("Introduction");
     // Every claim that would need the server is withheld.
-    expect(way.modules.every((module) => module.lessons.length === 0)).toBe(true);
-    expect(way.lessonsTotal).toBe(0);
+    const lessons = way.modules.flatMap((module) => module.lessons);
+    expect(way.lessonsTotal).toBe(lessons.length);
+    expect(lessons.every((lesson) => !lesson.isFree && lesson.durationSec === null)).toBe(true);
     expect(way.secondsTotal).toBeNull();
-    expect(way.freeLessons).toEqual([]);
     expect(way.isLive).toBe(false);
   });
 
@@ -95,7 +95,6 @@ describe("what the page knows before the server answers", () => {
     ]);
     expect(way.lessonsTotal).toBe(5);
     expect(way.secondsTotal).toBe(2_747);
-    expect(way.freeLessons.map((lesson) => lesson.id)).toEqual(["l1", "l2"]);
     expect(way.isLive).toBe(true);
   });
 

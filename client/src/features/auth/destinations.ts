@@ -3,21 +3,6 @@ import { localisedNext, pagePath } from "../../routes/paths";
 import type { User } from "./auth.types";
 
 /**
- * The payment section of the course page.
- *
- * Here rather than typed out at each of the places below, because it is the
- * same promise in all of them: whatever brought you here, you land on the
- * part of the page that takes the money, not at the top of a page you have
- * already read.
- */
-export const PAY_HASH = "pay";
-
-/** "/ar/course#pay". */
-export function payHref(lang: Lang): string {
-  return `${pagePath(lang, "course")}#${PAY_HASH}`;
-}
-
-/**
  * Where somebody goes next. Both answers, in one file.
  *
  * There are exactly two questions of this kind on the site — "they have just
@@ -69,15 +54,11 @@ export type AfterSignIn = {
  *    stopped on. The decision about *which* lesson belongs to the server,
  *    which is the only side that knows; this one only has to get them
  *    through the right door.
- * 4. **Not enrolled** → the course page, at its payment section.
+ * 4. **Not enrolled** → the join page.
  *
- * The fourth used to be the account page, and the change is the point of the
- * stage this was written in. Somebody signs in *in the middle of buying*:
- * they read the page, tried a coupon, pressed the button and were asked for
- * an account. Landing them on a summary of their account afterwards makes
- * them find their way back to the price and start again; landing them on
- * `#pay` puts them back exactly where they stopped, with the coupon they had
- * already applied still applied.
+ * The fourth is because somebody signs in *in the middle of buying*. Landing
+ * them on anything else makes them find their way back to the price and start
+ * again; the join page has the coupon and the way to pay they had chosen.
  *
  * An unconfirmed address is deliberately *not* a stop here. Signing in is not
  * the moment to block somebody who has a password and a session; the
@@ -94,7 +75,7 @@ export function afterSignIn({ user, lang, next, deviceLimit }: AfterSignIn): str
 
   if (user.isEnrolled) return pagePath(lang, "learn");
 
-  return payHref(lang);
+  return pagePath(lang, "join");
 }
 
 /* -- join the course ------------------------------------------------------- */
@@ -102,34 +83,16 @@ export function afterSignIn({ user, lang, next, deviceLimit }: AfterSignIn): str
 /**
  * The one answer to "they pressed Join the course".
  *
- * Every enrol button on the site — the navbar's, the phone buy bar's, the
- * price section's, the hero's, the course page's own — ends here, so there is
- * one ladder rather than one per button. It is now two rungs:
+ * Every enrol button on the site ends here, so there is one ladder rather
+ * than one per button, and it has two rungs:
  *
  * - **Enrolled** → the course.
- * - **Everybody else** → the course page, at its payment section.
- *
- * It used to be four, and three of them asked for something before showing
- * anything: a visitor was sent to a sign-up form, an unconfirmed address to
- * the confirm-email page. Both were the same mistake in different clothes —
- * a button that says "Join the course" answered with a form, by a site that
- * had not yet said what the course *is*, what it costs, or let anybody watch
- * a minute of it.
- *
- * The course page asks for nothing. Somebody can read all of it, watch the
- * free lessons and try a coupon with no account at all, and only the last
- * button — the one that takes money — needs one. Which is to say: the asking
- * did not go away, it moved to the one place it is worth doing, and this
- * function's job is to get everybody to that place.
- *
- * It takes no "where I was" any more, and does not need one: the destination
- * is the same page whatever button was pressed, and that page remembers what
- * was typed into it by itself.
+ * - **Everybody else** → the join page, which makes the account and takes the
+ *   payment on one screen. One page of ours between the home page and an open
+ *   course; nothing in front of it and nothing after it.
  */
 export function joinCourse({ user, lang }: Visitor): string {
-  if (user !== null && user.isEnrolled) return pagePath(lang, "learn");
-
-  return payHref(lang);
+  return pagePath(lang, isLearner(user) ? "learn" : "join");
 }
 
 /**

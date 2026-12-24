@@ -155,7 +155,7 @@
 .hm-card {
   position: absolute; top: 0; left: calc((100% - var(--card)) / 2); width: var(--card);
   transform: translateX(calc(var(--offset) * (100% + 16px))) scale(0.93);
-  transition: transform 0.75s var(--ease), opacity 0.75s var(--ease);
+  transition: transform 0.5s var(--ease), opacity 0.5s var(--ease);
 }
 .hm-card.is-middle {
   z-index: 2; transform: translateX(calc(var(--offset) * (100% + 16px))) scale(1);
@@ -165,7 +165,7 @@
 .is-waiting .hm-card {
   opacity: 0; transform: scale(0.72) rotate(calc(var(--offset) * 5deg));
 }
-.is-dealing .hm-card { transition-duration: 1.3s; }
+.is-dealing .hm-card { transition-duration: 1.1s; }
 .hm-film { position: relative; aspect-ratio: 9 / 16; overflow: clip; border-radius: 14px; background: #111; }
 .hm-film video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hm-film button { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; color: #fff; }
@@ -198,69 +198,84 @@
 
 /* -- who it is for --------------------------------------------------------- */
 
-.hm-audiences { padding-block: clamp(80px, 13vw, 200px); }
+.hm-audiences { padding-block: clamp(40px, 5vw, 80px); }
 .hm-audiences > div {
-  display: grid; grid-template-columns: 4fr 7fr; gap: 14px 48px; padding-block: clamp(30px, 5vw, 72px);
+  display: grid; grid-template-columns: 3fr 8fr; gap: 14px 48px; padding-block: clamp(24px, 2.8vw, 44px);
 }
 .hm-audiences > div + div { border-top: 1px solid var(--line); }
-.hm-audiences h3 { font-size: clamp(30px, 3.6vw, 54px); line-height: 1.3; }
-[dir="ltr"] .hm-audiences h3 { letter-spacing: -0.045em; line-height: 1.04; }
-.hm-audiences p { font-size: clamp(23px, 2.95vw, 46px); line-height: 1.62; font-weight: 500; }
-[dir="ltr"] .hm-audiences p { letter-spacing: -0.02em; line-height: 1.5; }
+.hm-audiences h3 { font-size: clamp(26px, 2.5vw, 40px); line-height: 1.4; }
+[dir="ltr"] .hm-audiences h3 { letter-spacing: -0.035em; line-height: 1.2; }
+.hm-audiences p { font-size: clamp(20px, 2vw, 32px); line-height: 1.6; font-weight: 500; }
+[dir="ltr"] .hm-audiences p { letter-spacing: -0.02em; }
 .hm-audiences p span { opacity: 0.14; transition: opacity 0.35s; }
 .hm-audiences p .is-read { opacity: 1; }
 
 /* -- the curriculum -------------------------------------------------------- */
 
-.hm-curriculum { padding-block: clamp(72px, 10vw, 150px); background: var(--surface); transition: background 0.4s; }
-.hm-modules {
-  display: grid; grid-template-columns: 7fr 5fr; gap: clamp(32px, 5vw, 90px);
-  margin-top: clamp(28px, 5vw, 80px);
-}
-/*
-   Three children, two columns, and the names span both rows.
-
-   The way to the full content sits above the green card, which is what the
-   design draws. Placing it rather than nesting it is what lets the phone
-   put the same one link straight under the heading — one link in the
-   markup, moved, instead of a second copy that a screen reader would read
-   out twice.
-*/
-.hm-modules > ol { grid-column: 1; grid-row: 1 / span 2; }
-.hm-see { display: flex; grid-column: 2; grid-row: 1; justify-self: start; margin-bottom: clamp(18px, 2vw, 30px); }
-.hm-modules > .hm-green { grid-column: 2; grid-row: 2; }
-.hm-modules ol > li > button {
-  display: block; width: 100%; padding-block: clamp(14px, 2.1vw, 32px);
-  font-size: clamp(25px, 3.7vw, 60px); font-weight: 500; line-height: 1.35;
-  color: var(--muted); opacity: 0.55;
+.hm-curriculum { padding-block: clamp(56px, 6.5vw, 104px); background: var(--surface); transition: background 0.4s; }
+/* Two columns from one top line: the heading and the names; the way to the
+   full content and the green card under it. */
+.hm-modules { display: grid; grid-template-columns: 7fr 5fr; gap: clamp(28px, 4vw, 72px); align-items: start; }
+.hm-names > ol { margin-top: clamp(18px, 2.4vw, 40px); }
+.hm-names li > button {
+  display: block; width: 100%; padding-block: clamp(9px, 0.95vw, 16px);
+  font-size: clamp(23px, 2.7vw, 44px); font-weight: 500; line-height: 1.35;
+  color: var(--muted); opacity: 0.55; overflow-wrap: anywhere;
   transition: opacity 0.4s, color 0.4s, transform 0.6s var(--ease);
 }
-[dir="ltr"] .hm-modules ol > li > button { letter-spacing: -0.035em; line-height: 1.25; }
-.hm-modules ol > li > button:hover { opacity: 0.85; }
-.hm-modules ol > li.is-on > button {
-  opacity: 1; color: var(--ink); transform: translateX(clamp(0px, 1.6vw, 26px));
-}
-[dir="rtl"] .hm-modules ol > li.is-on > button { transform: translateX(calc(-1 * clamp(0px, 1.6vw, 26px))); }
+[dir="ltr"] .hm-names li > button { letter-spacing: -0.035em; line-height: 1.25; }
+.hm-names li > button:hover { opacity: 0.85; }
+.hm-names li.is-on > button { opacity: 1; color: var(--ink); transform: translateX(clamp(0px, 1.6vw, 26px)); }
+[dir="rtl"] .hm-names li.is-on > button { transform: translateX(calc(-1 * clamp(0px, 1.6vw, 26px))); }
 .hm-details { display: none; }
+
+.hm-side { position: sticky; top: clamp(84px, 11vh, 104px); display: grid; gap: 14px; }
+.hm-side > .hm-join { width: 100%; }
 .hm-green {
-  position: sticky; top: 12vh; display: flex; flex-direction: column;
-  height: 76vh; max-height: 680px; padding: clamp(24px, 2.8vw, 44px); overflow: clip;
+  display: flex; flex-direction: column; height: min(560px, calc(100vh - 220px)); min-height: 400px;
+  padding: clamp(24px, 2.8vw, 44px); overflow: clip;
   border-radius: 20px; background: var(--accent); color: var(--on-accent);
 }
 .hm-number {
   height: 0.86em; overflow-y: clip; direction: ltr; text-align: start;
-  font: 500 clamp(150px, 19vw, 300px) / 0.8 var(--font-sans); letter-spacing: -0.07em;
+  font: 500 clamp(110px, 12vw, 196px) / 0.8 var(--font-sans); letter-spacing: -0.05em;
 }
 [dir="rtl"] .hm-number { text-align: right; }
-.hm-number span { display: block; transition: transform 0.7s var(--ease); }
+.hm-number span { display: block; padding-inline: 0.06em; transition: transform 0.7s var(--ease); }
 .hm-green-body { margin-top: auto; transition: opacity 0.3s, transform 0.5s var(--ease); }
 .is-changing .hm-green-body { opacity: 0; transform: translateY(20px); }
 .is-changing .hm-number span { transform: translateY(105%); transition-duration: 0.25s; }
-:is(.hm-green, .hm-details) p { font-size: 18px; }
-:is(.hm-green, .hm-details) ul { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 18px 24px; }
-:is(.hm-green, .hm-details) ul li { padding: 5px 13px; border-radius: 999px; background: #ffffff24; font-size: 15px; }
-:is(.hm-green, .hm-details) small { display: block; font-size: 15px; opacity: 0.85; }
-:is(.hm-green, .hm-details) strong { font-size: 24px; font-weight: 600; }
+.hm-green h3 { margin-bottom: 8px; font-size: clamp(23px, 1.9vw, 30px); font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.hm-green p { font-size: 17px; line-height: 1.6; opacity: 0.88; }
+:is(.hm-green, .hm-details) ul { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+:is(.hm-green, .hm-details) ul li { padding: 5px 13px; border-radius: 999px; background: #ffffff24; font-size: 15px; overflow-wrap: anywhere; }
+:is(.hm-green, .hm-details) small { display: block; margin-top: 16px; font-size: 15px; opacity: 0.8; }
+
+/*
+   Held: the section stays where it is while the scroll walks through the
+   modules, about 120px each, and lets go once the last has had as long as the
+   others. The names slide when they are taller than the screen, and the card
+   takes whatever height is left, so it is always whole.
+*/
+.hm-curriculum.is-held { height: calc(100vh + var(--count) * 120px); padding: 0; }
+.is-held > .hm-wide {
+  position: sticky; top: 0; display: flex; flex-direction: column; justify-content: center;
+  height: 100vh; padding-block: 84px 36px; overflow: clip;
+}
+.is-held .hm-modules { flex: none; height: min(660px, calc(100vh - 120px)); grid-template-rows: minmax(0, 1fr); }
+.is-held .hm-names { will-change: transform; }
+.is-held .hm-side { position: static; grid-template-rows: auto minmax(0, 1fr); height: 100%; max-height: 640px; }
+.is-held .hm-green { height: auto; min-height: 0; padding: clamp(20px, 2.2vw, 38px); }
+.is-held .hm-number { font-size: min(12vw, 23vh, 196px); }
+@media (max-height: 640px) {
+  .is-held .hm-number { font-size: min(10vw, 17vh); }
+  /* Four names and the count, rather than a card cut off at its foot. */
+  .is-held .hm-green li:nth-child(n + 5):not(.is-more) { display: none; }
+  .is-held .hm-green p { font-size: 15.5px; line-height: 1.5; }
+  .is-held .hm-green ul { gap: 6px; margin-top: 10px; }
+  .is-held .hm-green ul li { padding: 3px 11px; font-size: 14px; }
+  .is-held .hm-green small { margin-top: 10px; font-size: 14px; }
+}
 
 /* -- the instructor -------------------------------------------------------- */
 
@@ -398,18 +413,15 @@
   .hm-slider { --card: 66%; margin-inline: calc(-1 * var(--gutter)); }
   .hm-audiences > div { grid-template-columns: minmax(0, 1fr); }
 
-  .hm-modules { grid-template-columns: minmax(0, 1fr); }
-  /* One column: the button comes first, so it reads straight after the
-     heading, and the list of modules follows it. */
-  .hm-modules > ol { grid-column: auto; grid-row: auto; }
-  .hm-see { grid-column: auto; grid-row: auto; justify-self: stretch; margin-bottom: 8px; }
-  /* Full width on a phone, like every other way-in on this site at this
-     width, so it is not a small green pill floating in the gutter. */
-  .hm-see > a { flex: 1; justify-content: space-between; }
+  /* One column: the heading, the way to the full content, then the names. */
+  .hm-modules { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hm-names { display: contents; }
+  .hm-names > h2 { order: -2; }
+  .hm-side { position: static; order: -1; margin-top: 22px; }
   .hm-green { display: none; }
-  .hm-modules ol > li { border-top: 1px solid var(--line); }
-  .hm-modules ol > li > button { padding-block: 18px; opacity: 1; color: var(--ink); }
-  .hm-modules ol > li.is-on > button { transform: none !important; }
+  .hm-names > ol > li { border-top: 1px solid var(--line); }
+  .hm-names li > button { padding-block: 18px; opacity: 1; color: var(--ink); }
+  .hm-names li.is-on > button { transform: none !important; }
   .hm-details {
     display: grid; grid-template-rows: 0fr; visibility: hidden;
     transition: grid-template-rows 0.5s var(--ease), visibility 0.5s;
@@ -418,7 +430,7 @@
   .is-on > .hm-details { grid-template-rows: 1fr; visibility: visible; }
   .hm-details p { color: var(--muted); font-size: 16px; }
   .hm-details ul li { background: var(--chip); }
-  .hm-details strong { display: block; margin-bottom: 24px; font-size: 20px; }
+  .hm-details small { margin-bottom: 22px; }
 
   .hm .hm-photo { inset-block: 0 auto; width: 100%; height: 64%; mask: linear-gradient(#000 60%, transparent); }
   .hm-photo img { object-position: 50% 30%; }

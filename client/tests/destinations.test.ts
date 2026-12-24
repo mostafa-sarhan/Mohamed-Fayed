@@ -35,7 +35,7 @@ describe("where a sign-in lands", () => {
   it("refuses a next that leaves the site", () => {
     for (const next of ["https://evil.example/x", "//evil.example", "/\\evil.example"]) {
       const landed = afterSignIn({ user: person(), lang: "en", next });
-      expect(landed).toBe("/en/course#pay");
+      expect(landed).toBe("/en/join");
     }
   });
 
@@ -55,17 +55,17 @@ describe("where a sign-in lands", () => {
    * had applied still applied.
    */
   it("sends somebody who is not enrolled to the price, where they stopped", () => {
-    expect(afterSignIn({ user: person(), lang: "en" })).toBe("/en/course#pay");
+    expect(afterSignIn({ user: person(), lang: "en" })).toBe("/en/join");
   });
 
   it("stops at the device screen when a third device is in the way", () => {
     expect(
-      afterSignIn({ user: person(), lang: "en", next: "/en/course", deviceLimit: true }),
+      afterSignIn({ user: person(), lang: "en", next: "/en/join", deviceLimit: true }),
     ).toBe("/en/devices");
   });
 
   it("keeps the language it was asked in", () => {
-    expect(afterSignIn({ user: person(), lang: "ar" })).toBe("/ar/course#pay");
+    expect(afterSignIn({ user: person(), lang: "ar" })).toBe("/ar/join");
     expect(afterSignIn({ user: person(), lang: "ar", next: "/ar/devices" })).toBe("/ar/devices");
   });
 
@@ -74,7 +74,7 @@ describe("where a sign-in lands", () => {
     // dead end would leave somebody who ignored the first email unable to
     // reach the account page that resends it.
     expect(afterSignIn({ user: person({ emailVerified: false }), lang: "en" })).toBe(
-      "/en/course#pay",
+      "/en/join",
     );
   });
 });
@@ -90,24 +90,24 @@ describe("where joining the course goes", () => {
    * page, which asks for nothing; the asking moved to the one button there
    * that takes money.
    */
-  it("sends a visitor to the course page, at the price", () => {
-    expect(joinCourse({ user: null, lang: "en" })).toBe("/en/course#pay");
+  it("sends a visitor to the join page", () => {
+    expect(joinCourse({ user: null, lang: "en" })).toBe("/en/join");
   });
 
   it("does the same in Arabic", () => {
-    expect(joinCourse({ user: null, lang: "ar" })).toBe("/ar/course#pay");
+    expect(joinCourse({ user: null, lang: "ar" })).toBe("/ar/join");
   });
 
   it("sends an unconfirmed address there too", () => {
     // It is asked for on the page, by the button that needs it, and not
     // before somebody has seen anything.
     expect(joinCourse({ user: person({ emailVerified: false }), lang: "en" })).toBe(
-      "/en/course#pay",
+      "/en/join",
     );
   });
 
   it("sends a confirmed account that has not bought to the same place", () => {
-    expect(joinCourse({ user: person(), lang: "en" })).toBe("/en/course#pay");
+    expect(joinCourse({ user: person(), lang: "en" })).toBe("/en/join");
   });
 
   it("sends a student who has the course to the course", () => {

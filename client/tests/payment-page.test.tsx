@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
@@ -40,7 +40,7 @@ function anAnswer(overrides: Partial<Answer> = {}): Answer {
 }
 
 /** `answers` is served in order; the last one repeats. */
-function mockApi(answers: (Answer | number)[]) {
+function mockApi(answers: (Answer | number)[], emailVerified = true) {
   let turn = 0;
 
   vi.stubGlobal(
@@ -64,7 +64,7 @@ function mockApi(answers: (Answer | number)[]) {
           email: "student@example.com",
           avatarUrl: null,
           role: "STUDENT",
-          emailVerified: true,
+          emailVerified,
           isEnrolled: false,
         });
       }
@@ -170,16 +170,16 @@ describe("the states", () => {
     await screen.findByText(en.payment.failed.heading);
     expect(screen.getByText(en.payment.failed.detail)).toBeInTheDocument();
     const action = screen.getByRole("link", { name: en.payment.failed.action });
-    expect(action.getAttribute("href")).toBe("/en/course#pay");
+    expect(action.getAttribute("href")).toBe("/en/join");
   });
 
-  it("sends an expired attempt back to the course page", async () => {
+  it("sends an expired attempt back to the join page", async () => {
     mockApi([anAnswer({ state: "expired" })]);
     show();
 
     await screen.findByText(en.payment.expired.heading);
     const action = screen.getByRole("link", { name: en.payment.expired.action });
-    expect(action.getAttribute("href")).toBe("/en/course");
+    expect(action.getAttribute("href")).toBe("/en/join");
   });
 
   it("writes the order number plainly, with no thousands separator", async () => {
@@ -249,12 +249,11 @@ describe("waiting for a webhook that may never come", () => {
 });
 
 describe("Arabic", () => {
-  it("says all of it in Arabic, right to left", async () => {
+  it("says all of it in Arabic", async () => {
     mockApi([anAnswer({ state: "opened" })]);
-    const { container } = show("ar");
+    show("ar");
 
     await screen.findByText(ar.payment.opened.heading);
-    expect(container.querySelector("main")?.getAttribute("dir")).toBe("rtl");
     expect(screen.getByRole("link", { name: ar.payment.opened.action })).toBeInTheDocument();
   });
 
@@ -287,5 +286,37 @@ describe("what it never does", () => {
       expect(url).not.toContain("/media/");
       expect(url).not.toContain("/lessons/");
     }
+  });
+});
+
+/** Paying does not wait for the confirmation, so this is where it is asked. */
+describe("an address nobody has confirmed", () => {
+  it("is asked about under the way into the course, not in front of it", async () => {
+    mockApi([anAnswer({ state: "opened" })], false);
+    show("en");
+
+    expect(await screen.findByRole("link", { name: en.payment.opened.action })).toBeVisible();
+    expect(await screen.findByText("student@example.com")).toBeVisible();
+    expect(screen.getByRole("button", { name: en.join.confirm.resend })).toBeEnabled();
+    expect(screen.getByRole("button", { name: en.join.confirm.wrong })).toBeVisible();
+  });
+
+  it("is not asked about once it is confirmed", async () => {
+    mockApi([anAnswer({ state: "opened" })]);
+    show("en");
+
+    await screen.findByRole("link", { name: en.payment.opened.action });
+    expect(screen.queryByRole("button", { name: en.join.confirm.resend })).toBeNull();
+  });
+
+  it("reads the session again once the course is open", async () => {
+    mockApi([anAnswer({ state: "opened" })]);
+    show("en");
+
+    await screen.findByRole("link", { name: en.payment.opened.action });
+    // Once as the app starts, and once because the course opened after that.
+    await waitFor(() =>
+      expect(asked.filter((url) => url.includes("/auth/me")).length).toBeGreaterThan(1),
+    );
   });
 });

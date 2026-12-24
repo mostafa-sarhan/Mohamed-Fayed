@@ -1,4 +1,9 @@
+import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ConfirmNote } from "../components/auth/ConfirmNote";
+import { useAuth } from "../features/auth/useAuth";
+import { forgetCheckout } from "../features/course/checkout-memory";
+import { ArrowGlyph } from "../features/course/glyphs";
 import { useI18n } from "../i18n/useI18n";
 import { formatNumber } from "../lib/relative-time";
 import { usePageMeta } from "../lib/use-page-meta";
@@ -29,12 +34,26 @@ import "../features/course/payment.css";
  * may have just been charged is the worst place on the site to be unhelpful.
  */
 export function PaymentPage() {
-  const { t, lang, locale } = useI18n();
+  const { t, locale } = useI18n();
+  const { refresh } = useAuth();
   const { to } = useLinks();
   const params = useParams();
   const sessionId = params["sessionId"];
 
   const { payment, loading, missing, slow } = usePaymentState(sessionId);
+
+  /*
+   * The course has just opened, and the session was read before it did.
+   *
+   * Without this the bar at the top goes on selling the course to somebody
+   * who has bought it, until he reloads. The coupon he used is forgotten too.
+   */
+  const opened = payment?.state === "opened";
+  useEffect(() => {
+    if (!opened) return;
+    forgetCheckout();
+    void refresh();
+  }, [opened, refresh]);
 
   /*
    * No `page` key, so no canonical and no hreflang.
@@ -64,7 +83,7 @@ export function PaymentPage() {
         <Block
           heading={t.payment.missing.heading}
           detail={t.payment.missing.detail}
-          action={{ to: to("course"), label: t.payment.missing.action }}
+          action={{ to: to("join"), label: t.payment.missing.action }}
         />
       );
     }
@@ -78,6 +97,7 @@ export function PaymentPage() {
           action={{ to: to("learn"), label: t.payment.opened.action }}
           order={payment.orderNumber}
           amount={money(payment.amountCents)}
+          note={<ConfirmNote />}
         />
       );
     }
@@ -87,7 +107,7 @@ export function PaymentPage() {
         <Block
           heading={t.payment.expired.heading}
           detail={t.payment.expired.detail}
-          action={{ to: to("course"), label: t.payment.expired.action }}
+          action={{ to: to("join"), label: t.payment.expired.action }}
           order={payment.orderNumber}
         />
       );
@@ -98,7 +118,7 @@ export function PaymentPage() {
         <Block
           heading={t.payment.failed.heading}
           detail={t.payment.failed.detail}
-          action={{ to: `${to("course")}#pay`, label: t.payment.failed.action }}
+          action={{ to: to("join"), label: t.payment.failed.action }}
           order={payment.orderNumber}
         />
       );
@@ -126,9 +146,9 @@ export function PaymentPage() {
   };
 
   return (
-    <main className="pm" dir={lang === "ar" ? "rtl" : "ltr"}>
+    <div className="pm">
       <div className="pm-wide">{body()}</div>
-    </main>
+    </div>
   );
 }
 
@@ -140,9 +160,11 @@ type BlockProps = {
   order?: number;
   amount?: string;
   action?: { to: string; label: string };
+  /** Under the button: the confirmation that did not stand in its way. */
+  note?: ReactNode;
 };
 
-function Block({ heading, detail, tone, busy, order, amount, action }: BlockProps) {
+function Block({ heading, detail, tone, busy, order, amount, action, note }: BlockProps) {
   const { t } = useI18n();
 
   return (
@@ -174,8 +196,13 @@ function Block({ heading, detail, tone, busy, order, amount, action }: BlockProp
       {action === undefined ? null : (
         <Link className="cp-join" to={action.to}>
           <span>{action.label}</span>
+          <i aria-hidden="true">
+            <ArrowGlyph />
+          </i>
         </Link>
       )}
+
+      {note}
     </section>
   );
 }

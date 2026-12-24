@@ -1,7 +1,7 @@
 /**
  * The full content page: every module, and every lesson under it.
  *
- * The same two rules as the course page's dictionary. **No module or lesson
+ * Two rules. **No module or lesson
  * name is here** — those are the owner's, they come from the server, and the
  * page prints them exactly as he typed them. **No figure is here** — the
  * counts and the lengths are the server's, and the functions below take them
@@ -43,9 +43,21 @@ export const content = {
       lessons === 1 ? "lesson" : "lessons"
     }, ${time}`,
 
-  /** Before a lesson has a measured length there is nothing honest to add. */
+  /** Before the lessons are out, or measured: no length is claimed. */
+  summaryNoTime: (modules: number, modulesText: string, lessons: number, lessonsText: string) =>
+    `${modulesText} ${modules === 1 ? "module" : "modules"}, ${lessonsText} ${
+      lessons === 1 ? "lesson" : "lessons"
+    }`,
+  /** Modules that have no lessons in them yet. */
   summaryModulesOnly: (modules: number, modulesText: string) =>
     `${modulesText} ${modules === 1 ? "module" : "modules"}`,
+
+  /** On a module's own line: "6 lessons, 62 minutes", and "2 free lessons" over it. */
+  lessons: (count: number, formatted: string) => `${formatted} ${count === 1 ? "lesson" : "lessons"}`,
+  freeLessons: (count: number, formatted: string) =>
+    `${formatted} free ${count === 1 ? "lesson" : "lessons"}`,
+  /** Between the two facts on that line. */
+  comma: ", ",
 
   /** "6 hours 44 minutes", and "44 minutes" for a course under an hour. */
   hoursAndMinutes: (
@@ -99,19 +111,20 @@ export const content = {
     join: "Join the course",
   },
 
-  /* -- when there is nothing to show --------------------------------------- */
+  /** The film a free lesson opens under itself would not play. */
+  trouble: "This lesson will not play right now.",
 
-  /**
-   * The course is not published, or the server did not answer.
-   *
-   * One sentence and a way back, rather than an empty page: from here the two
-   * look the same, and in both cases the honest thing to say is that the
-   * lessons are not listed yet and the course page is where to go.
-   */
-  empty: {
-    heading: "The lessons are not listed yet.",
-    detail: "The course page has what there is, and the modules it covers.",
-    back: "Go to the course page",
+  /** The server did not answer. Not the same as "nothing is published". */
+  failed: {
+    heading: "We could not load the content.",
+    detail: "Check your connection and try again.",
+    again: "Try again",
+  },
+
+  /** Under the list, while nobody can buy yet and the owner can be reached. */
+  soon: {
+    heading: "Want to know when it opens?",
+    detail: "Send us a message and we will tell you.",
   },
 
   /** Read out while the rows are still grey. */

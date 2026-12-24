@@ -4,13 +4,13 @@ import type { HomeContent, Work } from "./content.types";
 import { useFilm } from "./use-film";
 
 /** How long each film holds the middle. */
-const EVERY_MS = 2100;
+const EVERY_MS = 1500;
 
 /** How far a finger has to travel sideways to count as a swipe. */
 const SWIPE_PX = 36;
 
 /** How long after the mouse leaves before the slider carries on. */
-const RESUME_MS = 1000;
+const RESUME_MS = 350;
 
 /** A focus arriving this soon after a press came from that press, not a key. */
 const FROM_PRESS_MS = 400;
@@ -19,7 +19,7 @@ const FROM_PRESS_MS = 400;
  * The work slider: three films, the middle one full size, moving by itself.
  *
  * It waits while a real mouse rests on it or the keyboard is somewhere inside
- * it, so nothing moves out from under a reader, and carries on about a second
+ * it, so nothing moves out from under a reader, and carries on a moment
  * after the mouse leaves. The film in the middle goes on playing throughout:
  * only a press on it pauses the picture itself.
  *
@@ -66,7 +66,7 @@ export function Gallery({ content }: { content: HomeContent }) {
   }, [onScreen]);
   useEffect(() => {
     if (deal !== "dealing") return;
-    const timer = window.setTimeout(() => setDeal("dealt"), 1400);
+    const timer = window.setTimeout(() => setDeal("dealt"), 1200);
     return () => window.clearTimeout(timer);
   }, [deal]);
 

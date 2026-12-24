@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfirmEmailPage } from "../src/pages/ConfirmEmailPage";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { resetRefreshState } from "../src/lib/api";
+import { en } from "../src/i18n/en";
 import { WithLanguage } from "./helpers/i18n";
 
 /**
@@ -79,7 +80,7 @@ function renderPage(state: { next?: string | null } | null = null) {
         <AuthProvider>
           <Routes>
             <Route path="/:lang/confirm-email" element={<ConfirmEmailPage />} />
-            <Route path="/:lang/course" element={<p>course page</p>} />
+            <Route path="/:lang/join" element={<p>join page</p>} />
             <Route path="/:lang/login" element={<p>sign in page</p>} />
           </Routes>
         </AuthProvider>
@@ -162,7 +163,7 @@ describe("the confirm-email page", () => {
     confirmedNow = true;
     window.dispatchEvent(new Event("focus"));
 
-    expect(await screen.findByText("course page")).toBeInTheDocument();
+    expect(await screen.findByText("join page")).toBeInTheDocument();
   });
 
   it("sends somebody who is not signed in to sign in", async () => {
@@ -218,9 +219,20 @@ describe("the confirm-email page", () => {
     renderPage();
     await screen.findByText("student@example.com");
 
-    expect(screen.getByRole("link", { name: "Wrong email?" })).toHaveAttribute(
+    await userEvent.setup().click(screen.getByRole("button", { name: "Wrong email?" }));
+
+    // Corrected on the spot, with the password, rather than a second account.
+    expect(screen.getByLabelText(en.join.changeEmail.email)).toHaveValue("student@example.com");
+    expect(screen.getByLabelText(en.join.changeEmail.password)).toHaveValue("");
+  });
+
+  it("does not hold somebody who wants to pay first", async () => {
+    renderPage();
+    await screen.findByText("student@example.com");
+
+    expect(screen.getByRole("link", { name: en.join.confirm.later })).toHaveAttribute(
       "href",
-      "/en/register",
+      "/en/join",
     );
   });
 });

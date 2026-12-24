@@ -1,183 +1,305 @@
+import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
+import { prefersReducedMotion } from "../../lib/motion";
 import { formatNumber } from "../../lib/relative-time";
+import { freePosterUrl } from "../course/course.api";
+import { LockGlyph, PlayGlyph, TickGlyph } from "../course/glyphs";
 import { clock } from "../course/lengths";
-import { moduleNumber } from "../course/numbering";
-import type { ContentModule, Mark, Row } from "./rows";
+import { moduleHash, moduleNumber } from "../course/numbering";
+import { FilmGlance, FreeFilm } from "./FreeFilm";
+import { lockedStill, type ContentModule, type Mark, type Row } from "./rows";
 
 /**
- * The course written out: every module, and under it every lesson as a
- * full-width row.
+ * The course as drawers: every module's title is always there, and its
+ * lessons are under it.
  *
- * The rows are the whole page, so what a row is allowed to say is the whole
- * of its design:
- *
- * - **A name is never cut and never changed.** It is the owner's, it arrives
- *   from the server, and it is printed inside a `<bdi dir="auto">` because he
- *   writes some modules in Arabic and some in English — "AI Tools" next to
- *   "أساسيات الذكاء الاصطناعي" — and the page's own direction is no guide to
- *   which. Left to inherit, an English name on the Arabic page throws its
- *   trailing punctuation to the wrong end.
+ * - **A name is never cut and never changed.** It is the owner's, and it is
+ *   printed inside a `<bdi>` because he writes some modules in Arabic and
+ *   some in English, and the page's own direction is no guide to which.
  * - **The lesson numbers run on through the course.** The fourth lesson is 4
  *   whether it is the first of module 01 or the last of module 00, because
- *   that is how somebody refers to it — "lesson 19" — and how the design
- *   numbers them.
- * - **Nothing here is a secret.** No file name, no storage path, no hidden
- *   lesson: this draws the same public outline the course page draws, and
- *   that outline has none of those in it.
- *
- * The padlock is a picture and nothing more. What keeps a lesson shut is the
- * server, which this page never asks for a film — every locked row is a link
- * to the payment section, not to a lesson.
+ *   that is how somebody refers to it: "lesson 19".
+ * - **The lock is a picture and nothing more.** What keeps a lesson shut is
+ *   the server. A locked row is a link to the join page, and this page asks
+ *   for no film but the free ones.
  */
+export function Drawers({
+  modules,
+  open,
+  onToggle,
+}: {
+  modules: ContentModule[];
+  /** The positions of the drawers that are open. */
+  open: ReadonlySet<number>;
+  onToggle: (index: number) => void;
+}) {
+  /** The free lesson that is playing. One at a time, across the page. */
+  const [playing, setPlaying] = useState<string | null>(null);
 
-export function Modules({ modules }: { modules: ContentModule[] }) {
   return (
-    <ol className="co-modules co-wide">
+    <ol className="co-modules">
       {modules.map((module, index) => (
-        <li key={module.key}>
-          <h2>
-            <small aria-hidden="true">{moduleNumber(index)}</small>
-            <bdi dir="auto">{module.title}</bdi>
-          </h2>
-
-          {/* A module with no visible lessons keeps its name and its
-              sentence, and simply has no rows. That is a real state — a
-              module filmed but not published yet — and an empty heading
-              with nothing under it says so honestly. */}
-          {module.summary === null ? null : <p dir="auto">{module.summary}</p>}
-
-          {module.rows.length === 0 ? null : (
-            <ol className="co-rows">
-              {module.rows.map((row) => (
-                <LessonRow key={row.lesson.id} row={row} />
-              ))}
-            </ol>
-          )}
-        </li>
+        <Drawer
+          key={module.key}
+          module={module}
+          index={index}
+          isOpen={open.has(index)}
+          onToggle={() => {
+            // A film in a drawer nobody can see is only a noise.
+            if (module.rows.some((row) => row.lesson.id === playing)) setPlaying(null);
+            onToggle(index);
+          }}
+          playing={playing}
+          onPlay={(id) => setPlaying((was) => (was === id ? null : id))}
+        />
       ))}
     </ol>
   );
 }
 
-function LessonRow({ row }: { row: Row }) {
+function Drawer({
+  module,
+  index,
+  isOpen,
+  onToggle,
+  playing,
+  onPlay,
+}: {
+  module: ContentModule;
+  index: number;
+  isOpen: boolean;
+  onToggle: () => void;
+  playing: string | null;
+  onPlay: (lessonId: string) => void;
+}) {
   const { t, locale } = useI18n();
-  const { lesson } = row;
-  const length = clock(lesson.durationSec, locale);
-  const number = formatNumber(row.number, locale);
+  const id = useId();
+  const count = module.rows.length;
+  /* Nothing to open: a module still being filmed, with no sentence either. */
+  const isEmpty = count === 0 && module.summary === null;
 
-  /*
-   * One label for the whole row, not four things to read in turn.
-   *
-   * A row holds a number, a name, a mark and a length. Read separately that
-   * is four fragments per lesson and over a hundred and fifty on this page.
-   * The link says the number, the name and what the mark means — "2. طريقة
-   * التعلم, مقفول، بيتفتح مع الكورس" — and everything inside it is hidden
-   * from the reading, so it is said once.
-   */
-  const mark = t.content.marks[row.mark];
+  const minutes = module.seconds === null ? null : Math.max(1, Math.round(module.seconds / 60));
+  const facts = [
+    ...(count === 0 ? [] : [t.content.lessons(count, formatNumber(count, locale))]),
+    ...(minutes === null ? [] : [t.content.minutes(minutes, formatNumber(minutes, locale))]),
+  ].join(t.content.comma);
+
+  const title = (
+    <>
+      <span className="co-n" aria-hidden="true">
+        {moduleNumber(index)}
+      </span>
+      <span className="co-t">
+        <bdi dir="auto">{module.title}</bdi>
+      </span>
+      <span className="co-m">
+        {module.free === 0 ? null : (
+          <b>{t.content.freeLessons(module.free, formatNumber(module.free, locale))}</b>
+        )}
+        {facts}
+      </span>
+      {isEmpty ? null : <span className="co-x" aria-hidden="true" />}
+    </>
+  );
 
   return (
-    <li>
-      <Link to={row.href} className={`is-${row.mark}`} aria-label={t.content.row(number, lesson.title, mark)}>
-        <span className="co-mark" aria-hidden="true">
-          <MarkGlyph mark={row.mark} />
-        </span>
+    <li id={moduleHash(index)} className={isOpen ? "is-open" : ""}>
+      <h2>
+        {isEmpty ? (
+          <span className="co-bar">{title}</span>
+        ) : (
+          <button
+            type="button"
+            className="co-bar"
+            aria-expanded={isOpen}
+            aria-controls={id}
+            onClick={onToggle}
+          >
+            {title}
+          </button>
+        )}
+      </h2>
 
-        <span className="co-name" aria-hidden="true">
-          <span>{number}.</span>
-          <bdi dir="auto">{lesson.title}</bdi>
-        </span>
-
-        <span className="co-end" aria-hidden="true">
-          {/* The word beside a free lesson, as the design prints it. A
-              student's rows never carry it: everything is open to him. */}
-          {row.mark === "free" ? <em>{t.content.freeWord}</em> : null}
-          {length === null ? null : <time>{length}</time>}
-        </span>
-      </Link>
+      {isEmpty ? null : (
+        <div id={id} className="co-drawer" {...hidden(!isOpen)}>
+          <div>
+            {count === 0 ? (
+              <p dir="auto" className="co-summary">
+                {module.summary}
+              </p>
+            ) : (
+              <ol>
+                {module.rows.map((row, at) => (
+                  <li
+                    key={row.lesson.id}
+                    // The first few come in one after another, the rest with them.
+                    style={{ "--i": Math.min(at, 6) } as React.CSSProperties}
+                  >
+                    <Lesson
+                      row={row}
+                      still={lockedStill(index)}
+                      at={at}
+                      isPlaying={playing === row.lesson.id}
+                      onPlay={() => onPlay(row.lesson.id)}
+                    />
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
+      )}
     </li>
   );
 }
 
-/**
- * The four marks. Each is hidden from a screen reader, because the row's own
- * label already says what it means — a shape with its own label inside a
- * labelled link is the same thing said twice.
- */
-function MarkGlyph({ mark }: { mark: Mark }) {
-  if (mark === "locked") {
-    return (
-      <svg
-        width="19"
-        height="19"
-        viewBox="0 0 20 20"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="4" y="9" width="12" height="8.5" rx="2" />
-        <path d="M6.5 9V6.5a3.5 3.5 0 0 1 7 0V9" />
-      </svg>
-    );
-  }
+/** A closed drawer is closed to the keyboard and to a screen reader too. */
+function hidden(is: boolean): Record<string, unknown> {
+  // React 18 passes an unknown attribute through only as a string.
+  return is ? { inert: "" } : {};
+}
 
-  if (mark === "done") {
+function Lesson({
+  row,
+  still,
+  at,
+  isPlaying,
+  onPlay,
+}: {
+  row: Row;
+  still: string;
+  /** Its place in the module, which crops the picture behind the lock. */
+  at: number;
+  isPlaying: boolean;
+  onPlay: () => void;
+}) {
+  const { t, locale } = useI18n();
+  const id = useId();
+  const { lesson, mark } = row;
+  const { glancing, over, out } = useGlance(mark === "free" && !isPlaying);
+
+  const length = clock(lesson.durationSec, locale);
+  const number = formatNumber(row.number, locale);
+  /* One label for the row, rather than four fragments to hear in turn. */
+  const label = t.content.row(number, lesson.title, t.content.marks[mark]);
+
+  const face = (
+    <>
+      <span className="co-frame" aria-hidden="true">
+        {mark === "free" ? (
+          <Still src={freePosterUrl(lesson.id)} instead={still} />
+        ) : (
+          <img
+            src={still}
+            alt=""
+            loading="lazy"
+            style={{ objectPosition: `50% ${String((at * 23 + 12) % 90)}%` }}
+          />
+        )}
+        {glancing ? <FilmGlance lessonId={lesson.id} /> : null}
+        <u>
+          <MarkGlyph mark={mark} />
+        </u>
+      </span>
+      <span className="co-name" aria-hidden="true">
+        <span>{number}.</span>
+        <bdi dir="auto">{lesson.title}</bdi>
+      </span>
+      <span className="co-end" aria-hidden="true">
+        {mark === "free" ? <em>{t.content.freeWord}</em> : null}
+        {length === null ? null : <time>{length}</time>}
+      </span>
+    </>
+  );
+
+  if (row.href !== null) {
     return (
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 20 20"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M4.5 10.5 8.5 14.5 15.5 6.5" />
-      </svg>
+      <Link to={row.href} className={`co-lesson is-${mark}`} aria-label={label}>
+        {face}
+      </Link>
     );
   }
 
   return (
-    <svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M5 3v14l12-7z" fill="currentColor" />
-    </svg>
+    <>
+      <button
+        type="button"
+        className="co-lesson is-free"
+        aria-label={label}
+        aria-expanded={isPlaying}
+        aria-controls={id}
+        onPointerEnter={over}
+        onPointerLeave={out}
+        onClick={onPlay}
+      >
+        {face}
+      </button>
+      <div id={id} className={`co-film ${isPlaying ? "is-on" : ""}`}>
+        <div>{isPlaying ? <FreeFilm lessonId={lesson.id} title={lesson.title} /> : null}</div>
+      </div>
+    </>
   );
 }
 
-/**
- * What the page shows while it is still asking.
- *
- * Rows of exactly the real rows' height, so the lessons arriving moves
- * nothing: the heading stays where it is and nobody loses their place. They
- * are hidden from a screen reader entirely and the list says it is loading
- * once, because eight empty rows read out as eight empty rows is noise.
- */
-export function WaitingRows({ count = 6 }: { count?: number }) {
-  const { t } = useI18n();
-
+/** A free lesson's own picture, or the module's if it has none to show. */
+function Still({ src, instead }: { src: string; instead: string }) {
+  const [missing, setMissing] = useState(false);
   return (
-    <div className="co-modules co-wide">
-      <ol className="co-rows" aria-busy="true" aria-label={t.content.loading}>
-        {Array.from({ length: count }, (_, index) => (
-          <li key={index} aria-hidden="true">
-            <div className="co-row">
-              <span className="co-mark" />
-              <span className="co-name">
-                <span className="co-ghost is-name" />
-              </span>
-              <span className="co-end">
-                <span className="co-ghost is-length" />
-              </span>
-            </div>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <img src={missing ? instead : src} alt="" loading="lazy" onError={() => setMissing(true)} />
+  );
+}
+
+/** Long enough that crossing the list on the way somewhere asks for nothing. */
+const GLANCE_AFTER_MS = 250;
+
+/** Whether a real mouse is resting on something. */
+function useGlance(wanted: boolean): {
+  glancing: boolean;
+  over: (event: React.PointerEvent) => void;
+  out: () => void;
+} {
+  const [glancing, setGlancing] = useState(false);
+  const timer = useRef(0);
+
+  const out = (): void => {
+    window.clearTimeout(timer.current);
+    setGlancing(false);
+  };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  return {
+    glancing: glancing && wanted,
+    out,
+    over: (event) => {
+      if (event.pointerType !== "mouse" || prefersReducedMotion()) return;
+      timer.current = window.setTimeout(() => setGlancing(true), GLANCE_AFTER_MS);
+    },
+  };
+}
+
+function MarkGlyph({ mark }: { mark: Mark }) {
+  if (mark === "locked") return <LockGlyph />;
+  return mark === "done" ? <TickGlyph /> : <PlayGlyph />;
+}
+
+/**
+ * What the page shows while it is still asking: title rows of the real
+ * height, so the modules arriving moves nothing. The list says it is loading
+ * once, because eight empty rows read out are eight empty rows.
+ */
+export function WaitingDrawers({ count = 8 }: { count?: number }) {
+  const { t } = useI18n();
+  return (
+    <ol className="co-modules" aria-busy="true" aria-label={t.content.loading}>
+      {Array.from({ length: count }, (_, index) => (
+        <li key={index} aria-hidden="true">
+          <div className="co-bar">
+            <span className="co-n">{moduleNumber(index)}</span>
+            <span className="co-ghost" />
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }

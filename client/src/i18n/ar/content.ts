@@ -3,15 +3,21 @@ import type { ContentDict } from "../types";
 /**
  * محتوى الكورس كامل. See ./en/content.ts for the shape and the rules.
  *
- * The counted phrases use the same four forms and the same helper as
- * `ar/course.ts`, deliberately: one and two name themselves in Arabic, so
- * "2 ساعتين" is wrong where "ساعتين" is right, and three to ten take a
- * different noun again. Writing it out a second way here is how the two
- * pages end up disagreeing about the same course.
+ * Arabic counts in four forms where English has two. One and two name
+ * themselves, so "2 ساعتين" is wrong where "ساعتين" is right; three to ten
+ * take the plural with the figure in front; and from eleven up it goes back
+ * to the singular. The figure comes in already formatted by `Intl`, and the
+ * count beside it is only ever used to choose.
  */
 type Forms = { one: string; two: string; few: string; many: string };
 
 const MODULE: Forms = { one: "وحدة واحدة", two: "وحدتين", few: "وحدات", many: "وحدة" };
+const FREE_LESSON: Forms = {
+  one: "درس مجاني",
+  two: "درسين مجانيين",
+  few: "دروس مجانية",
+  many: "درس مجاني",
+};
 const LESSON: Forms = { one: "درس واحد", two: "درسين", few: "دروس", many: "درس" };
 const HOUR: Forms = { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" };
 const MINUTE: Forms = { one: "دقيقة", two: "دقيقتين", few: "دقائق", many: "دقيقة" };
@@ -42,8 +48,14 @@ export const content = {
   ) =>
     `${counted(modules, modulesText, MODULE)}، ${counted(lessons, lessonsText, LESSON)}، ${time}`,
 
+  summaryNoTime: (modules: number, modulesText: string, lessons: number, lessonsText: string) =>
+    `${counted(modules, modulesText, MODULE)}، ${counted(lessons, lessonsText, LESSON)}`,
   summaryModulesOnly: (modules: number, modulesText: string) =>
     counted(modules, modulesText, MODULE),
+
+  lessons: (count: number, formatted: string) => counted(count, formatted, LESSON),
+  freeLessons: (count: number, formatted: string) => counted(count, formatted, FREE_LESSON),
+  comma: "، ",
 
   hoursAndMinutes: (hours: number, hoursText: string, minutes: number, minutesText: string) =>
     `${counted(hours, hoursText, HOUR)} و${counted(minutes, minutesText, MINUTE)}`,
@@ -67,10 +79,17 @@ export const content = {
     join: "انضم للكورس",
   },
 
-  empty: {
-    heading: "الدروس لسه مش متسجلة.",
-    detail: "صفحة الكورس فيها اللي موجود، والوحدات اللي بيغطيها.",
-    back: "روح لصفحة الكورس",
+  trouble: "الدرس ده مش راضي يشتغل دلوقتي.",
+
+  failed: {
+    heading: "مقدرناش نحمّل المحتوى.",
+    detail: "اتأكد من النت وجرب تاني.",
+    again: "جرب تاني",
+  },
+
+  soon: {
+    heading: "عايز تعرف أول ما يفتح؟",
+    detail: "ابعتلنا رسالة وهنقولك.",
   },
 
   loading: "بنحمّل محتوى الكورس",

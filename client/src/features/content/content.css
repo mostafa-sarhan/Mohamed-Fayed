@@ -1,189 +1,185 @@
-/* The full content page, as the approved design draws it.
-
-   Its own stylesheet beside course.css, and written the same way: every
-   class starts with co-, every colour is a token, and the measurements, type
-   sizes and radii are the design's own numbers carried across unchanged.
-
-   The design's prototype names its tokens --ln, --sf, --ch, --ac, --mu and
-   --on. They map to this project's --line, --surface, --chip, --accent,
-   --muted and --on-accent, which is the whole of the translation: nothing
-   here invents a colour, so both themes follow from the tokens.
-
-   There is no scroll-driven motion on this page at all. It is a long list
-   somebody reads and searches with ctrl-F, and the one thing it must do is
-   stay still and keep its rows the same height. */
+/* The content page, as the approved design draws it: module titles, with the
+   lessons in a drawer under each. Every class starts with co-, and every
+   colour is a token. */
 
 .co {
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --gutter: clamp(16px, 5.55vw, 96px);
-  font-size: 17px;
-  line-height: 1.65;
+  --number: clamp(84px, 10.5vw, 168px);
+  --gap: clamp(12px, 2vw, 32px);
+  padding: 0 clamp(16px, 5.55vw, 96px) clamp(56px, 7vw, 110px);
+  font-size: 17px; line-height: 1.65;
 }
-/*
-   The reset, in `:where()` so it adds no specificity of its own.
+.co :where(h1, h2, p, ol) { margin: 0; padding: 0; list-style: none; }
+.co :where(h1, h2) { font-weight: 500; }
 
-   `.co :is(…, ol, …)` would carry the specificity of its most specific
-   argument, and then a plain `.co-wide` or `.co-modules` loses to it: the
-   list of modules runs edge to edge while every heading above it sits in the
-   gutter, and the padding under the last module quietly disappears. Both
-   happened. `:where()` contributes nothing, so an ordinary class below wins
-   without having to name its element — which is the trap course.css warns
-   about, removed rather than worked around.
-*/
-.co :where(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
-.co :where(ol, ul) { list-style: none; }
-.co-wide { padding-inline: var(--gutter); }
-.co :is(h1, h2) { font-weight: 500; letter-spacing: -0.045em; line-height: 1.04; }
-[dir="rtl"] .co :is(h1, h2) { letter-spacing: 0; line-height: 1.3; }
-
-/* -- the heading ----------------------------------------------------------- */
-
-.co-head { padding-block: clamp(44px, 7vw, 104px) clamp(20px, 3vw, 40px); }
-.co-head h1 { font-size: clamp(46px, 7.4vw, 124px); line-height: 1.02; }
-[dir="rtl"] .co-head h1 { line-height: 1.2; }
-.co-head p {
-  margin-top: clamp(12px, 1.4vw, 20px);
-  color: var(--muted);
-  font-size: clamp(17px, 1.4vw, 21px);
+.co-head {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 40px;
+  padding-block: clamp(34px, 4.4vw, 68px) clamp(22px, 2.6vw, 40px);
 }
+.co-head h1 { font-size: clamp(42px, 5.4vw, 90px); line-height: 1.05; letter-spacing: -0.045em; }
+[dir="rtl"] .co-head h1 { line-height: 1.25; letter-spacing: 0; }
+.co-head p { padding-bottom: 0.5em; color: var(--muted); font-size: clamp(16px, 1.25vw, 19px); }
 
-/* -- the modules ----------------------------------------------------------- */
+/* -- a module's title ------------------------------------------------------ */
 
-.co-modules { padding-bottom: clamp(56px, 8vw, 120px); }
-.co-modules > li { padding-top: clamp(34px, 4vw, 60px); }
-.co-modules h2 {
-  display: flex; gap: 0.6em; align-items: baseline;
-  margin-bottom: clamp(14px, 1.4vw, 20px);
-  font-size: clamp(22px, 2vw, 31px); font-weight: 600;
-  letter-spacing: 0; line-height: 1.35;
+.co-modules { border-top: 1px solid var(--ink); }
+/* The bar at the top slides back in when a link brings a module up here. */
+.co-modules > li { border-bottom: 1px solid var(--line); scroll-margin-top: 96px; }
+.co-modules > li:last-child { border-color: transparent; }
+.co-bar {
+  display: grid; grid-template-columns: var(--number) minmax(0, 1fr) auto 26px;
+  gap: var(--gap); align-items: center; width: 100%;
+  padding-block: clamp(16px, 1.7vw, 26px); text-align: start;
 }
-/* The module's number: a label, in Latin figures in both languages, and
-   tabular so a column of them is a column. See features/course/numbering. */
-.co-modules h2 small {
-  color: var(--muted); font-size: 1em; font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.co-n {
+  color: var(--muted); opacity: 0.5;
+  font: 500 clamp(38px, 4.3vw, 70px) / 1 var(--font-sans);
+  letter-spacing: -0.06em; font-variant-numeric: tabular-nums;
+  transition: color 0.4s, opacity 0.4s;
 }
-/*
-   A module name that is one very long word.
-
-   The heading is a flex row, and a flex item will not shrink below the width
-   of its own longest word unless it is told it may: at 320 a name with no
-   spaces in it pushed the whole page sideways. `min-width: 0` lets it
-   shrink and `overflow-wrap` lets the word break. The owner types these, so
-   "he would not write that" is not a guarantee.
-*/
-.co-modules h2 bdi { min-width: 0; overflow-wrap: anywhere; }
-
-/* The owner's sentence under a module that has one. */
-.co-modules h2 + p {
-  max-width: 60ch; margin: -8px 0 18px;
-  color: var(--muted); font-size: 17px;
+.co-t {
+  font-size: clamp(21px, 2.25vw, 36px); line-height: 1.4; overflow-wrap: anywhere;
+  transition: transform 0.55s var(--ease);
 }
+[dir="ltr"] .co-t { letter-spacing: -0.025em; }
+.co-m { color: var(--muted); font-size: 15.5px; line-height: 1.5; text-align: end; white-space: nowrap; }
+.co-m b { display: block; color: var(--green-text); font-weight: 600; }
+.co-x { position: relative; width: 22px; height: 22px; transition: rotate 0.55s var(--ease); }
+.co-x::before,
+.co-x::after { content: ""; position: absolute; inset: 10px 0; background: currentColor; }
+.co-x::after { rotate: 90deg; }
+.is-open > h2 .co-n { color: var(--green-text); opacity: 1; }
+.is-open > h2 .co-x { rotate: 135deg; }
 
-/* -- one lesson, one row --------------------------------------------------- */
+/* -- the drawer ------------------------------------------------------------ */
 
-.co-rows { display: grid; gap: 12px; }
-.co-rows > li { display: grid; }
-.co-rows a,
-.co-rows .co-row {
-  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto;
-  gap: clamp(12px, 1.2vw, 18px); align-items: center;
-  min-height: 72px; padding: 14px clamp(14px, 1.6vw, 24px);
-  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
-  font-size: clamp(17px, 1.3vw, 20px); line-height: 1.45;
-  transition: border-color 0.25s, background 0.25s, transform 0.5s var(--ease);
+.co-drawer { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.6s var(--ease); }
+.is-open > .co-drawer { grid-template-rows: 1fr; }
+.co-drawer > div { min-height: 0; overflow: hidden; }
+.co-drawer > div > * {
+  padding-inline: calc(var(--number) + var(--gap)) 9px;
+  padding-bottom: clamp(18px, 2.2vw, 34px);
+}
+.co-summary { max-width: 70ch; color: var(--muted); }
+.co-drawer ol > li {
+  opacity: 0; transform: translateY(16px);
+  transition: opacity 0.45s, transform 0.6s var(--ease);
+}
+.is-open > .co-drawer ol > li {
+  opacity: 1; transform: none; transition-delay: calc(0.06s * var(--i) + 0.08s);
 }
 
-/* The mark. A grey tile by default; green for anything that opens. */
-.co-mark {
-  display: grid; place-items: center; width: 36px; height: 36px;
-  border-radius: 10px; background: var(--chip); color: var(--muted);
-}
-.co-rows .is-free .co-mark,
-.co-rows .is-play .co-mark { background: var(--accent); color: var(--on-accent); }
-/* The triangle is optically off-centre inside a square; the design nudges it. */
-.co-rows .is-free .co-mark svg,
-.co-rows .is-play .co-mark svg { translate: 1px 0; }
-[dir="rtl"] .co-rows .is-free .co-mark svg,
-[dir="rtl"] .co-rows .is-play .co-mark svg { translate: -1px 0; }
-/* Finished: outlined rather than filled, so a page of ticks is not a page
-   of green blocks. */
-.co-rows .is-done .co-mark {
-  background: transparent; color: var(--green-text);
-  box-shadow: inset 0 0 0 1.5px var(--green-text);
-}
-.co-rows .is-done .co-mark svg { translate: 0 0; }
+/* -- one lesson ------------------------------------------------------------ */
 
-.co-name { font-weight: 500; overflow-wrap: anywhere; }
-/* The lesson's number, running on through the whole course. */
-.co-name > span {
-  margin-inline-end: 0.45em; color: var(--muted);
-  font-variant-numeric: tabular-nums;
+.co-lesson {
+  display: grid; grid-template-columns: clamp(112px, 11vw, 164px) minmax(0, 1fr) auto;
+  gap: clamp(14px, 1.6vw, 26px); align-items: center;
+  width: calc(100% + 18px); margin-inline: -9px; padding: 9px; border-radius: 18px;
+  text-align: start; transition: background 0.3s;
 }
-
+.co-frame {
+  position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9;
+  border-radius: 11px; overflow: clip; background: #101010; color: #fff;
+}
+.co-frame :is(img, video) {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transition: scale 0.8s var(--ease), opacity 0.3s;
+}
+.co-frame video { opacity: 0; }
+.co-frame video.is-moving { opacity: 1; }
+.is-locked .co-frame img { filter: blur(7px) brightness(0.4) saturate(0.8); scale: 1.2; }
+.is-done .co-frame img { filter: brightness(0.6); }
+.co-frame u {
+  position: relative; display: grid; place-items: center; width: 42px; height: 42px;
+  border-radius: 50%; background: #f3f1eb; color: #006039; text-decoration: none;
+}
+.is-locked .co-frame u { background: #ffffff24; color: #fff; box-shadow: inset 0 0 0 1px #ffffff40; }
+.is-done .co-frame u { background: #006039; color: #f3f1eb; }
+/* The triangle is optically off-centre inside a circle. */
+:is(.is-free, .is-play) .co-frame u svg { translate: 1px 0; }
+.co-name { font-size: clamp(17px, 1.35vw, 21px); font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.co-name > span { margin-inline-end: 0.45em; color: var(--muted); font-variant-numeric: tabular-nums; }
+.is-locked .co-name { color: var(--muted); }
 .co-end {
-  display: flex; align-items: center; gap: 14px;
+  display: flex; align-items: center; gap: 14px; padding-inline-end: 8px;
   color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums;
 }
-.co-end em { color: var(--green-text); font-style: normal; font-weight: 600; }
+.co-end em {
+  padding: 3px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent);
+  font-style: normal; font-weight: 600;
+}
+
+.co :is(.co-bar, .co-lesson):focus-visible { outline: 3px solid var(--green-text); outline-offset: -3px; border-radius: 12px; }
 
 @media (hover: hover) {
-  .co-rows a:hover { border-color: var(--ink); }
-  .co-rows .is-free:hover,
-  .co-rows .is-play:hover,
-  .co-rows .is-done:hover { transform: translateX(6px); }
-  [dir="rtl"] .co-rows .is-free:hover,
-  [dir="rtl"] .co-rows .is-play:hover,
-  [dir="rtl"] .co-rows .is-done:hover { transform: translateX(-6px); }
-  /* A locked row still goes somewhere — the payment section — so it is a
-     link and not inert. The shake says "not this way" without lying about
-     that. */
-  .co-rows .is-locked:hover .co-mark svg { animation: co-nope 0.4s; }
+  button.co-bar:hover .co-n { opacity: 1; }
+  button.co-bar:hover .co-t { transform: translateX(8px); }
+  [dir="rtl"] button.co-bar:hover .co-t { transform: translateX(-8px); }
+  .co-lesson:hover { background: var(--surface); }
+  .co-lesson:not(.is-locked):hover .co-frame img { scale: 1.07; }
+  .is-locked:hover .co-frame svg { animation: co-nope 0.4s; }
 }
 @keyframes co-nope {
-  25% { translate: -2px 0; }
-  75% { translate: 2px 0; }
+  25% { translate: -3px 0; }
+  75% { translate: 3px 0; }
 }
-.co-rows a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-/* -- the green box at the end ---------------------------------------------- */
+/* -- a free lesson's film, under its row ----------------------------------- */
 
-.co-join-box {
-  display: flex; flex-wrap: wrap; gap: 24px 40px;
-  align-items: center; justify-content: space-between;
-  margin-bottom: clamp(56px, 8vw, 120px); padding: clamp(26px, 3.4vw, 52px);
-  border-radius: 20px; background: var(--accent); color: var(--on-accent);
+.co-film { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.55s var(--ease); }
+.co-film.is-on { grid-template-rows: 1fr; }
+.co-film > div { min-height: 0; overflow: hidden; }
+.co-film video {
+  display: block; width: 100%; max-height: 70vh; aspect-ratio: 16 / 9; margin-block: 8px 14px;
+  border-radius: 16px; background: #000;
 }
-.co-join-box h2 { font-size: clamp(27px, 3vw, 46px); }
-.co-join-box p { margin-top: 8px; font-size: 17px; opacity: 0.86; }
+.co-trouble { padding-bottom: 14px; }
+.co-trouble button { min-height: 44px; font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+
+/* -- under the list -------------------------------------------------------- */
+
+.co-join-box,
+.co-soon {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px 40px;
+  margin-top: clamp(34px, 4vw, 64px); padding: clamp(26px, 3.4vw, 52px); border-radius: 20px;
+}
+.co-join-box { background: var(--accent); color: var(--on-accent); }
+.co-soon { background: var(--surface); }
+:is(.co-join-box, .co-soon) h2 { font-size: clamp(26px, 2.8vw, 44px); line-height: 1.25; }
+:is(.co-join-box, .co-soon) p { margin-top: 8px; opacity: 0.86; }
 .co-join-box .cp-join { background: var(--on-accent); color: #11110f; }
 .co-join-box .cp-join:hover { background: #fff; }
-.co-join-box .cp-join i { background: #006239; color: #f3f1eb; }
+.co-join-box .cp-join i { background: #006039; color: #f3f1eb; }
 
-/* -- nothing to show, and waiting to find out ------------------------------ */
+.co-failed { display: grid; justify-items: start; gap: 14px; padding-block: clamp(10px, 2vw, 30px); }
+.co-failed h2 { font-size: clamp(24px, 2.6vw, 38px); line-height: 1.3; }
+.co-failed p { color: var(--muted); }
 
-.co-empty {
-  padding-block: clamp(40px, 7vw, 96px) clamp(56px, 8vw, 120px);
-  max-width: 54ch;
+.co-ghost { width: min(60%, 320px); height: 1em; border-radius: 8px; background: var(--chip); font-size: clamp(21px, 2.25vw, 36px); }
+
+/* -- phone ----------------------------------------------------------------- */
+
+@media (max-width: 699px) {
+  .co { --number: 52px; }
+  .co-bar { grid-template-columns: var(--number) minmax(0, 1fr) 22px; gap: 4px 12px; }
+  .co-m { grid-area: 2 / 2; font-size: 14.5px; text-align: start; white-space: normal; }
+  .co-m b { display: inline; margin-inline-end: 8px; }
+  .co-x { grid-area: 1 / 3; }
+  .co-drawer > div > * { padding-inline: 8px; }
+  .co-lesson { grid-template-columns: 104px minmax(0, 1fr); gap: 4px 14px; width: calc(100% + 16px); margin-inline: -8px; padding: 8px; }
+  .co-frame { grid-row: 1 / 3; }
+  .co-frame u { width: 36px; height: 36px; }
+  .co-name { align-self: end; font-size: 16.5px; line-height: 1.4; }
+  .co-end { align-self: start; gap: 10px; font-size: 14px; }
+  .co-end em { padding: 1px 9px; }
+  .co-join-box .cp-join { width: 100%; }
 }
-.co-empty h2 { font-size: clamp(24px, 2.6vw, 38px); }
-.co-empty p { margin: 14px 0 26px; color: var(--muted); }
 
-/* The waiting rows are the real rows' height exactly, so nothing on the page
-   moves when the lessons arrive. */
-.co-rows li[aria-hidden] .co-row { background: var(--soft); border-color: var(--line); }
-.co-ghost { border-radius: 8px; background: var(--chip); }
-.co-ghost.is-name { width: min(42%, 260px); height: 15px; }
-.co-ghost.is-length { width: 42px; height: 13px; }
+/* -- less movement: everything still opens --------------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
-  .co-rows a,
-  .co-rows svg { transition: none !important; animation: none !important; transform: none !important; }
-}
-
-@media (max-width: 599px) {
-  .co-rows a,
-  .co-rows .co-row { min-height: 64px; padding: 12px 14px; }
-  .co-end { flex-direction: column; align-items: flex-end; gap: 0; font-size: 14px; }
-  .co-join-box .cp-join { width: 100%; }
+  .co *,
+  .co *::after { transition: none !important; animation: none !important; }
+  .co-drawer ol > li { transform: none; }
+  .co-lesson:hover .co-frame img { scale: none; }
 }

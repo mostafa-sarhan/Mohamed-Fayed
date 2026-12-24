@@ -7,11 +7,11 @@ import { RequireAuth } from "../features/auth/RequireAuth";
 import { ComingSoon } from "../pages/ComingSoon";
 import { ContentPage } from "../pages/ContentPage";
 import { PaymentPage } from "../pages/PaymentPage";
-import { CoursePage } from "../pages/CoursePage";
 import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
 import { DeviceLimitPage } from "../pages/DeviceLimitPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { HomePage } from "../pages/HomePage";
+import { JoinPage } from "../pages/JoinPage";
 import { LearnPage } from "../pages/LearnPage";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { LessonPage } from "../pages/LessonPage";
@@ -22,7 +22,7 @@ import { SignInPage } from "../pages/SignInPage";
 import { SignUpPage } from "../pages/SignUpPage";
 import { TermsPage } from "../pages/TermsPage";
 import { VerifyEmailPage } from "../pages/VerifyEmailPage";
-import { PAGES, RETIRED_PAGES } from "./paths";
+import { PAGES, RETIRED_KEYS, RETIRED_PAGES } from "./paths";
 import { RetiredPage } from "./redirects";
 
 /**
@@ -54,31 +54,27 @@ export function SitePages({ open }: { open: boolean }) {
         <Route index element={<HomePage />} />
 
         {/**
-         * The course page, in the site's own chrome and behind no guard.
-         *
-         * No guard is the point of it. A visitor reads all of it, watches the
-         * free lessons and tries a coupon without an account; the single
-         * control that takes money is the one that asks for one. It is where
-         * every "Enrol now" on the site leads, and where somebody who has
-         * just signed up comes back to — at `#pay`, with the coupon they had
-         * already applied still applied.
+         * The join page, behind no guard: a visitor makes the account on it.
+         * A student who already has the course is sent on to his lesson by
+         * the page itself.
          */}
-        <Route path={PAGES.course} element={<CoursePage />} />
+        <Route path={PAGES.join} element={<JoinPage />} />
 
         {/**
          * The full content, behind no guard either, and for the same reason:
          * it is what somebody deciding whether to buy wants to read, and the
          * padlocks on it are a picture. What keeps a lesson shut is the
-         * server, which this page never asks for a film.
+         * server, which this page asks for the free films and no others.
          */}
         <Route path={PAGES.content} element={<ContentPage />} />
-      {/*
-        The session id is a parameter, so this is one route rather than an
-        entry per payment. Mounted here with the rest so it keeps the site's
-        header and footer: somebody whose payment failed needs a way out of
-        this page, and the footer is it.
-      */}
-      <Route path={`${PAGES.payment}/:sessionId`} element={<PaymentPage />} />
+
+        {/*
+         * The session id is a parameter, so this is one route rather than an
+         * entry per payment. Mounted here with the rest so it keeps the
+         * site's header and footer: somebody whose payment failed needs a way
+         * out of this page, and the footer is it.
+         */}
+        <Route path={`${PAGES.payment}/:sessionId`} element={<PaymentPage />} />
 
         {/*
          * The three policies: public, no guard, and inside the ordinary site
@@ -107,15 +103,18 @@ export function SitePages({ open }: { open: boolean }) {
       </Route>
 
       {/**
-       * The address the account page used to have.
+       * Addresses that used to be pages: the account page and the course
+       * page.
        *
-       * Outside every guard and every layout, because it draws nothing: it
-       * sends a student into the course and everybody else to the course
-       * page. It is routed at all because the address is out in the world —
-       * in emails already sent and in bookmarks — and an old link that lands
-       * on the home page is a small betrayal every time somebody follows it.
+       * Outside every guard and every layout, because they draw nothing: they
+       * send people on. They are routed at all because they are out in the
+       * world — in emails already sent and in bookmarks — and an old link
+       * that lands on the home page is a small betrayal every time somebody
+       * follows it.
        */}
-      <Route path={RETIRED_PAGES.account} element={<RetiredPage />} />
+      {RETIRED_KEYS.map((key) => (
+        <Route key={key} path={RETIRED_PAGES[key]} element={<RetiredPage page={key} />} />
+      ))}
 
       {/* Signing in and out, under their own bare layout. The guards sit
           between the layout and the pages so their spinner appears where the

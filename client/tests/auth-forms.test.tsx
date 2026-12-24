@@ -88,11 +88,11 @@ function renderAuth(route: string) {
             <Route path="/en/register" element={<SignUpPage />} />
             <Route path="/en" element={<p>the site</p>} />
             {/* Where the two forms now land. Sign-in sends an account that
-                has not bought anything to the course page, at its price —
+                has not bought anything to the join page —
                 somebody signing in is usually in the middle of buying — and
                 sign-up sends a brand new account to confirm the address
                 first. */}
-            <Route path="/en/course" element={<p>the course page</p>} />
+            <Route path="/en/join" element={<p>the join page</p>} />
             <Route path="/en/confirm-email" element={<p>the confirm page</p>} />
           </Routes>
         </AuthProvider>
@@ -234,7 +234,7 @@ describe("the sign-in form", () => {
     expect(calls.filter((c) => c.includes("/auth/login"))).toHaveLength(1);
 
     release();
-    await waitFor(() => expect(screen.getByText("the course page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("the join page")).toBeInTheDocument());
   });
 
   it("toggles the password between hidden and shown", async () => {

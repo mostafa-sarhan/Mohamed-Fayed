@@ -184,7 +184,7 @@ export function VerifyEmailPage() {
             type="button"
             pending={false}
             pendingLabel=""
-            onClick={() => void navigate(to("login", { next: to("course") }))}
+            onClick={() => void navigate(to("login", { next: to("join") }))}
           >
             {t.auth.verify.resend}
           </SubmitButton>

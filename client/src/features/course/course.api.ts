@@ -2,12 +2,11 @@ import { apiRequest } from "../../lib/api";
 import type { PublicOutline, Quote } from "./course.types";
 
 /**
- * The course page's two calls, and the addresses its player hands to the
+ * The public calls about the course, and the addresses a player hands to the
  * browser.
  *
- * Both calls are open to anybody. That is the whole shape of this page: a
- * visitor reads all of it, watches the free lessons and tries a coupon
- * without an account, and nothing here has a session to carry.
+ * Both calls are open to anybody: a visitor reads what is in the course,
+ * watches the free lessons and tries a coupon without an account.
  */
 
 /** Everything inside the course, while it is published. */

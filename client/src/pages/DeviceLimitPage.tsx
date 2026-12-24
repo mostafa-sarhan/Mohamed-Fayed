@@ -69,7 +69,7 @@ export function DeviceLimitPage() {
           </h1>
           <DeviceList labelledBy="devices-heading" />
           <p className="mt-6 text-center text-[14px] text-muted">
-            <Link to={to(user.isEnrolled ? "learn" : "course")} className="font-medium text-muted">
+            <Link to={to(user.isEnrolled ? "learn" : "join")} className="font-medium text-muted">
               {t.common.back}
             </Link>
           </p>

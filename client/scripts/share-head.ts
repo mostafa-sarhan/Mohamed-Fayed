@@ -58,11 +58,9 @@ const OG_LOCALE: Record<Lang, string> = { ar: "ar_EG", en: "en_GB" };
  *
  * Not generated from `src/routes/paths.ts`, which lists every address the
  * app answers on — most of them a door, a receipt or a lesson, none of them
- * something to index. `course` is deliberately here before its route is:
- * the page arrives on another branch, and a sitemap that has to be edited
- * again on the day it lands is a sitemap that will not be.
+ * something to index.
  */
-const PUBLIC_SEGMENTS = ["", "course", "content", "privacy", "terms", "refund"] as const;
+const PUBLIC_SEGMENTS = ["", "join", "content", "privacy", "terms", "refund"] as const;
 
 /**
  * The addresses no crawler should spend a visit on: the dashboard, the doors

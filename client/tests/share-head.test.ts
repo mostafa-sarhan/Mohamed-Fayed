@@ -254,7 +254,7 @@ describe("robots.txt", () => {
   });
 
   it("leaves the public pages alone", () => {
-    for (const path of ["/ar", "/en", "/ar/course", "/en/privacy"]) {
+    for (const path of ["/ar", "/en", "/ar/join", "/en/privacy"]) {
       expect(text).not.toContain(`Disallow: ${path}\n`);
     }
   });
@@ -265,7 +265,7 @@ describe("sitemap.xml", () => {
 
   it("holds every public page in both languages", () => {
     for (const lang of LANGS) {
-      for (const path of ["", "/course", "/content", "/privacy", "/terms", "/refund"]) {
+      for (const path of ["", "/join", "/content", "/privacy", "/terms", "/refund"]) {
         expect(xml).toContain(`<loc>${ORIGIN}/${lang}${path}</loc>`);
       }
     }

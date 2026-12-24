@@ -44,7 +44,7 @@ export const payment = {
   expired: {
     heading: "This payment page has expired.",
     detail:
-      "Nothing has been taken. Start again from the course page and your " +
+      "Nothing has been taken. Start again from the join page and your " +
       "place is held while you pay.",
     action: "Back to the course",
   },

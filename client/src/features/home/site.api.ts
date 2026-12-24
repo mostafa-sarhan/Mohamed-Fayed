@@ -67,7 +67,7 @@ export type SavedSettings = {
   isCardPaymentOn: boolean;
   /**
    * Whether a card button may actually be drawn — the switch above **and** a
-   * provider set up on the server. The course page reads this one and never
+   * provider set up on the server. The join page reads this one and never
    * the switch: a card button that no server can charge is worse than no
    * card button, because somebody fills in the form before finding out.
    */

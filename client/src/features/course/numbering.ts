@@ -1,5 +1,5 @@
 /**
- * How a module is numbered on this page and in the student's course.
+ * How a module is numbered, on every page that lists them.
  *
  * **From 00, in the owner's order.** The first module he wrote is 00, the
  * second 01, and a tenth is 10 — two figures throughout, so a column of them
@@ -13,10 +13,15 @@
  * a Latin-script course about Claude and ChatGPT, and because the design
  * draws Latin figures on both sides.
  *
- * It is one function rather than a line of JSX in each of the two places
- * that number modules, so the two cannot drift: a student who learns the
- * modules as 00–07 on the course page should find 00–07 inside the course.
+ * It is one function rather than a line of JSX in each place that numbers
+ * modules, so they cannot drift: a student who learns the modules as 00–07 on
+ * the home page should find 00–07 on the content page and inside the course.
  */
 export function moduleNumber(index: number): string {
   return index < 10 ? `0${String(index)}` : String(index);
+}
+
+/** "m3" — where a module sits on the content page, for a link to point at. */
+export function moduleHash(index: number): string {
+  return `m${String(index)}`;
 }

@@ -117,7 +117,6 @@ const en: HomeContent = {
 
   curriculum: {
     headingLines: ["What you", "will learn."],
-    outcomeLabel: "What you leave with",
   },
 
   mentor: {
@@ -263,7 +262,6 @@ const ar: HomeContent = {
 
   curriculum: {
     headingLines: ["هتتعلم إيه", "في الكورس."],
-    outcomeLabel: "هتخرج بإيه؟",
   },
 
   mentor: {

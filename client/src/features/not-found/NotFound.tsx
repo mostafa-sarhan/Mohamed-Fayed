@@ -118,7 +118,7 @@ export function NotFound() {
            * now a page of its own rather than an anchor two thirds of the
            * way down the home page.
            */}
-          <Link to={to("course")} className="hm-outline">
+          <Link to={to("content")} className="hm-outline">
             <span>{t.notFound.course}</span>
           </Link>
         </div>

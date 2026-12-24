@@ -67,7 +67,7 @@ function renderBar() {
   );
 }
 
-const BAR_TEXT = /Confirm your email to enrol/;
+const BAR_TEXT = /Confirm your email\. We sent/;
 
 beforeEach(() => {
   calls = [];

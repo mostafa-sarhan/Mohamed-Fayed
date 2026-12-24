@@ -151,7 +151,7 @@ function renderAt(route: string) {
               <Route path="/en/register" element={<SignUpPage />} />
             </Route>
             <Route path="/en" element={<p>the site</p>} />
-            <Route path="/en/course" element={<p>the course page</p>} />
+            <Route path="/en/join" element={<p>the join page</p>} />
           </Routes>
         </AuthProvider>
         </WithLanguage>
@@ -232,12 +232,12 @@ describe("the Google button", () => {
     loadMock.mockResolvedValue(google.api);
     mockApi((url) => (url.endsWith("/auth/google") ? json(200, USER) : json(404, {})));
 
-    renderAt("/login?next=%2Fcourse");
+    renderAt("/login?next=%2Fjoin");
     await waitFor(() => expect(google.initialised()).toBe(true));
 
     google.finish("a-google-id-token");
 
-    await waitFor(() => expect(screen.getByText("the course page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("the join page")).toBeInTheDocument());
 
     const posted = calls.find((c) => c.url.endsWith("/auth/google"));
     expect(posted).toBeDefined();
@@ -255,10 +255,10 @@ describe("the Google button", () => {
     google.finish("a-google-id-token");
 
     /* A `next` that is refused is not a destination, so signing in lands
-       where this account belongs — the course page, at its price — rather
+       where this account belongs — the join page — rather
        than on evil.example. The point of the test is unchanged: nothing
        leaves the site. */
-    await waitFor(() => expect(screen.getByText("the course page")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("the join page")).toBeInTheDocument());
   });
 
   it("says nothing when someone closes Google's window", async () => {

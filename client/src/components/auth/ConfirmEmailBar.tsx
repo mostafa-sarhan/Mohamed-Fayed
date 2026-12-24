@@ -10,9 +10,8 @@ import { Email } from "./Email";
 /**
  * The strip under the navbar for someone whose address is not confirmed yet.
  *
- * It is here because the confirmation email is easy to miss and the
- * consequence is invisible: you find out at checkout, which is the worst
- * possible moment. A line at the top of every page says it early, says which
+ * It is here because the confirmation email is easy to miss, and an address
+ * nobody confirmed is one a password reset may never reach. A line at the top of every page says it early, says which
  * address the link went to — the most common reason it never arrived is a
  * typo in that address — and offers the one thing that fixes it.
  *
@@ -55,6 +54,9 @@ export function ConfirmEmailBar() {
 
   if (status !== "authenticated" || !user || user.emailVerified) return null;
   if (pathname === pagePath(lang, "confirmEmail")) return null;
+  // The join page names the address itself, and the page after paying asks.
+  if (pathname === pagePath(lang, "join")) return null;
+  if (pathname.startsWith(`${pagePath(lang, "payment")}/`)) return null;
 
   const bar = t.auth.confirmBar;
 

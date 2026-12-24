@@ -1,44 +1,35 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../features/auth/useAuth";
+import { isLearner, joinCourse } from "../features/auth/destinations";
+import { Drawers, WaitingDrawers } from "../features/content/Contents";
+import { buildModules, moduleFromHash } from "../features/content/rows";
+import { ArrowGlyph } from "../features/course/glyphs";
+import { spoken } from "../features/course/lengths";
+import { moduleHash } from "../features/course/numbering";
+import { Reach } from "../features/course/Reach";
+import { useWay } from "../features/course/use-outline";
+import { useSelling } from "../features/course/use-selling";
+import { lessonHref } from "../features/learn/learn.api";
+import { useCourse } from "../features/learn/use-course";
 import { useI18n } from "../i18n/useI18n";
+import { prefersReducedMotion } from "../lib/motion";
 import { formatNumber } from "../lib/relative-time";
 import { usePageMeta } from "../lib/use-page-meta";
-import { useAuth } from "../features/auth/useAuth";
-import { isLearner, payHref } from "../features/auth/destinations";
-import { useLinks } from "../routes/use-links";
-import { hrefTo } from "../routes/links";
-import { Modules, WaitingRows } from "../features/content/Contents";
-import { buildModules } from "../features/content/rows";
-import { spoken } from "../features/course/lengths";
-import { useWay } from "../features/course/use-outline";
-import { useCourse } from "../features/learn/use-course";
-import { lessonHref } from "../features/learn/learn.api";
-import "../features/content/content.css";
 import "../features/course/course.css";
+import "../features/content/content.css";
 
 /**
- * The whole course written out, at `/ar/content` and `/en/content`.
+ * Everything inside the course, at `/ar/content` and `/en/content`.
  *
- * It exists because the course page's module list is a sideways row built
- * for a glance, and the question "what is actually in it?" deserves a page
- * somebody can read top to bottom, search with ctrl-F and send to a friend.
- *
- * **It is the same outline, drawn differently.** No new server route: the
- * public outline the course page already asks for is what fills this, and
- * for a student who has the course his own outline is asked for as well, for
- * the ticks. Nothing is invented and nothing is hidden — a name is printed
- * exactly as the owner typed it.
- *
- * **The padlocks are a picture.** Every locked row is a link to the payment
- * section of the course page, never to a lesson, and this page asks the
- * server for no film at all. What keeps a lesson shut is the server, exactly
- * as before; `paid-content.test.ts` is where that is proved and this page
- * changes nothing about it.
+ * Before the lessons are published it is the same page with the built-in
+ * list in it: everything locked, no lengths, nothing called free. It is never
+ * an empty page.
  */
 export function ContentPage() {
   const { t, lang, locale } = useI18n();
   const { user } = useAuth();
-  const { to } = useLinks();
-  const enrolled = isLearner(user);
+  const { hash } = useLocation();
 
   usePageMeta({
     title: t.content.meta.title,
@@ -47,17 +38,12 @@ export function ContentPage() {
   });
 
   const way = useWay(lang);
+  const enrolled = isLearner(user);
+  const selling = useSelling();
 
-  /*
-   * The student's own outline, and only his.
-   *
-   * Asked for only when the session says he has the course, so a visitor
-   * never makes a request the server would refuse. It carries one thing this
-   * page wants that the public outline cannot have: which lessons he has
-   * finished.
-   */
+  /* The student's own outline, for the one thing the public one cannot have:
+     which lessons he has finished. A visitor never makes this request. */
   const course = useCourse({ enabled: enrolled });
-
   const completed = new Set(
     (course.outline?.modules ?? []).flatMap((module) =>
       module.lessons.filter((lesson) => lesson.isCompleted).map((lesson) => lesson.id),
@@ -66,106 +52,99 @@ export function ContentPage() {
 
   const modules = buildModules({
     modules: way.modules,
-    enrolled,
+    // Before the lessons are out there is nothing for a student to open.
+    enrolled: enrolled && way.isLive,
     completed,
-    // A free lesson opens on the course page, in the doors, with the film
-    // already chosen. The id is a public lesson id and the doors refuse
-    // anything that is not one of the free ones.
-    freeHref: (lessonId) => hrefTo(lang, "course", { lesson: lessonId }, "lessons"),
-    lockedHref: payHref(lang),
+    lockedHref: joinCourse({ user, lang }),
     lessonHref: (lessonId) => lessonHref(lang, lessonId),
   });
 
-  const time = spoken(way.secondsTotal, locale, t.content);
-  const summary =
-    way.isLive && way.lessonsTotal > 0 && time !== null
-      ? t.content.summary(
-          way.modules.length,
-          formatNumber(way.modules.length, locale),
-          way.lessonsTotal,
-          formatNumber(way.lessonsTotal, locale),
-          time,
-        )
-      : t.content.summaryModulesOnly(
-          way.modules.length,
-          formatNumber(way.modules.length, locale),
-        );
+  /* Which drawers are open. The first, unless the address names another. */
+  const count = way.modules.length;
+  const named = moduleFromHash(hash, count);
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set([named ?? 0]));
 
-  /*
-   * Nothing to list, and the asking is over.
-   *
-   * The course is not published, or the server did not answer. From the
-   * browser those look the same and the honest sentence covers both: the
-   * lessons are not listed yet, and here is the way back. Not an empty page,
-   * and not eight headings with nothing under them.
-   */
-  const nothing = !way.loading && !way.isLive;
+  useEffect(() => {
+    if (way.loading || named === null) return;
+    setOpen((was) => (was.has(named) ? was : new Set([...was, named])));
+    document.getElementById(moduleHash(named))?.scrollIntoView({
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [named, way.loading]);
+
+  const toggle = (index: number): void => {
+    setOpen((was) => {
+      const next = new Set(was);
+      if (!next.delete(index)) next.add(index);
+      return next;
+    });
+  };
+
+  const time = spoken(way.secondsTotal, locale, t.content);
+  const counts = [count, formatNumber(count, locale)] as const;
+  const lessons = [way.lessonsTotal, formatNumber(way.lessonsTotal, locale)] as const;
+  const summary =
+    way.lessonsTotal === 0
+      ? t.content.summaryModulesOnly(...counts)
+      : time === null
+        ? t.content.summaryNoTime(...counts, ...lessons)
+        : t.content.summary(...counts, ...lessons, time);
+
+  const reachable = selling.settings.whatsappHref !== null || selling.settings.emailHref !== null;
 
   return (
-    <main className="co" data-page="content">
-      <section className="co-head co-wide">
+    <div className="co">
+      <header className="co-head">
         <h1>{t.content.heading}</h1>
-        {/* No count is claimed while it is still being fetched: a figure
-            that changes a moment later is worse than one that waits. */}
-        {way.loading ? null : <p>{summary}</p>}
-      </section>
+        {/* No count while it is still being fetched, or could not be. */}
+        {way.loading || way.failed ? null : <p>{summary}</p>}
+      </header>
 
       {way.loading ? (
-        <WaitingRows />
-      ) : nothing ? (
-        <section className="co-empty co-wide">
-          <h2>{t.content.empty.heading}</h2>
-          <p>{t.content.empty.detail}</p>
-          <Link className="cp-join" to={to("course")}>
-            <span>{t.content.empty.back}</span>
+        <WaitingDrawers />
+      ) : way.failed ? (
+        <section className="co-failed" role="alert">
+          <h2>{t.content.failed.heading}</h2>
+          <p>{t.content.failed.detail}</p>
+          <button type="button" className="cp-join" onClick={way.retry}>
+            <span>{t.content.failed.again}</span>
             <i aria-hidden="true">
               <ArrowGlyph />
             </i>
-          </Link>
+          </button>
         </section>
       ) : (
         <>
-          <Modules modules={modules} />
+          <Drawers modules={modules} open={open} onToggle={toggle} />
 
-          {/* Not drawn for a student who has the course: there is nothing
-              left to sell him, and a green box asking him to join one he is
-              already in reads as the site not knowing who he is. */}
-          {enrolled ? null : (
-            <div className="co-wide">
-              <div className="co-join-box">
-                <div>
-                  <h2>{t.content.end.heading}</h2>
-                  <p>{t.content.end.detail}</p>
-                </div>
-                <Link className="cp-join" to={payHref(lang)}>
-                  <span>{t.content.end.join}</span>
-                  <i aria-hidden="true">
-                    <ArrowGlyph />
-                  </i>
-                </Link>
+          {/* The green box only when pressing it can really end in the course:
+              for a student there is nothing left to sell, and while nobody
+              can buy yet it would be a promise the next page takes back. */}
+          {enrolled || selling.state === "loading" ? null : selling.state === "open" ? (
+            <div className="co-join-box">
+              <div>
+                <h2>{t.content.end.heading}</h2>
+                <p>{t.content.end.detail}</p>
               </div>
+              <Link className="cp-join" to={joinCourse({ user, lang })}>
+                <span>{t.content.end.join}</span>
+                <i aria-hidden="true">
+                  <ArrowGlyph />
+                </i>
+              </Link>
             </div>
-          )}
+          ) : reachable ? (
+            <div className="co-soon">
+              <div>
+                <h2>{t.content.soon.heading}</h2>
+                <p>{t.content.soon.detail}</p>
+              </div>
+              <Reach settings={selling.settings} />
+            </div>
+          ) : null}
         </>
       )}
-    </main>
-  );
-}
-
-function ArrowGlyph() {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 20 20"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" />
-    </svg>
+    </div>
   );
 }

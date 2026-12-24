@@ -13,6 +13,7 @@ import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { GoogleButton } from "../components/auth/GoogleButton";
 import { GoogleOneTap } from "../components/auth/GoogleOneTap";
 import { PasswordField } from "../components/auth/PasswordField";
+import { TermsLine } from "../components/auth/TermsLine";
 import { TextField } from "../components/auth/TextField";
 import { signUpSchema, type SignUpValues } from "../features/auth/auth.schemas";
 import { afterSignIn } from "../features/auth/destinations";
@@ -191,13 +192,7 @@ export function SignUpPage() {
           {t.auth.signUp.submit}
         </AuthAction>
 
-        <p className="mt-4 text-center text-[12.5px] leading-[1.5] text-muted">
-          {t.auth.signUp.termsLead}{" "}
-          <LegalLink to={to("terms")}>{t.auth.signUp.terms}</LegalLink>{" "}
-          {t.auth.signUp.termsAnd}{" "}
-          <LegalLink to={to("privacy")}>{t.auth.signUp.privacy}</LegalLink>
-          {t.auth.signUp.termsTail}
-        </p>
+        <TermsLine className="mt-4 text-center text-[12.5px] leading-[1.5] text-muted" />
       </form>
 
       <p className={`mt-[18px] ${AUTH_ALT_LINE}`}>
@@ -207,32 +202,5 @@ export function SignUpPage() {
         </Link>
       </p>
     </>
-  );
-}
-
-/**
- * The terms and the privacy policy, on the line that says what is being
- * agreed to.
- *
- * **A new tab, deliberately.** This line sits under a half-filled form, and
- * somebody who presses it is not leaving — they are checking one thing and
- * coming back. Navigating in place would unmount the form and lose the
- * address and password already typed, and the back button would bring them
- * to an empty one. A plain `<a target="_blank">` rather than a router link
- * for the same reason: a new tab is a new document, and the router has no
- * part in it.
- *
- * `rel="noreferrer noopener"`, as everywhere else that opens a tab here.
- */
-function LegalLink({ to, children }: { to: string; children: string }) {
-  return (
-    <a
-      href={to}
-      target="_blank"
-      rel="noreferrer noopener"
-      className="font-medium text-ink underline underline-offset-2"
-    >
-      {children}
-    </a>
   );
 }

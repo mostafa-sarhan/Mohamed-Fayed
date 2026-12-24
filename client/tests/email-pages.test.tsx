@@ -98,7 +98,7 @@ function renderApp(route: string, { strict = false } = {}) {
             <Route path="/en/reset-password" element={<ResetPasswordPage />} />
             <Route path="/en/verify-email" element={<VerifyEmailPage />} />
             <Route path="/en" element={<p>the site</p>} />
-            <Route path="/en/course" element={<p>the course</p>} />
+            <Route path="/en/join" element={<p>the course</p>} />
           </Routes>
         </AuthProvider>
         </WithLanguage>
@@ -366,7 +366,7 @@ describe("/verify-email", () => {
   it("continues to the site, or to where they were heading", async () => {
     mockApi(() => json(200, { ok: true, email: "nadia@example.com" }));
     const user = userEvent.setup();
-    renderApp("/verify-email?token=good&next=%2Fcourse");
+    renderApp("/verify-email?token=good&next=%2Fjoin");
 
     await screen.findByText("Email confirmed");
     await user.click(screen.getByRole("button", { name: "Continue" }));
@@ -427,10 +427,10 @@ describe("/verify-email", () => {
     await user.click(screen.getByRole("button", { name: "Send a new link" }));
 
     expect(await screen.findByText("Welcome back.")).toBeInTheDocument();
-    // The course page, which is where the verify-email page now sends
+    // The join page, which is where the verify-email page now sends
     // somebody who has to sign in first: it is the page with the course on
     // it, and the account page it used to name no longer exists.
-    expect(addressNow()).toBe("/en/login?next=%2Fen%2Fcourse");
+    expect(addressNow()).toBe("/en/login?next=%2Fen%2Fjoin");
     expect(calls.filter((call) => call.includes("/auth/resend-verification"))).toEqual([]);
   });
 });

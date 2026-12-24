@@ -2,22 +2,21 @@ import { forwardRef } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
+import { moduleHash } from "../../features/course/numbering";
 import { useLinks } from "../../routes/use-links";
 import { curriculumModules } from "./curriculum-menu";
 
 /**
  * The panel under "Curriculum": the eight modules, two columns, numbered.
  *
- * Every module points at the same place — the course page's own list of
- * modules, which is the full version of this menu: the same eight, with
- * every lesson under each, their lengths, and a way to watch the free ones.
- * A menu of eight summaries exists to get somebody there.
+ * Every module points at itself on the content page, which is the full version
+ * of this menu: the lessons under each, their lengths, and a way to watch the
+ * free ones. A menu of eight summaries exists to get somebody there.
  */
 export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
   function CurriculumMenu({ id }, ref) {
     const { t, lang, locale } = useI18n();
     const { to } = useLinks();
-    const curriculum = `${to("course")}#lessons`;
     const modules = curriculumModules(lang);
 
     return (
@@ -30,7 +29,7 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
           {modules.map((module, index) => (
             <Link
               key={module.title}
-              to={curriculum}
+              to={to("content", undefined, moduleHash(index))}
               className="flex gap-3.5 rounded-xl p-3 transition-colors duration-200 hover:bg-chip"
             >
               <span
@@ -51,9 +50,6 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
 
         <div className="mt-3 flex justify-between gap-4 border-t border-line px-3 pb-1 pt-3.5 text-[14px] text-muted">
           <span>{t.nav.curriculum.summary(formatNumber(modules.length, locale))}</span>
-          {/* The full content, written out: the page this menu is a summary
-              of. The eight module links above still go to the course page's
-              own list, which is where a module lives. */}
           <Link to={to("content")} className="font-semibold text-green-text">
             {t.nav.curriculum.seeAll}
           </Link>

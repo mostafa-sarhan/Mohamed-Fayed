@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { AUTH_HEADING, AUTH_SUBHEADING } from "../components/auth/auth-text";
 import { AuthSteps } from "../components/auth/AuthSteps";
+import { ChangeEmail } from "../components/auth/ChangeEmail";
 import { Email } from "../components/auth/Email";
 import { afterSignIn } from "../features/auth/destinations";
 import { isRateLimited, postResendVerification } from "../features/auth/email.api";
@@ -54,6 +55,7 @@ export function ConfirmEmailPage() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<"yes" | "failed" | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+  const [correcting, setCorrecting] = useState(false);
 
   /** Where sign-up was heading before it was sent here. */
   const next = (location.state as { next?: string | null } | null)?.next ?? null;
@@ -210,10 +212,28 @@ export function ConfirmEmailPage() {
         </button>
 
         {/* A way out for the commonest mistake of all: the wrong address. */}
-        <Link to={to("register")} className="underline underline-offset-4 hover:text-ink">
+        <button
+          type="button"
+          onClick={() => setCorrecting(true)}
+          className="min-h-11 cursor-pointer border-0 bg-transparent p-0 underline underline-offset-4 hover:text-ink"
+        >
           {t.auth.confirm.wrongEmail}
+        </button>
+
+        {/* Paying does not wait for this, so nor does the person. */}
+        <Link
+          to={afterSignIn({ user, lang, next })}
+          className="font-semibold text-ink underline underline-offset-4"
+        >
+          {t.join.confirm.later}
         </Link>
       </p>
+
+      {correcting ? (
+        <div className="mt-5">
+          <ChangeEmail email={user.email} onClose={() => setCorrecting(false)} />
+        </div>
+      ) : null}
     </>
   );
 }

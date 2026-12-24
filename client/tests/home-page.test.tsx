@@ -193,7 +193,7 @@ describe("where Join the course goes", () => {
   /*
    * All three used to be different answers, and now they are one.
    *
-   * Every "Join the course" opens the course page, whoever is reading: that
+   * Every "Join the course" opens the join page, whoever is reading: that
    * is where the price, the free lessons and the coupon box are, and sending
    * a visitor to a sign-up form before they have seen any of it was asking
    * for a commitment before the offer. What is still different per visitor is
@@ -201,13 +201,13 @@ describe("where Join the course goes", () => {
    * pay", "Confirm your email first", "Pay EGP 4,000" — which is where those
    * two cases went, and where they are tested.
    */
-  it("sends a visitor to the course page, at the price", async () => {
+  it("sends a visitor to the join page", async () => {
     renderHome("en");
 
     const joins = await screen.findAllByRole("link", { name: "Join the course" });
     expect(joins).not.toHaveLength(0);
     for (const join of joins) {
-      expect(join).toHaveAttribute("href", "/en/course#pay");
+      expect(join).toHaveAttribute("href", "/en/join");
     }
   });
 
@@ -218,7 +218,7 @@ describe("where Join the course goes", () => {
 
     await waitFor(() => {
       const [join] = screen.getAllByRole("link", { name: "Join the course" });
-      expect(join).toHaveAttribute("href", "/en/course#pay");
+      expect(join).toHaveAttribute("href", "/en/join");
     });
   });
 
@@ -229,7 +229,7 @@ describe("where Join the course goes", () => {
 
     await waitFor(() => {
       const [join] = screen.getAllByRole("link", { name: "Join the course" });
-      expect(join).toHaveAttribute("href", "/en/course#pay");
+      expect(join).toHaveAttribute("href", "/en/join");
     });
   });
 });
@@ -251,7 +251,7 @@ describe("the curriculum on the page", () => {
     expect(first).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("shows what a module covers and what it leaves you with", async () => {
+  it("shows what a module has in it", async () => {
     const user = userEvent.setup();
     renderHome("en");
 
@@ -259,9 +259,11 @@ describe("the curriculum on the page", () => {
 
     // Under its own name for a phone, and on the green card for a computer.
     await waitFor(() => {
-      expect(screen.getAllByText("A finished commercial")).toHaveLength(2);
+      expect(screen.getAllByText("Product references")).toHaveLength(2);
     });
-    expect(screen.getAllByText("camera and motion control")).toHaveLength(2);
+    // Five names and then how many more, and the count of all of them.
+    expect(screen.getAllByText("+2")).not.toHaveLength(0);
+    expect(screen.getAllByText("7 lessons")).toHaveLength(2);
   });
 });
 

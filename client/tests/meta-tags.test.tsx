@@ -178,26 +178,26 @@ describe("the picture a shared link shows", () => {
  *
  * The built head names the home page in all four tags, because it is written
  * before there is an address to be on. Every public page rewrites them, or
- * /ar/course and the three policies all tell a search engine that they are
+ * /ar/join and the three policies all tell a search engine that they are
  * the home page — which is the one thing that makes a search engine drop
  * them.
  */
 describe("the address a page claims", () => {
   it("is its own, not the home page's", () => {
     shipBuiltTags();
-    show({ description: "the course", title: "Course", page: "course" }, "ar");
+    show({ description: "the course", title: "Course", page: "join" }, "ar");
 
-    expect(contentOf('link[rel="canonical"]')).toBe(`${HERE}/ar/course`);
-    expect(contentOf('meta[property="og:url"]')).toBe(`${HERE}/ar/course`);
+    expect(contentOf('link[rel="canonical"]')).toBe(`${HERE}/ar/join`);
+    expect(contentOf('meta[property="og:url"]')).toBe(`${HERE}/ar/join`);
   });
 
   it("names the same page in the other language, not its front door", () => {
     shipBuiltTags();
-    show({ description: "the course", title: "Course", page: "course" }, "ar");
+    show({ description: "the course", title: "Course", page: "join" }, "ar");
 
-    expect(contentOf('link[rel="alternate"][hreflang="ar"]')).toBe(`${HERE}/ar/course`);
-    expect(contentOf('link[rel="alternate"][hreflang="en"]')).toBe(`${HERE}/en/course`);
-    expect(contentOf('link[rel="alternate"][hreflang="x-default"]')).toBe(`${HERE}/ar/course`);
+    expect(contentOf('link[rel="alternate"][hreflang="ar"]')).toBe(`${HERE}/ar/join`);
+    expect(contentOf('link[rel="alternate"][hreflang="en"]')).toBe(`${HERE}/en/join`);
+    expect(contentOf('link[rel="alternate"][hreflang="x-default"]')).toBe(`${HERE}/ar/join`);
   });
 
   it("is the language's own root on the home page", () => {

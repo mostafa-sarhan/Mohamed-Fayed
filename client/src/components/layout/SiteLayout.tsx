@@ -4,7 +4,9 @@ import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
 import { isLearner } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
 import { OfferProvider } from "../../features/offer/OfferProvider";
+import { useI18n } from "../../i18n/useI18n";
 import { prefersReducedMotion } from "../../lib/motion";
+import { pagePath } from "../../routes/paths";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
 
@@ -12,6 +14,10 @@ import { Navbar } from "./Navbar";
 export function SiteLayout() {
   const { pathname, hash } = useLocation();
   const { user } = useAuth();
+  const { lang } = useI18n();
+
+  /* Room for the buy bar, on the pages that have one: see `Navbar`. */
+  const hasBar = !isLearner(user) && pathname !== pagePath(lang, "join");
 
   // React Router does not scroll to #hash targets on its own.
   useEffect(() => {
@@ -41,7 +47,7 @@ export function SiteLayout() {
      * than in the page, because the bar and the strip are outside it.
      */
     <OfferProvider>
-      <div className={`flex min-h-dvh flex-col nav:pb-0 ${isLearner(user) ? "" : "pb-[86px]"}`}>
+      <div className={`flex min-h-dvh flex-col nav:pb-0 ${hasBar ? "pb-[86px]" : ""}`}>
         <Navbar />
         {/* Directly under the bar, full width, and nothing at all unless the
             signed-in account still has an address to confirm. */}

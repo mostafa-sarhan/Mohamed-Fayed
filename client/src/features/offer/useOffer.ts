@@ -12,26 +12,31 @@ export function useOffer(): PublicOffer | null {
  *
  * Pounds because that is what is said out loud and written on the page; the
  * piastres exist so no amount is ever a fraction, not so they can be shown.
- * `null` throughout while the answer is on its way.
+ * `null` throughout while the answer is on its way, and for a price nobody has
+ * set yet.
  */
 export function useOfferFigures(): {
   price: number | null;
   oldPrice: number | null;
   seats: number | null;
   offerIsRunning: boolean;
+  /** The server has answered. A null price after that is "none set". */
+  known: boolean;
 } {
   const offer = useOffer();
 
   return useMemo(() => {
     if (offer === null) {
-      return { price: null, oldPrice: null, seats: null, offerIsRunning: false };
+      return { price: null, oldPrice: null, seats: null, offerIsRunning: false, known: false };
     }
 
     return {
-      price: Math.round(offer.priceCents / 100),
-      oldPrice: Math.round(offer.fullPriceCents / 100),
+      // No price set is no price, not a free course.
+      price: offer.priceCents > 0 ? Math.round(offer.priceCents / 100) : null,
+      oldPrice: offer.fullPriceCents > 0 ? Math.round(offer.fullPriceCents / 100) : null,
       seats: offer.seatsTotal,
       offerIsRunning: offer.offerIsRunning,
+      known: true,
     };
   }, [offer]);
 }

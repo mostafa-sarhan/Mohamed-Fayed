@@ -1,16 +1,14 @@
 /**
  * The coupon and the way to pay, kept across the one interruption in buying.
  *
- * The journey this exists for: somebody reads the course page, types a
- * discount code, chooses InstaPay, presses the button — and is asked to make
- * an account. They fill in the form, go to their inbox, press the link, and
- * come back. Without this they come back to a page that has forgotten the
- * code, and they have to remember it was `FAYED10` and that they had chosen
- * InstaPay. Most people would not; some would simply leave.
+ * The journey this exists for: somebody types a discount code on the join
+ * page, chooses InstaPay, and remembers that he has an account already. He
+ * goes to sign in and comes back. Without this he comes back to a page that
+ * has forgotten the code, and has to remember it was `FAYED10`.
  *
  * **`sessionStorage`, not `localStorage`.** This is the state of one attempt
- * to buy something, not a preference. It should survive a sign-up — which is
- * several navigations and, with the email link, often a second tab — and it
+ * to buy something, not a preference. It should survive signing in, and the
+ * trip to XPay and back, and it
  * should not survive the browser being closed and opened next week, when the
  * code may have expired and the person has long since forgotten typing it.
  *
@@ -82,7 +80,7 @@ export function rememberCheckout(checkout: Checkout): void {
  * Forget it.
  *
  * Called once the course has actually been bought. Leaving it behind would
- * mean the next thing this browser does on the course page starts with a
+ * mean the next thing this browser does on the join page starts with a
  * discount code already in the box, applied to a course its owner has.
  */
 export function forgetCheckout(): void {

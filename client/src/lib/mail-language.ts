@@ -26,10 +26,11 @@ import { isLang, type Lang } from "../i18n/lang";
 /** Must match MAIL_LANG_HEADER on the server. */
 export const MAIL_LANG_HEADER = "X-Site-Language";
 
-/** The three paths that lead to an email, and the only ones that get the header. */
+/** The paths that lead to an email, and the only ones that get the header. */
 export const MAIL_LANG_PATHS = [
   "/auth/register",
   "/auth/resend-verification",
+  "/auth/change-email",
   "/auth/forgot-password",
 ] as const;
 

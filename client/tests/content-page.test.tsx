@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
@@ -9,8 +10,8 @@ import { en } from "../src/i18n/en";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
 import { WithLanguage } from "./helpers/i18n";
-import { isOfferRequest, offerResponse } from "./helpers/offer";
-import { OUTLINE } from "./helpers/course";
+import { isOfferRequest, LAUNCH_OFFER, offerResponse } from "./helpers/offer";
+import { OUTLINE, SETTINGS } from "./helpers/course";
 
 /**
  * The full content page: every module, every lesson, and what each row says.
@@ -69,16 +70,23 @@ type Server = {
   outlineStatus?: number;
   /** Leaves the outline request hanging, so the page stays in its wait. */
   hang?: boolean;
+  offer?: typeof LAUNCH_OFFER;
 };
 
-function mockApi({ user = VISITOR, outline = OUTLINE, outlineStatus = 200, hang = false }: Server) {
+function mockApi({
+  user = VISITOR,
+  outline = OUTLINE,
+  outlineStatus = 200,
+  hang = false,
+  offer = LAUNCH_OFFER,
+}: Server) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       asked.push(url);
 
-      if (isOfferRequest(input)) return Promise.resolve(offerResponse());
+      if (isOfferRequest(input)) return Promise.resolve(offerResponse(offer));
 
       const json = (body: unknown, status = 200) =>
         Promise.resolve(
@@ -87,6 +95,8 @@ function mockApi({ user = VISITOR, outline = OUTLINE, outlineStatus = 200, hang 
             headers: { "Content-Type": "application/json" },
           }),
         );
+
+      if (url.includes("/api/site")) return json({ home: {}, settings: SETTINGS });
 
       // The student's own course first: "/api/learn/course" also ends in
       // "/course", and matching the public outline on that would hand the
@@ -115,9 +125,9 @@ function mockApi({ user = VISITOR, outline = OUTLINE, outlineStatus = 200, hang 
   );
 }
 
-function show(lang: Lang = "en") {
+function show(lang: Lang = "en", hash = "") {
   return render(
-    <MemoryRouter initialEntries={[`/${lang}/content`]}>
+    <MemoryRouter initialEntries={[`/${lang}/content${hash}`]}>
       <WithLanguage lang={lang}>
         <AuthProvider>
           <OfferProvider>
@@ -146,11 +156,17 @@ describe("a visitor", () => {
     expect(await screen.findByRole("heading", { name: en.content.heading, level: 1 })).toBeInTheDocument();
 
     for (const module of OUTLINE.modules) {
-      expect(screen.getByRole("heading", { name: module.title, level: 2 })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: new RegExp(module.title), level: 2 })).toBeInTheDocument();
     }
     for (const module of OUTLINE.modules) {
       for (const lesson of module.lessons) {
-        expect(screen.getByRole("link", { name: new RegExp(lesson.title) })).toBeInTheDocument();
+        // A closed drawer still holds its lessons; it is only shut.
+        expect(
+          screen.getByRole(lesson.isFree ? "button" : "link", {
+            name: new RegExp(lesson.title),
+            hidden: true,
+          }),
+        ).toBeInTheDocument();
       }
     }
   });
@@ -167,7 +183,7 @@ describe("a visitor", () => {
     mockApi({});
     show();
 
-    const free = await screen.findByRole("link", { name: /What you will make/ });
+    const free = await screen.findByRole("button", { name: /What you will make/ });
     expect(free).toHaveAccessibleName(`1. What you will make, ${en.content.marks.free}`);
 
     const locked = screen.getByRole("link", { name: /The brief/ });
@@ -183,7 +199,7 @@ describe("a visitor", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: en.content.end.join })).toHaveAttribute(
       "href",
-      "/en/course#pay",
+      "/en/join",
     );
   });
 
@@ -255,28 +271,160 @@ describe("while it is still asking", () => {
   });
 });
 
-describe("when there is nothing to list", () => {
-  it("says so and gives a way back, rather than an empty page", async () => {
+describe("the drawers", () => {
+  const bar = (name: RegExp) => screen.findByRole("button", { name });
+
+  it("has the first open and the rest shut, to the keyboard as well", async () => {
+    mockApi({});
+    show();
+
+    expect(await bar(/Introduction/)).toHaveAttribute("aria-expanded", "true");
+    const second = await bar(/AI Fundamentals/);
+    expect(second).toHaveAttribute("aria-expanded", "false");
+    const drawer = document.getElementById(second.getAttribute("aria-controls") ?? "");
+    expect(drawer).toHaveAttribute("inert");
+  });
+
+  it("opens one without shutting another", async () => {
+    mockApi({});
+    show();
+    const second = await bar(/AI Fundamentals/);
+
+    await userEvent.setup().click(second);
+
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    expect(await bar(/Introduction/)).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("opens the one the address names", async () => {
+    window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    mockApi({});
+    show("en", "#m1");
+
+    await waitFor(async () =>
+      expect(await bar(/AI Fundamentals/)).toHaveAttribute("aria-expanded", "true"),
+    );
+  });
+
+  it("keeps a module that has no lessons yet, with the owner's sentence in it", async () => {
+    mockApi({
+      outline: {
+        ...OUTLINE,
+        modules: [
+          ...OUTLINE.modules,
+          { id: "m3", title: "Clients", description: "Finding the first one.", lessons: [] },
+        ],
+      },
+    });
+    show();
+
+    expect(await bar(/Clients/)).toBeInTheDocument();
+    expect(screen.getByText("Finding the first one.")).toBeInTheDocument();
+  });
+});
+
+describe("a free lesson", () => {
+  it("plays under its own row, from the free routes, one at a time", async () => {
+    mockApi({});
+    const { container } = show();
+    const user = userEvent.setup();
+    const first = await screen.findByRole("button", { name: /What you will make/ });
+    // Nothing is asked for until somebody presses.
+    expect(container.querySelectorAll("video")).toHaveLength(0);
+
+    await user.click(first);
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(container.querySelector("video")).toHaveAttribute(
+      "poster",
+      "/api/course/lessons/l1/poster",
+    );
+
+    await user.click(screen.getByRole("button", { name: /Setting up/ }));
+    expect(first).toHaveAttribute("aria-expanded", "false");
+    expect(container.querySelectorAll("video")).toHaveLength(1);
+    expect(container.querySelector("video")).toHaveAttribute(
+      "poster",
+      "/api/course/lessons/l2/poster",
+    );
+  });
+
+  it("stops when it is pressed again, and when its drawer is shut", async () => {
+    mockApi({});
+    const { container } = show();
+    const user = userEvent.setup();
+    const lesson = await screen.findByRole("button", { name: /What you will make/ });
+
+    await user.click(lesson);
+    await user.click(lesson);
+    expect(container.querySelectorAll("video")).toHaveLength(0);
+
+    await user.click(lesson);
+    await user.click(screen.getByRole("button", { name: /Introduction/ }));
+    expect(container.querySelectorAll("video")).toHaveLength(0);
+  });
+
+  it("is the only lesson whose own picture is asked for", async () => {
+    mockApi({});
+    const { container } = show();
+    await screen.findByRole("button", { name: /What you will make/ });
+
+    const pictures = [...container.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+    expect(pictures.filter((src) => src?.startsWith("/api/"))).toEqual([
+      "/api/course/lessons/l1/poster",
+      "/api/course/lessons/l2/poster",
+    ]);
+    expect(pictures.filter((src) => src?.startsWith("/home/"))).toHaveLength(3);
+  });
+});
+
+describe("before the lessons are out", () => {
+  it("is the same page, all of it locked and nothing promised", async () => {
     mockApi({ outlineStatus: 404 });
     show();
 
-    expect(
-      await screen.findByRole("heading", { name: en.content.empty.heading }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: en.content.empty.back })).toHaveAttribute(
-      "href",
-      "/en/course",
-    );
-    expect(screen.queryByRole("heading", { name: en.content.end.heading })).toBeNull();
+    expect(await screen.findByRole("button", { name: /Introduction/ })).toBeInTheDocument();
+    expect(document.querySelectorAll(".co-lesson.is-locked").length).toBeGreaterThan(20);
+    expect(document.querySelectorAll(".co-lesson:not(.is-locked)")).toHaveLength(0);
+    expect(screen.queryByText(/minutes/)).toBeNull();
+    expect(screen.queryByText(en.content.freeWord)).toBeNull();
   });
 
-  it("says the same when the server does not answer at all", async () => {
+  it("sends a student to his course from a lock, and never to a made-up lesson", async () => {
+    mockApi({ user: ENROLLED, outlineStatus: 404 });
+    show();
+
+    const lesson = await screen.findByRole("link", { name: /Program overview/ });
+    await waitFor(() => expect(lesson).toHaveAttribute("href", "/en/learn"));
+  });
+});
+
+describe("while nobody can buy", () => {
+  it("gives the owner's contacts and not a green button that leads nowhere", async () => {
+    mockApi({ offer: { ...LAUNCH_OFFER, isEnrollmentOpen: false } });
+    show();
+
+    expect(await screen.findByRole("heading", { name: en.content.soon.heading })).toBeVisible();
+    expect(screen.getByRole("link", { name: "WhatsApp" })).toHaveAttribute(
+      "href",
+      "https://wa.me/201000000000",
+    );
+    expect(screen.queryByRole("link", { name: en.content.end.join })).toBeNull();
+  });
+});
+
+describe("when the server does not answer", () => {
+  it("says so and tries again, rather than showing a list that may be wrong", async () => {
     mockApi({ outlineStatus: 500 });
     show();
 
     expect(
-      await screen.findByRole("heading", { name: en.content.empty.heading }),
+      await screen.findByRole("heading", { name: en.content.failed.heading }),
     ).toBeInTheDocument();
+    expect(document.querySelectorAll(".co-lesson")).toHaveLength(0);
+
+    mockApi({});
+    await userEvent.setup().click(screen.getByRole("button", { name: en.content.failed.again }));
+    expect(await screen.findByRole("button", { name: /Introduction/ })).toBeInTheDocument();
   });
 });
 
@@ -292,7 +440,7 @@ describe("in Arabic", () => {
     const locked = screen.getByRole("link", { name: /The brief/ });
     expect(locked).toHaveAccessibleName(`3. The brief, ${ar.content.marks.locked}`);
     // The owner's English module name is printed as he typed it.
-    expect(screen.getByRole("heading", { name: "AI Fundamentals", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /AI Fundamentals/, level: 2 })).toBeInTheDocument();
   });
 
   it("marks every name the owner typed as its own direction", async () => {
@@ -300,7 +448,7 @@ describe("in Arabic", () => {
     show("ar");
     await screen.findByRole("heading", { name: ar.content.heading, level: 1 });
 
-    for (const name of document.querySelectorAll(".co-name bdi, .co-modules h2 bdi")) {
+    for (const name of document.querySelectorAll(".co-name bdi, .co-t bdi")) {
       expect(name).toHaveAttribute("dir", "auto");
     }
   });

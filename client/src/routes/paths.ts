@@ -20,23 +20,20 @@ export const PAGES = {
   login: "login",
   register: "register",
   /**
-   * The course's own page: what is in it, three lessons to watch for
-   * nothing, and the price with the form to pay it.
+   * The one page between the home page and an open course: the account and
+   * the payment together, on one screen.
    *
-   * It is where every "Enrol now" and "Join the course" on the site leads,
-   * and where somebody who has just made an account comes back to. It is
-   * also what replaced the account page — see `RETIRED_PAGES` below.
+   * It is where every "Join the course" on the site leads, and where
+   * somebody who has just signed in comes back to.
    */
-  course: "course",
+  join: "join",
   /**
-   * Everything inside the course, written out: every module, and under each
+   * Everything inside the course: every module, and in a drawer under each
    * of them every lesson with its number and its length.
    *
-   * Its own address rather than a section of the course page, because it is
-   * the page somebody sends to a friend who asked "what is actually in it?",
-   * and because the course page's own module list is a sideways row built
-   * for a glance. Public, and it reads the same outline the course page
-   * does — a visitor sees padlocks, a student sees his ticks.
+   * The page somebody sends to a friend who asked "what is actually in it?".
+   * Public: a visitor sees locks and can watch the free lessons in place, a
+   * student sees his ticks.
    */
   content: "content",
   devices: "devices",
@@ -68,9 +65,9 @@ export const PAGES = {
   /**
    * Where XPay sends a student back to, with the session id after it.
    *
-   * Its own address and not a state on the course page, because it is a
+   * Its own address and not a state on the join page, because it is a
    * place somebody *arrives* at from another site, reloads, and may sit on
-   * for a minute while a webhook catches up. A state inside the course page
+   * for a minute while a webhook catches up. A state inside the join page
    * would be gone the moment they refreshed, which is precisely what a person
    * does when a payment page seems to be taking too long.
    *
@@ -105,11 +102,15 @@ export const PAGES = {
  * - **account** — the account page is gone. Everything that was on it now
  *   lives where it is used: the sign-in details in the account menu, the
  *   devices on their own screen, the progress inside the course itself. The
- *   address goes to the course for a student who has it and to the course
+ *   address goes to the course for a student who has it and to the join
  *   page for everybody else.
+ * - **course** — the page that sold the course. What was in it is on the
+ *   content page now, and paying for it is on the join page; the address
+ *   goes to whichever of the two the link was about.
  */
 export const RETIRED_PAGES = {
   account: "account",
+  course: "course",
 } as const;
 
 export type RetiredKey = keyof typeof RETIRED_PAGES;
@@ -193,7 +194,12 @@ export function localisedNext(lang: Lang, next: string | null | undefined): stri
 
 /** Every address that has a Google button, in both languages and without one. */
 export const GOOGLE_INTENT_PATHS: ReadonlySet<string> = new Set([
-  ...LANGS.flatMap((lang) => [pagePath(lang, "login"), pagePath(lang, "register")]),
+  ...LANGS.flatMap((lang) => [
+    pagePath(lang, "login"),
+    pagePath(lang, "register"),
+    pagePath(lang, "join"),
+  ]),
   `/${PAGES.login}`,
   `/${PAGES.register}`,
+  `/${PAGES.join}`,
 ]);
