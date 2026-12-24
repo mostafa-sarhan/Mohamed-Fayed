@@ -292,9 +292,25 @@ export async function listCoupons(): Promise<CouponWithUses[]> {
     currentOffer(),
   ]);
 
+  /*
+   * Counted the same way the limit is enforced: paid uses **and** live holds.
+   *
+   * This used to count PAID alone, which meant the owner could read "3 of 5
+   * used" in the table while the sixth student was being refused — because
+   * `couponUses`, the count `holdAndCreate` actually checks `maxUses`
+   * against, includes a student who is on XPay's page with the code right
+   * now. Two numbers for one thing, and the one on the screen was the one
+   * that was not true.
+   */
   const counts = await prisma.payment.groupBy({
     by: ["couponId"],
-    where: { status: PaymentStatus.PAID, couponId: { not: null } },
+    where: {
+      couponId: { not: null },
+      OR: [
+        { status: PaymentStatus.PAID },
+        { status: PaymentStatus.PENDING, holdsUntil: { gt: new Date() } },
+      ],
+    },
     _count: { _all: true },
   });
   const used = new Map(counts.map((row) => [row.couponId, row._count._all]));

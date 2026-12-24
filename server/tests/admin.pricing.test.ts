@@ -329,6 +329,46 @@ describe("coupons", () => {
     expect(body.currentPriceCents).toBe(400_000);
   });
 
+  it("counts a use the same way the limit counts one", async () => {
+    /*
+     * The table used to count paid uses only, while `maxUses` is enforced
+     * against paid uses *and* live holds. So the owner could read "1 of 2
+     * used" while the third student was being refused — two numbers for one
+     * thing, and the one on his screen was the one that was not true.
+     */
+    const made = (await asOwner.postCoupon({ code: "HELD", percentOff: 10, maxUses: 2 }).expect(201))
+      .body as CouponRow;
+
+    const course = await prisma.course.findFirstOrThrow({ select: { id: true } });
+    const student = await createUser({ emailVerified: true });
+
+    // One student on the provider's page with the code: not paid, but holding
+    // a use, which is exactly what stops it going to one student too many.
+    await prisma.payment.create({
+      data: {
+        userId: student.id,
+        courseId: course.id,
+        provider: PaymentProvider.XPAY,
+        status: PaymentStatus.PENDING,
+        amountCents: 360_000,
+        currency: "EGP",
+        couponId: made.id,
+        holdsUntil: new Date(Date.now() + 60_000),
+      },
+    });
+
+    const held = (await asOwner.getCoupons().expect(200)).body as { coupons: CouponRow[] };
+    expect(held.coupons.find((c) => c.code === "HELD")?.uses).toBe(1);
+
+    // And it stops counting by itself when the hold lapses.
+    await prisma.payment.updateMany({
+      where: { couponId: made.id },
+      data: { holdsUntil: new Date(Date.now() - 1_000) },
+    });
+    const lapsed = (await asOwner.getCoupons().expect(200)).body as { coupons: CouponRow[] };
+    expect(lapsed.coupons.find((c) => c.code === "HELD")?.uses).toBe(0);
+  });
+
   it("switches one off, and does not delete it", async () => {
     const made = (await asOwner.postCoupon({ code: "PAUSED", percentOff: 10 }).expect(201))
       .body as CouponRow;
