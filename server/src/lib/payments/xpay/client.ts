@@ -82,13 +82,65 @@ export type XpayClient = {
   expireSession(id: string): Promise<void>;
 };
 
+/**
+ * What XPay said went wrong, cut down to what is safe to write down.
+ *
+ * Three fields and no more. `code` and `param` name the rule that was broken
+ * and the field that broke it — "amount_too_small", "unitAmount" — which is
+ * the difference between a student reporting "it did not go through" and the
+ * owner knowing why. `requestId` is what XPay's own support asks for.
+ *
+ * Everything else is deliberately dropped. An error body from a payment
+ * provider echoes the request back, headers included, and those headers carry
+ * the secret key; the human-readable message can quote the cardholder's
+ * details. None of that may reach a log, so none of it is kept here — there
+ * is no field on this type to put it in.
+ */
+export type XpayFault = {
+  code: string | null;
+  param: string | null;
+  requestId: string | null;
+};
+
+/** Reads the three safe fields out of a refusal body, and nothing else. */
+function readFault(body: unknown, requestIdHeader: string | null): XpayFault {
+  const str = (value: unknown): string | null =>
+    typeof value === "string" && value !== "" ? value : null;
+
+  const raw = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
+  const error = typeof raw["error"] === "object" && raw["error"] !== null
+    ? (raw["error"] as Record<string, unknown>)
+    : {};
+
+  return {
+    code: str(error["code"]),
+    param: str(error["param"]),
+    // The envelope's own field when there is one, else the header XPay sets
+    // on every answer.
+    requestId: str(raw["request_id"]) ?? requestIdHeader,
+  };
+}
+
 export class XpayError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /** Null unless XPay refused with a body that named a reason. */
+  readonly fault: XpayFault | null;
+  constructor(message: string, status: number, fault: XpayFault | null = null) {
     super(message);
     this.name = "XpayError";
     this.status = status;
+    this.fault = fault;
   }
+}
+
+/** The three fields as one short line, for a log. Never anything else. */
+export function faultLine(fault: XpayFault | null): string {
+  if (fault === null) return "no reason given";
+  return [
+    `code=${fault.code ?? "-"}`,
+    `param=${fault.param ?? "-"}`,
+    `request_id=${fault.requestId ?? "-"}`,
+  ].join(" ");
 }
 
 function secretKey(): string {
@@ -172,13 +224,22 @@ async function call(
 
   if (!response.ok) {
     /*
-     * The status is kept and the body is not.
+     * The status, and the three fields that say why. Nothing else.
      *
-     * An error body from a payment provider can echo the request back,
-     * headers included, and this message ends up in a log. The status code
-     * is what anybody debugging actually needs.
+     * The body is read and immediately thrown away but for `error.code`,
+     * `error.param` and the request id — see `readFault`, which is the only
+     * thing that ever touches it. The message itself stays free of all of
+     * it, because this message ends up in a log and the body it came from
+     * can echo the request's own headers, key included.
+     *
+     * A body that is not JSON, or an answer with none at all, is not an
+     * error on top of an error: the status alone is still the refusal.
      */
-    throw new XpayError(`XPay refused the request (${response.status}).`, 502);
+    const fault = readFault(
+      await response.json().catch(() => null),
+      response.headers.get("request-id"),
+    );
+    throw new XpayError(`XPay refused the request (${response.status}).`, 502, fault);
   }
 
   return response.json().catch(() => {
