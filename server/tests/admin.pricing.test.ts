@@ -45,12 +45,12 @@ afterEach(async () => {
 
 const asOwner = {
   getPricing: () => request(app).get("/api/admin/pricing").set("Cookie", adminJar),
-  putPricing: (body: unknown) =>
+  putPricing: (body: object) =>
     request(app).put("/api/admin/pricing").set("Cookie", adminJar).send(body),
   getCoupons: () => request(app).get("/api/admin/coupons").set("Cookie", adminJar),
-  postCoupon: (body: unknown) =>
+  postCoupon: (body: object) =>
     request(app).post("/api/admin/coupons").set("Cookie", adminJar).send(body),
-  patchCoupon: (id: string, body: unknown) =>
+  patchCoupon: (id: string, body: object) =>
     request(app).patch(`/api/admin/coupons/${id}`).set("Cookie", adminJar).send(body),
 };
 

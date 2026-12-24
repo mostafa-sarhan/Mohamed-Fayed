@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "../../lib/motion";
 
 /**
@@ -18,8 +18,8 @@ import { prefersReducedMotion } from "../../lib/motion";
  * - **Nothing plays unless it is on screen.** Off screen it is paused, not
  *   hidden: a paused film costs nothing and a playing one costs a decoder.
  * - **At most four play at once.** The brief's number, and a good one: three
- *   in the scene plus one in the gallery is the most that can be genuinely
- *   looked at. Beyond that, films wait their turn.
+ *   in the scene or three in the gallery, and one to spare while the page
+ *   moves from one to the other. Beyond that, films wait their turn.
  * - **Nothing plays under `prefers-reduced-motion`.** The poster is the
  *   finished state. This is not a degraded view: it is what somebody who
  *   asked for less movement asked for.
@@ -37,6 +37,9 @@ const LOAD_MARGIN = "100% 0px";
 
 const playing = new Set<HTMLVideoElement>();
 
+/** Films that want to play and were refused, waiting for a turn. */
+const waiting = new Set<() => void>();
+
 /**
  * Asks for permission to play. Returns false when the page is already at its
  * limit — the caller leaves the poster up, which is a perfectly good picture.
@@ -49,7 +52,11 @@ function claim(video: HTMLVideoElement): boolean {
 }
 
 function release(video: HTMLVideoElement): void {
-  playing.delete(video);
+  if (!playing.delete(video) || waiting.size === 0) return;
+  // A decoder is free: whoever was refused one asks again.
+  const asked = [...waiting];
+  waiting.clear();
+  queueMicrotask(() => asked.forEach((ask) => ask()));
 }
 
 export type FilmState = {
@@ -57,19 +64,6 @@ export type FilmState = {
   ref: React.RefObject<HTMLVideoElement>;
   /** Pass straight to the element: "none" until it is worth loading. */
   preload: "none" | "metadata";
-  /** True while it is actually running, for a play/pause control's label. */
-  running: boolean;
-  /**
-   * True only when somebody pressed pause on this film.
-   *
-   * Distinct from `!running`, which is also true of a film that is simply not
-   * the one being shown. A play symbol over every card that is not the
-   * current one reads as six paused films; the symbol belongs on the one film
-   * a person actually stopped.
-   */
-  pausedByHand: boolean;
-  /** For a control that lets somebody stop one film without stopping the rest. */
-  toggle: () => void;
 };
 
 /**
@@ -90,9 +84,6 @@ export function useFilm({
 }): FilmState {
   const ref = useRef<HTMLVideoElement>(null);
   const [near, setNear] = useState(false);
-  const [running, setRunning] = useState(false);
-  /** Set when somebody presses pause: their decision outranks the section's. */
-  const [stoppedByHand, setStoppedByHand] = useState(false);
 
   const still = prefersReducedMotion();
 
@@ -123,7 +114,7 @@ export function useFilm({
     let onScreen = false;
 
     const settle = (): void => {
-      const should = onScreen && wanted && !stoppedByHand;
+      const should = onScreen && wanted && document.visibilityState === "visible";
 
       if (should && claim(element)) {
         // Start where the film is most itself. Only on a first play or after
@@ -136,21 +127,17 @@ export function useFilm({
             // once, which is a far smaller problem than throwing here.
           }
         }
-        void element.play().then(
-          () => setRunning(true),
-          () => {
-            // A browser may still refuse — low power mode, a data saver.
-            // The poster stays, and nothing is broken.
-            release(element);
-            setRunning(false);
-          },
-        );
+        void element.play().catch(() => {
+          // A browser may still refuse — low power mode, a data saver.
+          // The poster stays, and nothing is broken.
+          release(element);
+        });
         return;
       }
 
+      if (should) waiting.add(settle);
       element.pause();
       release(element);
-      setRunning(false);
     };
 
     const observer = new IntersectionObserver(
@@ -162,41 +149,21 @@ export function useFilm({
     );
 
     observer.observe(element);
+    // A hidden tab stops its films, and coming back starts them again.
+    document.addEventListener("visibilitychange", settle);
     settle();
 
     return () => {
       observer.disconnect();
+      document.removeEventListener("visibilitychange", settle);
+      waiting.delete(settle);
       element.pause();
       release(element);
     };
-  }, [wanted, stoppedByHand, startAt, still]);
-
-  /* Leaving the page, or the tab being hidden, stops everything. */
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-
-    const onHidden = (): void => {
-      if (document.visibilityState === "hidden") {
-        element.pause();
-        release(element);
-        setRunning(false);
-      }
-    };
-
-    document.addEventListener("visibilitychange", onHidden);
-    return () => document.removeEventListener("visibilitychange", onHidden);
-  }, []);
-
-  const toggle = useCallback(() => {
-    setStoppedByHand((was) => !was);
-  }, []);
+  }, [wanted, startAt, still]);
 
   return {
     ref,
     preload: near && !still ? "metadata" : "none",
-    running,
-    pausedByHand: stoppedByHand,
-    toggle,
   };
 }

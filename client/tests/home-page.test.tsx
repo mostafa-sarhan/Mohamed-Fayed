@@ -172,13 +172,13 @@ describe("what is on the page", () => {
 });
 
 describe("the parts that wait for something that does not exist yet", () => {
-  it("does not draw a play button with no trailer to play", () => {
+  it("says the trailer is on its way when there is none to play", async () => {
+    const user = userEvent.setup();
     renderHome("en");
-    expect(
-      screen.queryByRole("button", { name: homeContent("en").trailer.play }),
-    ).not.toBeInTheDocument();
-    // It says what the space is for instead.
-    expect(screen.getByText(homeContent("en").trailer.pending)).toBeInTheDocument();
+    const { play, pending } = homeContent("en").trailer;
+    expect(screen.queryByText(pending)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: play }));
+    expect(screen.getByText(pending)).toBeInTheDocument();
   });
 
   it("does not offer InstaPay or Contact with no number to reach", () => {
@@ -246,8 +246,11 @@ describe("the curriculum on the page", () => {
 
     await user.click(screen.getByRole("button", { name: /AI Video Production/ }));
 
-    expect(screen.getByText("A finished commercial")).toBeInTheDocument();
-    expect(screen.getByText("camera and motion control")).toBeInTheDocument();
+    // Under its own name for a phone, and on the green card for a computer.
+    await waitFor(() => {
+      expect(screen.getAllByText("A finished commercial")).toHaveLength(2);
+    });
+    expect(screen.getAllByText("camera and motion control")).toHaveLength(2);
   });
 });
 
@@ -293,6 +296,54 @@ describe("the gallery", () => {
     const slider = screen.getByRole("group", { name: "Gallery" });
     expect(within(slider).getByText("Video 1")).toBeInTheDocument();
     expect(within(slider).getByText("Video 7")).toBeInTheDocument();
+  });
+});
+
+describe("the way through WhatsApp", () => {
+  it("appears once the owner has given a number", async () => {
+    const empty = { en: "", ar: "" };
+    const site = {
+      home: {
+        heroKicker: empty,
+        heroTitle: empty,
+        heroSubtitle: empty,
+        heroCtaLabel: empty,
+        mentorName: empty,
+        mentorRole: empty,
+        mentorBio: empty,
+        footerDescription: empty,
+        trailerSrc: null,
+        trailerPosterSrc: null,
+        mentorPhotoSrc: null,
+        films: [],
+        logos: [],
+        questions: [],
+      },
+      savedAt: null,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        if (isOfferRequest(input)) return Promise.resolve(offerResponse());
+        const url = input instanceof Request ? input.url : String(input);
+        const answer = url.endsWith("/site")
+          ? { ...site, settings: { whatsappNumber: "+201012345678", socials: [] } }
+          : { error: { code: "UNAUTHENTICATED", message: "no" } };
+        return Promise.resolve(
+          new Response(JSON.stringify(answer), {
+            status: url.endsWith("/site") ? 200 : 401,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }),
+    );
+    renderHome("en");
+
+    const contact = await screen.findByRole("link", { name: "Contact us" });
+    expect(contact).toHaveAttribute("href", "https://wa.me/201012345678");
+    expect(
+      screen.getAllByRole("link", { name: homeContent("en").hero.instapay }),
+    ).toHaveLength(2);
   });
 });
 

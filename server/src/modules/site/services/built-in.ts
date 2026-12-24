@@ -13,7 +13,7 @@
  * reads the client's file and checks the two still agree.
  */
 
-import type { SiteHome, SiteSettingsView } from "./site.types.js";
+import type { Pair, SiteHome, SiteSettingsView } from "./site.types.js";
 
 export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
   films: never[];
@@ -22,23 +22,26 @@ export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
 } = {
   heroKicker: {
     en: "Recorded course in AI visuals and AI video",
-    ar: "كورس مسجّل في الصور والفيديو بالذكاء الاصطناعي",
+    ar: "كورس مسجل في الصور والفيديو بالذكاء الاصطناعي",
   },
   heroTitle: {
-    en: "From zero to creating professional commercials with AI.",
-    ar: "من الصفر لعمل إعلانات احترافية بالذكاء الاصطناعي.",
+    en: "From zero to\ncreating professional\ncommercials with AI.",
+    ar: "تعلم صناعة الإعلانات\nالاحترافية بالذكاء\nالاصطناعي من الصفر.",
   },
   heroSubtitle: {
-    en: "The course on making commercials with AI.",
-    ar: "الكورس اللي بيعلّمك تعمل إعلانات بالذكاء الاصطناعي.",
+    en: "An all-in-one program that takes you from zero experience to creating professional images and videos with AI. Learn the tools, develop creative concepts, build your portfolio and online presence, create content, and learn how to find and work with clients — all with a private creative community.",
+    ar: "مش مجرد كورس أدوات. هتتعلم إزاي تحول أفكارك لصور وفيديوهات إعلانية، وتبني بورتفوليو وموقع لشغلك، وتصنع محتوى وتوصل للعملاء. رحلة متكاملة من أول خطوة، مع مجتمع خاص تتعلم وتتطور معاه.",
   },
-  heroCtaLabel: { en: "Join the course", ar: "اشترك في الكورس" },
-  mentorName: { en: "Mohamed Fayed", ar: "محمد فايد" },
-  mentorRole: { en: "Commercial director", ar: "مخرج إعلانات" },
-  mentorBio: { en: "", ar: "" },
+  heroCtaLabel: { en: "Join the course", ar: "انضم للكورس" },
+  mentorName: { en: "Mohamed\nFayed", ar: "محمد\nفايد" },
+  mentorRole: { en: "", ar: "" },
+  mentorBio: {
+    en: "I’m a creative director and AI visual producer specializing in commercial images, product campaigns and video production. I created this program to share the practical workflows behind my client projects and help you develop both the creative skills and business knowledge needed to start working with brands. We’ll explore real commercial projects created for actual clients.",
+    ar: "أنا محمد فايد، مخرج إبداعي متخصص في إنتاج الصور والفيديوهات الإعلانية بالذكاء الاصطناعي. عملت البرنامج ده عشان أشارك معاك طريقة شغلي في المشاريع الحقيقية، وأساعدك تبني مهاراتك وتتعلم إزاي تقدم خدمات احترافية للبراندات. هنشتغل على مشاريع مبنية على شغل حقيقي لعملاء حقيقيين.",
+  },
   footerDescription: {
-    en: "Learn to make product commercials with AI, from your first prompt to your first paying client.",
-    ar: "اتعلّم تعمل إعلانات منتجات بالذكاء الاصطناعي، من أول برومبت لأول عميل.",
+    en: "Learn to make commercials with AI, from your first idea to your first paying client.",
+    ar: "اتعلم صناعة الإعلانات بالذكاء الاصطناعي، من أول فكرة لحد أول عميل.",
   },
   trailerSrc: null,
   trailerPosterSrc: null,
@@ -60,3 +63,49 @@ export const BUILT_IN_SETTINGS: SiteSettingsView = {
   isInstapayOn: true,
   socials: [],
 };
+
+/** The questions a new installation starts with, in the page's order. */
+export const BUILT_IN_QUESTIONS: { question: Pair; answer: Pair }[] = [
+  {
+    question: { en: "Do I need any previous experience?", ar: "هل محتاج خبرة سابقة؟" },
+    answer: {
+      en: "No. The program starts from zero, with no previous AI or production experience required.",
+      ar: "لأ، هنبدأ معاك من الصفر ومش محتاج خبرة في الذكاء الاصطناعي أو الإنتاج.",
+    },
+  },
+  {
+    question: { en: "Are the sessions live?", ar: "هل المحاضرات لايف؟" },
+    answer: {
+      en: "No. All lessons are recorded, so you can learn at your own pace.",
+      ar: "كل الدروس مسجلة وتقدر تتعلم في الوقت اللي يناسبك.",
+    },
+  },
+  {
+    question: { en: "Which tools does the program use?", ar: "هنستخدم أدوات إيه؟" },
+    answer: {
+      en: "You will learn how to choose between Claude and ChatGPT, and between Magnific and Higgsfield, depending on your needs. The tools and subscription options are introduced in the AI Tools chapter.",
+      ar: "هتتعلم تختار بين Claude وChatGPT، وبين Magnific وHiggsfield حسب احتياجاتك. هنشرح الأدوات والاشتراكات في شابتر AI Tools.",
+    },
+  },
+  {
+    question: { en: "How long do I keep access?", ar: "هفضل محتفظ بالبرنامج لمدة قد إيه؟" },
+    answer: {
+      en: "You get lifetime access to the program.",
+      ar: "هيكون عندك وصول للبرنامج مدى الحياة.",
+    },
+  },
+  {
+    question: { en: "Is there a community?", ar: "هل فيه مجتمع خاص؟" },
+    answer: {
+      en: "Yes. You get access to a private creative community and lifetime feedback on WhatsApp.",
+      ar: "أيوه، هتنضم لمجتمع إبداعي خاص، ومعاك فيدباك مدى الحياة على واتساب.",
+    },
+  },
+  {
+    question: { en: "How do I pay?", ar: "إزاي أدفع؟" },
+    answer: {
+      en: "You can pay through the course platform or via InstaPay by contacting us on WhatsApp.",
+      ar: "تقدر تدفع من خلال منصة البرنامج أو بإنستاباي عن طريق التواصل معانا على واتساب.",
+    },
+  },
+];

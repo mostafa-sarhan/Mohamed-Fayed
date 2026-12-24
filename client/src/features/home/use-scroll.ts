@@ -2,153 +2,94 @@ import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "../../lib/motion";
 
 /**
- * One scroll loop for the whole page.
+ * One animation loop for the whole page, and the arithmetic it runs on.
  *
- * Every section that moves as you scroll — the trailer that grows, the scene
- * where three films light up in turn, the card that follows the curriculum,
- * the words that come up one at a time — reads its position from here.
+ * A section subscribes with the element it lives in. It is called once a
+ * frame, but only while that element is on or near the screen, and the loop
+ * stops altogether when nothing is. Every effect eases towards where the
+ * scroll says it should be, which is why this follows frames rather than
+ * scroll events: the page goes on settling for a moment after the wheel
+ * stops.
  *
- * **Why one loop and not one per section.** A scroll handler that does layout
- * work runs on the main thread between the frame being asked for and the
- * frame being drawn, and `getBoundingClientRect` forces the browser to finish
- * any pending layout before it can answer. Five sections each doing that, on
- * every scroll event, is five forced layouts per frame on a phone — the
- * difference between a page that moves and a page that stutters. So the
- * subscribers are a list, one `requestAnimationFrame` drives them all, and
- * the loop stops dead when nothing has moved.
+ * A subscriber may set custom properties, classes and text. It never writes
+ * a size or a position that would lay the page out again.
  *
- * **What a subscriber may do.** Set a CSS custom property, a transform or an
- * opacity. Nothing else: those three are the only things the browser can
- * animate without laying the page out again, and the brief says so outright.
- * Writing `height` or `top` from in here would undo the whole arrangement.
+ * Under `prefers-reduced-motion` nothing here runs. The finished state is in
+ * home.css, under the same media query.
  */
+type Subscriber = (viewportHeight: number) => void;
 
-/** Called with the scroll position for this frame. */
-type Subscriber = (scrollY: number) => void;
-
-const subscribers = new Set<Subscriber>();
+const running = new Set<Subscriber>();
 let frame = 0;
-let lastY = -1;
 
 function tick(): void {
-  frame = 0;
-  const y = window.scrollY;
-
-  // Nothing moved: do no work at all, and do not ask for another frame. The
-  // scroll listener will start the loop again when there is something to do.
-  if (y !== lastY) {
-    lastY = y;
-    for (const run of subscribers) run(y);
-  }
-
-  if (subscribers.size > 0) frame = requestAnimationFrame(tick);
+  const height = window.innerHeight;
+  for (const run of running) run(height);
+  frame = running.size > 0 ? requestAnimationFrame(tick) : 0;
 }
 
-function wake(): void {
-  if (frame === 0 && subscribers.size > 0) frame = requestAnimationFrame(tick);
-}
-
-/**
- * Runs `effect` on every frame in which the page has moved, and once on
- * mount.
- *
- * **Under `prefers-reduced-motion` it does not run at all.** Not once, not
- * with the current scroll position — not at all, and the loop is never
- * started.
- *
- * Running it once was the first version of this and it was wrong, in a way
- * worth recording: for a section whose effect is driven by how far it has
- * been scrolled *past*, the value at the top of the page is the state before
- * anything has happened. One pass at mount therefore pinned the scene's three
- * films behind a 94% black sheet and left the paragraphs at 14% grey —
- * exactly the opposite of what somebody asking for less movement wants, which
- * is the finished picture.
- *
- * So the finished state belongs in each section's initial state, where it can
- * be written down as what it is, and this hook simply stays out of the way.
- * Every caller already does it: `useState(() => prefersReducedMotion() ? …)`.
- */
-export function useScroll(effect: Subscriber, enabled = true): void {
-  // The newest effect, without re-subscribing on every render.
+export function useFrame(ref: React.RefObject<Element>, effect: Subscriber): void {
   const latest = useRef(effect);
   useEffect(() => {
     latest.current = effect;
   });
 
   useEffect(() => {
-    if (!enabled) return;
+    const element = ref.current;
+    if (!element || prefersReducedMotion()) return;
 
-    const run = (y: number): void => {
-      latest.current(y);
-    };
-
-    if (prefersReducedMotion()) return;
-
-    subscribers.add(run);
-    lastY = -1; // Force one pass, so the section starts in the right place.
-    wake();
-
-    window.addEventListener("scroll", wake, { passive: true });
-    window.addEventListener("resize", wake, { passive: true });
+    const run: Subscriber = (height) => latest.current(height);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.at(-1)?.isIntersecting === true) {
+          running.add(run);
+          if (frame === 0) frame = requestAnimationFrame(tick);
+        } else {
+          running.delete(run);
+        }
+      },
+      { rootMargin: "50% 0px" },
+    );
+    observer.observe(element);
 
     return () => {
-      subscribers.delete(run);
-      window.removeEventListener("scroll", wake);
-      window.removeEventListener("resize", wake);
-      if (subscribers.size === 0 && frame !== 0) {
-        cancelAnimationFrame(frame);
-        frame = 0;
-      }
+      observer.disconnect();
+      running.delete(run);
     };
-  }, [enabled]);
+  }, [ref]);
 }
 
-/**
- * How far an element has travelled through the viewport, from 0 to 1.
- *
- * 0 when its top edge is at the bottom of the screen, 1 when its bottom edge
- * reaches the top. The one measurement nearly every effect on this page is
- * built from, so it is written once.
- */
-export function progressThrough(box: DOMRect, viewportHeight: number): number {
-  const total = box.height + viewportHeight;
-  if (total <= 0) return 0;
-  return clamp((viewportHeight - box.top) / total);
-}
-
-/** How far a sticky section has been scrolled past, from 0 to 1. */
-export function progressPinned(box: DOMRect, viewportHeight: number): number {
-  const travel = box.height - viewportHeight;
-  if (travel <= 0) return box.top <= 0 ? 1 : 0;
-  return clamp(-box.top / travel);
+/** Sets a custom property to a number, short enough not to churn styles. */
+export function setVar(element: HTMLElement, name: string, value: number): void {
+  element.style.setProperty(name, value.toFixed(4));
 }
 
 export function clamp(value: number, low = 0, high = 1): number {
-  /*
-   * NaN comes out as the low end, not as NaN.
-   *
-   * Every effect on this page passes through here on its way to a transform
-   * or an opacity, which makes this the one place worth being careful: a NaN
-   * that gets past becomes `opacity: NaN`, which draws nothing and warns on
-   * every animation frame. The comparisons below would let it through —
-   * `NaN < 0` and `NaN > 1` are both false — so it is caught by name.
-   */
+  // By name, because `NaN < 0` and `NaN > 1` are both false and an
+  // `opacity: NaN` draws nothing without saying why.
   if (Number.isNaN(value)) return low;
   return value < low ? low : value > high ? high : value;
 }
 
+/** 0 before `from`, 1 after `to`, and an eased curve between them. */
+export function smoothstep(value: number, from: number, to: number): number {
+  const t = clamp((value - from) / (to - from));
+  return t * t * (3 - 2 * t);
+}
+
+/** A studio strobe: one short flash, nearly dark again, then full light. */
+export function strobe(value: number): number {
+  if (value < 0.3) return 0;
+  if (value < 0.36) return 0.5 * smoothstep(value, 0.3, 0.36);
+  if (value < 0.42) return 0.5 - 0.4 * smoothstep(value, 0.36, 0.42);
+  return 0.1 + 0.9 * smoothstep(value, 0.42, 0.86);
+}
+
 /**
- * True once the element has been on screen, and true from then on.
- *
- * For the things that happen once — a heading rising into place, a number
- * counting up, the gallery dealing its cards. They must not replay every time
- * somebody scrolls back past them, which is both distracting and, for the
- * counting numbers, a small lie about what is being counted.
- *
- * Under reduced motion it is true immediately, so whatever it gates is simply
- * already there.
+ * True once the element has been on screen, and true from then on, for the
+ * things that happen once. Under reduced motion it is true from the start.
  */
-export function useSeen<T extends Element>(options?: { margin?: string }): {
+export function useSeen<T extends Element>(threshold = 0.35): {
   ref: React.RefObject<T>;
   seen: boolean;
 } {
@@ -156,9 +97,8 @@ export function useSeen<T extends Element>(options?: { margin?: string }): {
   const [seen, setSeen] = useState(() => prefersReducedMotion());
 
   useEffect(() => {
-    if (seen) return;
     const element = ref.current;
-    if (!element) return;
+    if (seen || !element) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -167,12 +107,11 @@ export function useSeen<T extends Element>(options?: { margin?: string }): {
           observer.disconnect();
         }
       },
-      { rootMargin: options?.margin ?? "0px 0px -12% 0px" },
+      { threshold },
     );
-
     observer.observe(element);
     return () => observer.disconnect();
-  }, [seen, options?.margin]);
+  }, [seen, threshold]);
 
   return { ref, seen };
 }

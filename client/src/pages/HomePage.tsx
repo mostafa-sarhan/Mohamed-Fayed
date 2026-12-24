@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
-import { SOCIALS } from "../config/site";
 import { Audiences } from "../features/home/Audiences";
 import { Curriculum } from "../features/home/Curriculum";
 import { Faq } from "../features/home/Faq";
@@ -10,9 +9,11 @@ import { Mentor } from "../features/home/Mentor";
 import { Price } from "../features/home/Price";
 import { Scene } from "../features/home/Scene";
 import { useSiteContent } from "../features/home/use-site-content";
+import { useWhatsAppHref } from "../features/home/use-site-settings";
 import { joinCourse } from "../features/auth/destinations";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
+import "../features/home/home.css";
 
 /**
  * The home page: nine sections, in the order the design has them.
@@ -80,17 +81,12 @@ export function HomePage() {
 
   const from = pathname + search;
   const joinHref = joinCourse({ user, lang }, from);
-  /*
-   * "Pay with InstaPay on WhatsApp" and "Contact us" both need a number, and
-   * there is not one yet. A link to nowhere beside a price is worse than no
-   * link, so each is simply not drawn until the number is filled in — the
-   * settings stage puts it in the dashboard, and the same `null` becomes a
-   * string.
-   */
-  const instapayHref = SOCIALS.find((social) => social.name === "whatsapp")?.href ?? null;
+  // "Pay with InstaPay on WhatsApp" and "Contact us" both need the owner's
+  // number, so neither is drawn until it has been set in the dashboard.
+  const instapayHref = useWhatsAppHref();
 
   return (
-    <>
+    <div className="hm">
       <Hero content={content} joinHref={joinHref} instapayHref={instapayHref} />
       <Trailer content={content} />
       <Facts facts={content.facts} />
@@ -101,7 +97,7 @@ export function HomePage() {
       <Mentor content={content} />
       <Price content={content} joinHref={joinHref} instapayHref={instapayHref} />
       <Faq content={content} contactHref={instapayHref} />
-    </>
+    </div>
   );
 }
 

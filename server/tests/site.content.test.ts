@@ -45,9 +45,9 @@ afterEach(async () => {
 
 const asOwner = {
   read: () => request(app).get("/api/admin/site").set("Cookie", adminJar),
-  saveHome: (body: unknown) =>
+  saveHome: (body: object) =>
     request(app).put("/api/admin/site/home").set("Cookie", adminJar).send(body),
-  saveSettings: (body: unknown) =>
+  saveSettings: (body: object) =>
     request(app).put("/api/admin/site/settings").set("Cookie", adminJar).send(body),
 };
 
@@ -142,8 +142,8 @@ describe("GET /api/site", () => {
 
   it("carries an ETag, and answers 304 to a browser that already has it", async () => {
     const first = await request(app).get("/api/site").expect(200);
-    const tag = first.headers.etag;
-    expect(tag).toBeTruthy();
+    const tag = first.headers.etag ?? "";
+    expect(tag).not.toBe("");
 
     const second = await request(app).get("/api/site").set("If-None-Match", tag);
     expect(second.status).toBe(304);

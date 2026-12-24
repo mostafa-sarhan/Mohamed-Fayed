@@ -191,7 +191,7 @@ export function Navbar() {
           {selling ? <LaunchStrip /> : null}
 
           <div className="relative border-b border-line bg-surface">
-            <div className="relative mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-2 px-4 xl:gap-6 xl:px-20">
+            <div className="relative flex h-20 items-center justify-between gap-2 px-4 xl:gap-6 xl:px-[clamp(16px,5.55vw,96px)]">
               <Link
                 to={to("home")}
                 className="inline-flex shrink-0 items-center whitespace-nowrap text-lg font-semibold tracking-[-0.02em] xl:text-2xl rtl:tracking-normal"

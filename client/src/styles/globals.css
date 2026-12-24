@@ -174,23 +174,3 @@
     animation: none !important;
   }
 }
-
-/**
- * The client-mark strip under the mentor, moving along by itself.
- *
- * Exactly -50%: the list is drawn twice, so at the halfway point the second
- * copy sits precisely where the first began and the loop has no seam. Any
- * other distance shows one.
- *
- * `motion-safe:` on the element is what turns it off for somebody who asked
- * for less movement, which leaves a still row of marks — a perfectly good
- * thing for this to be.
- */
-@keyframes home-logos {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
-}

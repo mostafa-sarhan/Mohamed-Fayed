@@ -1,198 +1,148 @@
-import { useId, useRef, useState } from "react";
-import { curriculumModules } from "../../components/layout/curriculum-menu";
+import { useEffect, useId, useRef, useState } from "react";
+import {
+  curriculumModules,
+  type CurriculumModule,
+} from "../../components/layout/curriculum-menu";
 import { useI18n } from "../../i18n/useI18n";
 import { prefersReducedMotion } from "../../lib/motion";
 import type { HomeContent } from "./content.types";
-import { clamp, useScroll, useSeen } from "./use-scroll";
+import { RisingLines } from "./parts";
+import { useFrame, useSeen } from "./use-scroll";
+
+/** How long the card takes to empty before the next module comes in. */
+const SWAP_MS = 230;
+
+const isWide = (): boolean => window.innerWidth >= 900;
 
 /**
- * The eight modules, one open at a time, with a green card that follows the
- * open one down the list.
- *
- * The list is an accordion and nothing more clever than that: a button per
- * module with `aria-expanded`, and the panel it controls underneath it. The
- * card is decoration drawn beside it — a number and a bar that slide to
- * wherever the open module is — and it says nothing a reader needs, because
- * the module it is pointing at is already open and already says it.
+ * The eight modules. On a computer the names are a tall list and a green card
+ * beside it shows whichever one is in the middle of the screen. On a phone
+ * each name opens its own details underneath.
  *
  * The modules come from the same file the navbar's menu reads. One list.
  */
 export function Curriculum({ content }: { content: HomeContent }) {
   const { lang } = useI18n();
   const modules = curriculumModules(lang);
-  const [open, setOpen] = useState(0);
-  const panelId = useId();
+  const [active, setActive] = useState(0);
+  const { ref: heading, seen } = useSeen<HTMLHeadingElement>();
+  const list = useRef<HTMLOListElement>(null);
+  /** While a press is scrolling the page, the scroll does not choose. */
+  const heldUntil = useRef(0);
+  const id = useId();
+  const outcomeLabel = content.curriculum.outcomeLabel;
 
-  const { ref, seen } = useSeen<HTMLElement>();
+  useFrame(list, (height) => {
+    if (!list.current || !isWide() || performance.now() < heldUntil.current) return;
+    let nearest = 0;
+    let distance = Number.POSITIVE_INFINITY;
+    Array.from(list.current.children).forEach((row, index) => {
+      const box = row.getBoundingClientRect();
+      const away = Math.abs(box.top + box.height / 2 - height / 2);
+      if (away < distance) {
+        distance = away;
+        nearest = index;
+      }
+    });
+    setActive(nearest);
+  });
+
+  const press = (index: number, button: HTMLElement): void => {
+    if (!isWide()) {
+      setActive((was) => (was === index ? -1 : index));
+      return;
+    }
+    heldUntil.current = performance.now() + 900;
+    setActive(index);
+    const box = button.getBoundingClientRect();
+    window.scrollTo({
+      top: window.scrollY + box.top + box.height / 2 - window.innerHeight / 2,
+      behavior: prefersReducedMotion() ? "auto" : "smooth",
+    });
+  };
 
   return (
-    <section
-      ref={ref}
-      id="course"
-      className="mx-auto max-w-[1440px] scroll-mt-24 px-4 py-[clamp(64px,9vw,140px)] nav:px-20"
-    >
-      <h2 className="text-balance text-[clamp(32px,4.6vw,68px)] font-medium leading-[1.25] ltr:leading-[1.04] ltr:tracking-[-0.04em]">
-        {content.curriculum.headingLines.map((line, index) => (
-          <span key={line} className="block overflow-clip pb-[0.06em]">
-            <span
-              className="block transition-[transform,opacity] duration-[800ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none"
-              style={{
-                transitionDelay: `${String(index * 100)}ms`,
-                transform: seen ? "translateY(0)" : "translateY(108%)",
-                opacity: seen ? 1 : 0,
-              }}
-            >
-              {line}
-            </span>
-          </span>
-        ))}
-      </h2>
+    <section id="course" className="hm-curriculum">
+      <div className="hm-wide">
+        <h2 ref={heading} className={`hm-rise ${seen ? "is-in" : ""}`}>
+          <RisingLines lines={content.curriculum.headingLines} />
+        </h2>
 
-      <div className="mt-[clamp(32px,4vw,64px)] grid gap-10 nav:grid-cols-[1fr_320px] nav:items-start">
-        <ol className="list-none p-0">
-          {modules.map((module, index) => {
-            const isOpen = index === open;
-            return (
-              <li key={module.title} className="border-t border-line last:border-b">
-                <h3 className="m-0">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-controls={`${panelId}-${String(index)}`}
-                    onClick={() => setOpen(isOpen ? -1 : index)}
-                    className="flex w-full cursor-pointer items-center gap-4 border-0 bg-transparent py-5 text-start text-[clamp(18px,1.7vw,26px)] font-medium text-ink"
-                  >
-                    <span className="w-7 flex-none text-[14px] tabular-nums text-muted">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <span className="flex-1">{module.title}</span>
-                    <svg
-                      width="20"
-                      height="20"
-                      viewBox="0 0 20 20"
-                      aria-hidden="true"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                      strokeLinecap="round"
-                      className={`flex-none text-muted transition-transform duration-300 motion-reduce:transition-none ${
-                        isOpen ? "rotate-45" : ""
-                      }`}
-                    >
-                      <path d="M10 4v12M4 10h12" />
-                    </svg>
-                  </button>
-                </h3>
-
-                {/* `grid-template-rows` from 0fr to 1fr, so the panel opens to
-                    the height of its own content without anybody measuring
-                    it, and closes to nothing. `hidden` would make it
-                    unanimatable; a fixed max-height would be a guess. */}
-                <div
-                  id={`${panelId}-${String(index)}`}
-                  className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${
-                    isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
-                  }`}
+        <div className="hm-modules">
+          <ol ref={list}>
+            {modules.map((module, index) => (
+              <li key={module.title} className={index === active ? "is-on" : ""}>
+                <button
+                  type="button"
+                  aria-expanded={index === active}
+                  aria-controls={`${id}-${String(index)}`}
+                  onClick={(event) => press(index, event.currentTarget)}
                 >
-                  <div className="overflow-clip">
-                    <div className="ps-11 pb-6 pe-2">
-                      <p className="text-[clamp(15px,1.15vw,17px)] leading-[1.6] text-muted">
-                        {module.summary}
-                      </p>
-
-                      <ul className="mt-3.5 flex list-none flex-wrap gap-x-2 gap-y-2 p-0">
-                        {module.points.map((point) => (
-                          <li
-                            key={point}
-                            className="rounded-full bg-chip px-3 py-1.5 text-[13px] text-muted"
-                          >
-                            {point}
-                          </li>
-                        ))}
-                      </ul>
-
-                      <p className="mt-4 text-[13px] uppercase tracking-[0.1em] text-muted rtl:tracking-normal">
-                        {content.curriculum.outcomeLabel}
-                      </p>
-                      <p className="mt-1 text-[clamp(16px,1.3vw,20px)] font-medium">
-                        {module.outcome}
-                      </p>
-                    </div>
+                  {module.title}
+                </button>
+                <div id={`${id}-${String(index)}`} className="hm-details">
+                  <div>
+                    <Details module={module} outcomeLabel={outcomeLabel} />
                   </div>
                 </div>
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ol>
 
-        <FollowingCard count={modules.length} open={open} />
+          <ModuleCard modules={modules} active={active} outcomeLabel={outcomeLabel} />
+        </div>
       </div>
     </section>
   );
 }
 
-/**
- * The green card that follows the open module.
- *
- * Sticky, so it stays beside the list while the list is scrolled, and the
- * number inside it changes to whichever module is open. Hidden below 900px:
- * on a phone it would be a card above a list saying what is open in the list,
- * which the list already shows.
- *
- * `aria-hidden`, because every word on it is a restatement of the open
- * module's own heading.
- */
-function FollowingCard({ count, open }: { count: number; open: number }) {
-  const card = useRef<HTMLDivElement>(null);
-  const [glow, setGlow] = useState(() => (prefersReducedMotion() ? 1 : 0));
+function ModuleCard({
+  modules,
+  active,
+  outcomeLabel,
+}: {
+  modules: CurriculumModule[];
+  active: number;
+  outcomeLabel: string;
+}) {
+  const [shown, setShown] = useState(Math.max(0, active));
+  const changing = active >= 0 && active !== shown;
 
-  useScroll(() => {
-    const element = card.current;
-    if (!element) return;
-    const box = element.getBoundingClientRect();
+  useEffect(() => {
+    if (!changing) return;
+    const timer = window.setTimeout(
+      () => setShown(active),
+      prefersReducedMotion() ? 0 : SWAP_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [active, changing]);
 
-    /*
-     * Full strength once it is properly in view, so it arrives rather than
-     * being there from the top of the page.
-     *
-     * The height is checked before it is divided by. A window with no height
-     * sounds impossible and is not: a page rendered in a frame that is
-     * `display: none` — which is how the dashboard's preview hides on a
-     * phone — measures zero, and `0 / 0` is NaN. An opacity of NaN draws
-     * nothing and warns in the console on every frame.
-     */
-    const height = window.innerHeight;
-    setGlow(height <= 0 ? 1 : clamp((height - box.top) / (height * 0.55)));
-  });
-
-  const shown = open < 0 ? 0 : open;
+  const module = modules[shown];
+  if (module === undefined) return null;
 
   return (
-    <div
-      ref={card}
-      aria-hidden="true"
-      className="sticky top-28 hidden overflow-clip rounded-[20px] bg-accent p-6 text-on-accent nav:block"
-      style={{ opacity: 0.25 + 0.75 * glow }}
-    >
-      <div className="overflow-clip">
-        <span
-          className="block text-[86px] font-medium leading-none transition-transform duration-500 ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none"
-          style={{ transform: `translateY(${String(-shown * 100)}%)` }}
-        >
-          {Array.from({ length: count }, (_, index) => (
-            <span key={index} className="block tabular-nums">
-              {String(index + 1).padStart(2, "0")}
-            </span>
-          ))}
-        </span>
+    <div className={`hm-green ${changing ? "is-changing" : ""}`}>
+      <div className="hm-number" aria-hidden="true">
+        <span>{shown + 1}</span>
       </div>
-
-      <div className="mt-6 h-1 rounded-full bg-on-accent/25">
-        <div
-          className="h-full rounded-full bg-on-accent transition-[width] duration-500 ease-out motion-reduce:transition-none"
-          style={{ width: `${String(((shown + 1) / count) * 100)}%` }}
-        />
+      <div className="hm-green-body">
+        <Details module={module} outcomeLabel={outcomeLabel} />
       </div>
     </div>
+  );
+}
+
+function Details({ module, outcomeLabel }: { module: CurriculumModule; outcomeLabel: string }) {
+  return (
+    <>
+      <p>{module.summary}</p>
+      <ul>
+        {module.points.map((point) => (
+          <li key={point}>{point}</li>
+        ))}
+      </ul>
+      <small>{outcomeLabel}</small>
+      <strong>{module.outcome}</strong>
+    </>
   );
 }

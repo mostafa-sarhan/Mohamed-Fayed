@@ -79,3 +79,25 @@ export function useSocialLinks(): { name: SocialName; href: string }[] {
     return href === undefined ? [] : [{ name: social.name, href }];
   });
 }
+
+/**
+ * A link that opens WhatsApp to the owner, or null until there is a number.
+ * wa.me takes the international form without its plus.
+ */
+export function useWhatsAppHref(): string | null {
+  const [number, setNumber] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getSite(controller.signal).then(
+      (site) => setNumber(site.settings.whatsappNumber ?? null),
+      () => {
+        // No number is the safe answer: the buttons that need one stay away.
+      },
+    );
+    return () => controller.abort();
+  }, []);
+
+  const digits = (number ?? "").replace(/\D/gu, "");
+  return digits === "" ? null : `https://wa.me/${digits}`;
+}

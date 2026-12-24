@@ -1,6 +1,6 @@
 /**
  * Seeds the rows the site cannot work without: the two singleton content rows,
- * placeholder footer and FAQ content, the course, and the owner account.
+ * the approved home page and FAQ content, the course, and the owner account.
  *
  * It is idempotent by construction. Nothing here updates a row that already
  * exists, so running it against a live database will not undo the owner's
@@ -13,6 +13,7 @@
 import { Role, SocialPlatform, UserStatus } from "@prisma/client";
 import { env } from "../config/env.js";
 import { prisma } from "../config/prisma.js";
+import { BUILT_IN_HOME, BUILT_IN_QUESTIONS } from "../modules/site/services/built-in.js";
 
 /** The brand, and the display name the owner account starts with. */
 const BRAND_NAME = "Mohamed Fayed";
@@ -44,22 +45,32 @@ async function seedHomeContent(): Promise<void> {
   const existing = await prisma.homeContent.findUnique({ where: { id: "home" } });
   if (existing) return kept(`HomeContent "home"`);
 
+  // The same words the site shows when nothing has been saved at all.
+  const home = BUILT_IN_HOME;
   await prisma.homeContent.create({
     data: {
       id: "home",
-      heroKicker: "Recorded course in AI visuals and AI video",
-      heroTitle: "Create product commercials with AI.",
-      heroCtaLabel: "Enrol now",
-      mentorName: BRAND_NAME,
-      footerDescription:
-        "Learn to make product commercials with AI, from your first prompt to your first paying client.",
+      heroKicker: home.heroKicker.en,
+      heroKickerAr: home.heroKicker.ar,
+      heroTitle: home.heroTitle.en,
+      heroTitleAr: home.heroTitle.ar,
+      heroSubtitle: home.heroSubtitle.en,
+      heroSubtitleAr: home.heroSubtitle.ar,
+      heroCtaLabel: home.heroCtaLabel.en,
+      heroCtaLabelAr: home.heroCtaLabel.ar,
+      mentorName: home.mentorName.en,
+      mentorNameAr: home.mentorName.ar,
+      mentorBio: home.mentorBio.en,
+      mentorBioAr: home.mentorBio.ar,
+      footerDescription: home.footerDescription.en,
+      footerDescriptionAr: home.footerDescription.ar,
     },
   });
   created(`HomeContent "home"`);
 }
 
 /**
- * Placeholder questions, written only into an empty table. They are free text
+ * The approved questions, written only into an empty table. They are free text
  * the owner is expected to rewrite, so matching an existing row on its wording
  * would be fragile: once there is any FAQ at all, this step stands back.
  */
@@ -68,25 +79,15 @@ async function seedFaqItems(): Promise<void> {
   if (count > 0) return kept(`FaqItem (${count} already present)`);
 
   await prisma.faqItem.createMany({
-    data: [
-      {
-        question: "How long do I have access to the course?",
-        answer: "Placeholder answer. Replace this from the dashboard.",
-        position: 1,
-      },
-      {
-        question: "What do I need before I start?",
-        answer: "Placeholder answer. Replace this from the dashboard.",
-        position: 2,
-      },
-      {
-        question: "How do I pay?",
-        answer: "Placeholder answer. Replace this from the dashboard.",
-        position: 3,
-      },
-    ],
+    data: BUILT_IN_QUESTIONS.map(({ question, answer }, index) => ({
+      question: question.en,
+      questionAr: question.ar,
+      answer: answer.en,
+      answerAr: answer.ar,
+      position: index + 1,
+    })),
   });
-  created("FaqItem x3");
+  created(`FaqItem x${String(BUILT_IN_QUESTIONS.length)}`);
 }
 
 /**

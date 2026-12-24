@@ -48,8 +48,10 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
 
   const scene = films.filter((film) => film.isInScene).map((film) => film.id);
 
+  // A question is shown only in a language that has both halves of it: the
+  // other page would otherwise carry a blank line that opens onto nothing.
   const questions: Question[] = saved.questions
-    .filter((row) => row.isVisible)
+    .filter((row) => row.isVisible && pick(row.question) !== null && pick(row.answer) !== null)
     .map((row) => ({
       id: row.id,
       question: pick(row.question) ?? "",

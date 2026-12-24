@@ -28,6 +28,7 @@ const UNVERIFIED: User = {
   avatarUrl: null,
   role: "STUDENT",
   emailVerified: false,
+  isEnrolled: false,
 };
 
 const VERIFIED = { ...UNVERIFIED, emailVerified: true };

@@ -84,7 +84,7 @@ export function Footer() {
 
   return (
     <footer className="border-t border-rule-strong bg-surface pb-[110px] pt-12 [transition:background-color_.4s,border-color_.35s] nav:pb-[26px] nav:pt-[76px]">
-      <div className="mx-auto max-w-[1440px] px-[clamp(16px,5.55vw,96px)]">
+      <div className="px-[clamp(16px,5.55vw,96px)]">
         <div className="grid gap-[26px] nav:grid-cols-2 nav:gap-6">
           <div>
             <Link to={to("home")} className="text-2xl font-semibold tracking-[-0.02em] rtl:tracking-normal">
