@@ -29,32 +29,50 @@ export function money(cents: number, lang: MailLang): string {
   return lang === "ar" ? `${pounds} جنيه` : `EGP ${pounds}`;
 }
 
-/** "24 ديسمبر 2026" / "24 December 2026". */
+/**
+ * The one zone every date and time in these messages is written in.
+ *
+ * Named, not an offset: Egypt has observed summer time again since 2023, so
+ * "+02:00" would be an hour out from late April to late October. The name is
+ * resolved against the time zone database, which knows when the clocks move
+ * and will keep knowing if the rule changes again.
+ */
+const ZONE = "Africa/Cairo";
+
+/** What the stamp below calls that zone, in the language it is written in. */
+const ZONE_NAME: Record<MailLang, string> = {
+  ar: "بتوقيت القاهرة",
+  en: "Cairo time",
+};
+
+/** "24 ديسمبر 2026" / "24 December 2026", in Cairo. */
 export function longDate(when: Date, lang: MailLang): string {
   return new Intl.DateTimeFormat(LOCALES[lang], {
     day: "numeric",
     month: "long",
     year: "numeric",
-    timeZone: "UTC",
+    timeZone: ZONE,
   }).format(when);
 }
 
 /**
  * A timestamp the owner can check against their own memory.
  *
- * UTC, and labelled as such. The server does not know what time zone the
- * owner is in — nothing in the environment says, and guessing from the
- * browser would mean trusting the very request this email exists to
- * question. A time that is unambiguous and occasionally needs mental
- * arithmetic beats one that is friendly and might be wrong by hours.
+ * Cairo, and labelled as such. It used to be UTC, on the grounds that the
+ * server cannot know where the owner is — but it can: the course is sold in
+ * Egyptian pounds to a mostly Egyptian audience, and the person reading
+ * these notices is the owner, in Cairo. A payment taken at half past one in
+ * the morning was printed as the previous day at half past eleven, which is
+ * exactly the kind of wrongness a notice that asks "was this you?" cannot
+ * afford. The hour it is written in is now the hour they would say.
  */
 export function stamp(when: Date, lang: MailLang): string {
   const text = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", {
     dateStyle: "long",
     timeStyle: "short",
-    timeZone: "UTC",
+    timeZone: ZONE,
   }).format(when);
-  return `${text} UTC`;
+  return `${text} ${ZONE_NAME[lang]}`;
 }
 
 /** How the money arrived. Not the database's enum: a message shows two of them. */

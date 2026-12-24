@@ -329,7 +329,8 @@ describe("the new-device email", () => {
     expect(mail.sent).toHaveLength(1);
     expect(mail.to(owner.user.email)).toHaveLength(1);
     expect(mail.last()?.subject).toBe(OWNER_WORDS.newDevice.subject);
-    expect(mail.last()?.text).toContain("UTC");
+    // The hour it happened, in the owner's own clock and named as such.
+    expect(mail.last()?.text).toContain("بتوقيت القاهرة");
     // What happened, and what to do about it — not a link that dismisses it.
     expect(mail.last()?.text).toContain("غيّر كلمة سر لوحة التحكم");
   });

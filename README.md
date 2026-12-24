@@ -542,7 +542,8 @@ course-platform/
 │       ├── app.ts            Express app: CORS, JSON, routes, error handling
 │       └── server.ts         starts the server, handles shutdown
 └── client/
-    ├── public/               favicon set, web manifest, Instrument Sans
+    ├── scripts/              share-head.ts (the head a link preview reads)
+    ├── public/               icon set, link previews, manifest, Instrument Sans
     ├── tests/                Vitest + Testing Library, jsdom
     └── src/
         ├── styles/           tokens.css (design tokens), globals.css (base)

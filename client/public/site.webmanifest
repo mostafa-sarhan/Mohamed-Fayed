@@ -1,11 +1,13 @@
 {
-  "name": "Mohamed Fayed",
-  "short_name": "Fayed",
+  "name": "محمد فايد",
+  "short_name": "محمد فايد",
+  "lang": "ar",
+  "dir": "rtl",
   "icons": [
     { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
     { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
   ],
-  "background_color": "#FFFFFF",
-  "theme_color": "#111110",
+  "background_color": "#F3F1EB",
+  "theme_color": "#F3F1EB",
   "display": "standalone"
 }

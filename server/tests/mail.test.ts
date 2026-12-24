@@ -605,6 +605,70 @@ describe("the three that nothing sends yet", () => {
 });
 
 /*
+ * What hour these messages are written in.
+ *
+ * Cairo, read from the time zone database rather than added as an offset.
+ * The cases that matter are either side of a day boundary: a payment taken
+ * just after midnight in Cairo is late the previous evening in UTC, and a
+ * receipt dated the day before is one a student cannot match against their
+ * own bank app. Egypt is two hours ahead in winter and three in summer, so
+ * both are here.
+ */
+describe("the clock in the messages", () => {
+  /** 00:30 on 1 January 2026 in Cairo. In UTC it is still 31 December. */
+  const winter = new Date("2025-12-31T22:30:00Z");
+  /** 00:30 on 1 July 2026 in Cairo. In UTC it is still 30 June. */
+  const summer = new Date("2026-06-30T21:30:00Z");
+
+  it("dates a payment just after midnight by the Cairo day", () => {
+    expect(longDate(winter, "en")).toBe("1 January 2026");
+    expect(longDate(winter, "ar")).toBe("1 يناير 2026");
+    expect(longDate(summer, "en")).toBe("1 July 2026");
+    expect(longDate(summer, "ar")).toBe("1 يوليو 2026");
+  });
+
+  /**
+   * Both instants are one hour apart in UTC and the same minute on a Cairo
+   * clock. That is the whole proof: a fixed +02:00 cannot produce it, and
+   * would have printed the summer one as 23:30 on 30 June.
+   */
+  it("follows the clocks, not a fixed offset", () => {
+    expect(stamp(winter, "en")).toContain("1 January 2026");
+    expect(stamp(winter, "en")).toContain("00:30");
+    expect(stamp(summer, "en")).toContain("1 July 2026");
+    expect(stamp(summer, "en")).toContain("00:30");
+  });
+
+  it("says which city's clock it is, in the message's language", () => {
+    expect(stamp(winter, "en")).toMatch(/ Cairo time$/);
+    expect(stamp(summer, "en")).toMatch(/ Cairo time$/);
+    expect(stamp(winter, "ar")).toMatch(/ بتوقيت القاهرة$/);
+    expect(stamp(summer, "ar")).toMatch(/ بتوقيت القاهرة$/);
+    // And never the zone it used to be written in.
+    expect(stamp(winter, "en")).not.toContain("UTC");
+    expect(stamp(winter, "ar")).not.toContain("UTC");
+  });
+
+  it("carries that date into the receipt itself", () => {
+    for (const [paidAt, date] of [
+      [winter, "1 يناير 2026"],
+      [summer, "1 يوليو 2026"],
+    ] as const) {
+      const message = courseOpenedMessage("nadia@example.com", {
+        lang: "ar",
+        amountCents: 400_000,
+        orderNumber: 1052,
+        method: "card",
+        paidAt,
+        url: "https://example.test/ar/learn",
+      });
+      expect(message.html).toContain(date);
+      expect(message.text).toContain(date);
+    }
+  });
+});
+
+/*
  * Which language, and where it comes from.
  *
  * A header, on the requests that lead to an email. It changes the words and
