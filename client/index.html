@@ -3,10 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Mohamed Fayed</title>
+    <!--
+      The title, the description and the link-preview tags are written in by
+      shareTags() in vite.config.ts, in both the dev server and the build.
+      They are not here because they differ by language, and the English page
+      is the built file with that one block swapped: see scripts/share-head.ts.
+    -->
 
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- The .ico carries 16, 32 and 48; the PNG is what a browser picks at 48.
+         There is no SVG icon: a browser prefers one wherever it is offered. -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <!-- One tag, kept in step with the active theme and area (not with the OS). -->
