@@ -51,9 +51,10 @@ export type AfterSignIn = {
  *    asked to sign in, and should land on the thing they clicked. Whether it
  *    is safe to follow is `localisedNext`'s decision and is left exactly as
  *    strict as it was.
- * 3. **Enrolled** → the course, at the lesson they stopped on. Until the
- *    course page exists, the account page — which is where the "carry on"
- *    card lives in the meantime.
+ * 3. **Enrolled** → the course, which itself sends them on to the lesson they
+ *    stopped on. The decision about *which* lesson belongs to the server,
+ *    which is the only side that knows; this one only has to get them
+ *    through the right door.
  * 4. **Not enrolled** → the account page.
  *
  * An unconfirmed address is deliberately *not* a stop here. Signing in is not
@@ -69,8 +70,7 @@ export function afterSignIn({ user, lang, next, deviceLimit }: AfterSignIn): str
   const wanted = localisedNext(lang, next);
   if (wanted !== `/${lang}` && wanted !== "/") return wanted;
 
-  // TODO(stage D): the course, at the last lesson. One line, here.
-  if (user.isEnrolled) return pagePath(lang, "account");
+  if (user.isEnrolled) return pagePath(lang, "learn");
 
   return pagePath(lang, "account");
 }
@@ -99,8 +99,7 @@ export function joinCourse({ user, lang }: Visitor, from?: string): string {
   if (user === null) return hrefTo(lang, "register", { next: from ?? null });
   if (!user.emailVerified) return pagePath(lang, "confirmEmail");
 
-  // TODO(stage D): the course itself.
-  if (user.isEnrolled) return pagePath(lang, "account");
+  if (user.isEnrolled) return pagePath(lang, "learn");
 
   // TODO(payment stage): this line becomes the payment page.
   return pagePath(lang, "account");

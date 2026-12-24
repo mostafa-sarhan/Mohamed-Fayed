@@ -576,3 +576,23 @@ export async function giveLessonVideo(
 
   return asset;
 }
+
+/**
+ * A signed-in student, through the real front door.
+ *
+ * Through `/api/auth/login` rather than by writing a session row, because
+ * what these tests exercise is a guard that reads the session and the user
+ * from the database on every request — and a hand-written row is the one
+ * thing that can pass a guard the real sign-in would not.
+ */
+export async function signInStudent(user: { email: string }): Promise<string> {
+  const res = await request(app)
+    .post("/api/auth/login")
+    .send({ email: user.email, password: VALID_PASSWORD });
+
+  const access = cookieValue(res, "at");
+  if (access === undefined) {
+    throw new Error(`Could not sign in ${user.email}: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return cookieHeader({ at: access });
+}

@@ -39,11 +39,11 @@ describe("where a sign-in lands", () => {
     }
   });
 
-  it("sends an enrolled student on", () => {
-    // Until the course page exists this is the account page, which is where
-    // the "carry on" card lives. The row is tested so stage D changes one
-    // expectation and not the shape of the decision.
-    expect(afterSignIn({ user: person({ isEnrolled: true }), lang: "en" })).toBe("/en/account");
+  it("sends an enrolled student into the course", () => {
+    // The course's own front door, not a particular lesson: which lesson to
+    // resume is the server's to decide, and it does so there. This side only
+    // has to get them through the right door.
+    expect(afterSignIn({ user: person({ isEnrolled: true }), lang: "en" })).toBe("/en/learn");
   });
 
   it("sends somebody who is not enrolled to their account", () => {
@@ -92,7 +92,7 @@ describe("where joining the course goes", () => {
   });
 
   it("sends a student who has the course to the course", () => {
-    expect(joinCourse({ user: person({ isEnrolled: true }), lang: "ar" })).toBe("/ar/account");
+    expect(joinCourse({ user: person({ isEnrolled: true }), lang: "ar" })).toBe("/ar/learn");
   });
 
   it("asks about confirmation before enrolment", () => {

@@ -10,6 +10,8 @@ import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
 import { DeviceLimitPage } from "../pages/DeviceLimitPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { HomePage } from "../pages/HomePage";
+import { LearnPage } from "../pages/LearnPage";
+import { LessonPage } from "../pages/LessonPage";
 import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { SignInPage } from "../pages/SignInPage";
 import { SignUpPage } from "../pages/SignUpPage";
@@ -46,6 +48,32 @@ export function SitePages({ open }: { open: boolean }) {
         <Route index element={<HomePage />} />
       </Route>
 
+      {/**
+       * The course, under no layout at all: it brings its own.
+       *
+       * The site chrome sells the course — anchors into the home page, a
+       * marketing footer, a buy bar — and none of it belongs on the inside
+       * of something already bought. Behind `RequireAuth` like the account
+       * page; the server refuses anybody without a live enrolment, and the
+       * page says so kindly rather than showing an empty course.
+       */}
+      <Route element={<RequireAuth />}>
+        <Route path={PAGES.learn} element={<LearnPage />} />
+        <Route path={`${PAGES.learn}/:lessonId`} element={<LessonPage />} />
+
+        {/**
+         * The account page, beside the course rather than inside the
+         * sign-in shell.
+         *
+         * It used to live under `AuthLayout`, which was right when it was a
+         * placeholder with an email address and a sign-out button on it.
+         * It is now a full page with its own header and its own sections,
+         * and inside that shell it drew two headers and the sign-in film
+         * panel beside itself.
+         */}
+        <Route path={PAGES.account} element={<AccountPage />} />
+      </Route>
+
       {/* Signing in and out, under their own bare layout. The guards sit
           between the layout and the pages so their spinner appears where the
           form would, instead of the chrome flashing in after it. */}
@@ -59,8 +87,6 @@ export function SitePages({ open }: { open: boolean }) {
         </Route>
 
         <Route element={<RequireAuth />}>
-          <Route path={PAGES.account} element={<AccountPage />} />
-
           {/**
            * The waiting room after signing up, behind the same guard as the
            * account page: it is about a specific account, it reads that

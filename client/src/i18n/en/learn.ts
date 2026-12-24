@@ -1,0 +1,74 @@
+/**
+ * The student's course: the lesson list, the player and what it says when
+ * something goes wrong.
+ *
+ * Nothing here ever shows a student's name. The only thing on a student's
+ * screen that identifies them is their email address, and the one place it
+ * appears is the mark over the picture.
+ */
+export const learn = {
+  title: "The course",
+  /** The bar across the top of the course. */
+  progress: (percent: number) => `${percent}% done`,
+  lessonsDone: (done: number, total: number) => `${done} of ${total} lessons`,
+  contents: "Course content",
+  moduleLabel: (number: number, done: number, total: number) =>
+    `Module ${number}, ${done} of ${total}`,
+  myAccount: "My account",
+
+  lesson: {
+    about: "About this lesson",
+    files: "Lesson files",
+    previous: "Previous",
+    next: "Next",
+    markFinished: "Mark as finished",
+    markUnfinished: "Finished",
+    saving: "Saving…",
+    help: "Need help?",
+    /** Said once, over a lesson that has never been opened. */
+    welcome: "Welcome. This is your first lesson.",
+  },
+
+  player: {
+    label: "Lesson video",
+    play: "Play",
+    pause: "Pause",
+    seek: "Position in the video",
+    speed: "Speed",
+    quality: "Quality",
+    auto: "Auto",
+    mute: "Mute",
+    unmute: "Unmute",
+    fullScreen: "Full screen",
+    exitFullScreen: "Leave full screen",
+  },
+
+  trouble: {
+    retry: "Try again",
+    network: {
+      title: "The video stopped loading.",
+      detail: "Your place is saved. Check your connection and try again.",
+    },
+    format: {
+      title: "This browser cannot play the video.",
+      detail: "Try a different browser, or open the course on your phone.",
+    },
+    access: {
+      title: "This course is no longer open on this account.",
+      detail: "If you think this is a mistake, message us and we will look into it.",
+    },
+  },
+
+  /** What the course says before there is anything in it. */
+  empty: {
+    title: "The first lessons are on their way.",
+    detail: "Nothing is ready to watch yet. We will email you the moment it is.",
+  },
+
+  /** Somebody who is signed in but has not bought the course. */
+  notEnrolled: {
+    title: "You do not have the course yet.",
+    detail: "Join the course to watch the lessons.",
+    action: "Join the course",
+  },
+};

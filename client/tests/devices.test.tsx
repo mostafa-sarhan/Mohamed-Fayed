@@ -188,7 +188,7 @@ describe("getting to the device page", () => {
        What has changed is the fallback: the device screen hands over to the
        same `afterSignIn` the sign-in form uses, so a signed-in account with
        nothing bought lands on its own account page. */
-    expect(await screen.findByRole("heading", { name: "My account" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your account." })).toBeInTheDocument();
   });
 
   it("sends a direct visit back to sign in", async () => {
@@ -269,7 +269,7 @@ describe("the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
     await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "My account" })).toBeInTheDocument(),
+      expect(screen.getByRole("heading", { name: "Your account." })).toBeInTheDocument(),
     );
     expect(bodies).toContainEqual({ sessionId: "s-phone" });
     expect(calls).toContain("POST /api/auth/devices/resolve");

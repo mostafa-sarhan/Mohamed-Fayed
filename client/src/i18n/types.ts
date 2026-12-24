@@ -15,6 +15,7 @@ import type { auth } from "./en/auth";
 import type { account } from "./en/account";
 import type { devices } from "./en/devices";
 import type { errors } from "./en/errors";
+import type { learn } from "./en/learn";
 
 export type CommonDict = typeof common;
 export type NavDict = typeof nav;
@@ -22,6 +23,7 @@ export type AuthDict = typeof auth;
 export type AccountDict = typeof account;
 export type DevicesDict = typeof devices;
 export type ErrorsDict = typeof errors;
+export type LearnDict = typeof learn;
 
 export type Dictionary = {
   common: CommonDict;
@@ -30,4 +32,5 @@ export type Dictionary = {
   account: AccountDict;
   devices: DevicesDict;
   errors: ErrorsDict;
+  learn: LearnDict;
 };

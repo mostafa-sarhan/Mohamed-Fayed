@@ -37,6 +37,15 @@ export const PAGES = {
    * opens. This one is the waiting room; that one spends the token.
    */
   confirmEmail: "confirm-email",
+  /**
+   * The course itself, and one lesson of it.
+   *
+   * Two entries rather than one with a parameter, because this list is what
+   * both languages' routes are generated from and a parameter inside a
+   * segment would be generated into the address. `learnLesson` is the
+   * prefix; the lesson id is appended by `lessonHref` in features/learn.
+   */
+  learn: "learn",
   comingSoon: "coming-soon",
 } as const;
 

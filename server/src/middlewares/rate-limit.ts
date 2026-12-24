@@ -58,6 +58,23 @@ export const RATE_LIMITS = {
   googlePerIp: { limit: 60, windowMs: QUARTER_HOUR },
 
   /**
+   * The video key, per student.
+   *
+   * This is the one request in the player that hands over a secret, so it is
+   * the one worth counting. The number has to clear honest watching by a
+   * wide margin: a player fetches the key once per lesson and again after a
+   * quality change or a long stall, so a student working through a module —
+   * eight lessons, a few re-watches, a couple of reloads — might legitimately
+   * ask thirty times in a quarter of an hour. A hundred is far above that and
+   * still far below what it would take to harvest a course's keys quickly.
+   *
+   * Per student rather than per IP, deliberately. A classroom or an office
+   * behind one address is many honest students; one account asking from
+   * everywhere is one person sharing what they bought.
+   */
+  videoKeyPerUser: { limit: 100, windowMs: QUARTER_HOUR },
+
+  /**
    * Per session. A tab refreshes about every fifteen minutes; several tabs or
    * a reconnecting client can bunch up, and thirty leaves room for that while
    * still catching a client stuck in a loop.
@@ -274,6 +291,18 @@ export const deviceResolveIpLimiter = makeLimiter(RATE_LIMITS.deviceResolvePerIp
 /** Counts per user, from the challenge `identifyChallengeUser` verified. */
 export const deviceResolveUserLimiter = makeLimiter(RATE_LIMITS.deviceResolvePerUser, (req) =>
   req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`,
+);
+
+/**
+ * The student's video key, counted per student.
+ *
+ * `identifyAuthUser` sets the subject from the session, so this must be
+ * mounted after `requireAuth`. Nothing about the key itself is in the bucket
+ * name — a limiter's key lives in memory and in nothing's log, but the habit
+ * of never writing the lesson id next to the word "key" is worth keeping.
+ */
+export const videoKeyLimiter = makeLimiter(RATE_LIMITS.videoKeyPerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `videokey:${req.rateSubject}`,
 );
 
 /* -- the email limiters --------------------------------------------------- */

@@ -14,6 +14,7 @@ import { signDeviceChallenge } from "../../../lib/auth/tokens.js";
 import { getAuth } from "../../../types/request-auth.js";
 import type { GoogleInput, LoginInput, RegisterInput } from "../schemas/auth.schema.js";
 import * as authService from "../services/auth/index.js";
+import { paymentsOf } from "../services/payments.js";
 
 /** The request's device and origin, which every service call here wants. */
 function contextFrom(req: Request): authService.AuthContext {
@@ -123,4 +124,9 @@ export const logout: RequestHandler = async (req, res) => {
 
 export const me: RequestHandler = async (req, res) => {
   res.json(await authService.currentUser(getAuth(req).userId));
+};
+
+/** This student's own paid payments, for their account page. */
+export const payments: RequestHandler = async (req, res) => {
+  res.json({ payments: await paymentsOf(getAuth(req).userId) });
 };
