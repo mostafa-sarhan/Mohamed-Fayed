@@ -14,7 +14,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
 import { signBody } from "../src/lib/payments/xpay/signature.js";
-import { startCardCheckout } from "../src/modules/offer/services/checkout.service.js";
+import {
+  startCardCheckout,
+  type CardCheckout,
+} from "../src/modules/offer/services/checkout.service.js";
 import { useFakeXpay, type FakeXpay } from "./setup/fake-xpay.js";
 import {
   clearFakeMailer,
@@ -464,7 +467,26 @@ describe("coming back to an attempt already made", () => {
     expect(await prisma.payment.count({ where: { status: PaymentStatus.PENDING } })).toBe(0);
   });
 
-  it("makes one attempt of two presses in the same moment", async () => {
+  it("makes one attempt of three presses in the same moment", async () => {
+    /*
+     * Two guards can catch the second press, and which one does is a matter
+     * of timing.
+     *
+     * If it reaches `holdAndCreate` while the first is still inside it, the
+     * twin check under the course lock refuses it. If the first has already
+     * stored its session id by then, `standingAttempt` finds that session
+     * and hands the same page back — a success, and the same success the
+     * sequential case gets above ("gives the same session back when pay is
+     * pressed twice").
+     *
+     * Both are correct and both are already tested on their own, so counting
+     * the successes here only recorded which one happened to win the race.
+     * Under load the second guard won often enough to fail this file about
+     * one run in three. What must be true either way is below: XPay is asked
+     * for exactly one session, one row holds a place, and every student who
+     * got an answer was sent to the same page. Those are the things that
+     * would let somebody pay twice, and none of them is timing-dependent.
+     */
     await aCourse();
     const { user } = await aStudent();
     const buyer = { id: user.id, email: user.email, status: user.status };
@@ -473,8 +495,26 @@ describe("coming back to an attempt already made", () => {
       startCardCheckout(buyer, null, "ar", {}),
       startCardCheckout(buyer, null, "ar", {}),
     ]);
-    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+
+    const succeeded = results.filter(
+      (r): r is PromiseFulfilledResult<CardCheckout> => r.status === "fulfilled",
+    );
+    expect(succeeded.length).toBeGreaterThanOrEqual(1);
+
+    // One session at XPay, however many presses arrived.
     expect(fake.sessions).toHaveLength(1);
+    // One place held, and one order number for the student to quote.
+    expect(await prisma.payment.count({ where: { userId: user.id } })).toBe(1);
+    expect(
+      await prisma.payment.count({
+        where: { userId: user.id, status: PaymentStatus.PENDING },
+      }),
+    ).toBe(1);
+    // Nobody was sent anywhere but to that one page.
+    expect(new Set(succeeded.map((r) => r.value.url)).size).toBe(1);
+    expect(new Set(succeeded.map((r) => r.value.orderNumber)).size).toBe(1);
+    // And nothing is open: a press is not a payment.
+    await nothingWasSold(user.id);
   });
 });
 
