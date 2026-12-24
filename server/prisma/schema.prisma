@@ -563,6 +563,30 @@ model LessonProgress {
 
 /// An attempt to pay for a course, by card or InstaPay or recorded by hand.
 /// Rows are kept whatever the outcome: a payment is the audit trail for access.
+/// One webhook delivery we have already acted on.
+///
+/// XPay sends the same `event.id` on every retry and on a manual replay, and
+/// does not promise order. This table is what makes acting on one exactly
+/// once possible: the row is written **in the same transaction as the effect**,
+/// so either both happened or neither did. A second delivery finds the row,
+/// changes nothing, and is answered 200 — which is what stops it being
+/// retried for three days.
+model WebhookEvent {
+  /// The provider's own event id, e.g. "evt_test_...". The primary key, so
+  /// two deliveries racing meet the index rather than each other.
+  id         String   @id
+  provider   String
+  type       String
+  /// True for a live-mode event. Stored so a test event that reached a live
+  /// server, or the reverse, can be found afterwards.
+  livemode   Boolean
+  /// The payment it was about, when it named one we know.
+  paymentId  String?
+  receivedAt DateTime @default(now())
+
+  @@index([provider, receivedAt])
+}
+
 model Payment {
   id             String          @id @default(cuid())
   userId         String
@@ -571,6 +595,17 @@ model Payment {
   /// The provider's own id for the transaction. Unique, so a replayed webhook
   /// cannot create a second payment.
   providerRef    String?         @unique
+  /// Our own order number: short, readable, and ours.
+  ///
+  /// `providerRef` was what the dashboard showed, and it is the wrong thing
+  /// to show: an XPay session id is forty characters of noise, an InstaPay
+  /// reference is whatever the bank printed, and a payment that has not
+  /// reached a provider yet has none at all. This one exists from the moment
+  /// the row does, is four figures long, and is what a student and the owner
+  /// can both say out loud on WhatsApp. Search still finds either.
+  ///
+  /// Never reused: a sequence, so a cancelled attempt's number is spent.
+  orderNumber    Int             @unique @default(autoincrement())
   /// Piastres.
   amountCents    Int
   currency       String          @default("EGP")
@@ -589,6 +624,23 @@ model Payment {
   discountCents  Int?
   /// The untouched provider webhook or callback, for dispute resolution.
   rawPayload     Json?
+  /// The provider's checkout session, for a card attempt. Separate from
+  /// `providerRef`, which holds the charge once there is one: a session that
+  /// never became a payment still has to be findable, and expirable.
+  sessionId      String?         @unique
+  /// When this attempt stops holding a launch place and a coupon use.
+  ///
+  /// Only ever set on a PENDING payment. A hold is what makes it safe to
+  /// show somebody a price and then charge it: the place is theirs while
+  /// they are on the provider's page, and goes back when they wander off.
+  /// Null means this row holds nothing — every settled payment, and every
+  /// transfer past its 48 hours.
+  holdsUntil     DateTime?
+  /// Something the owner should look at: a payment that arrived for the
+  /// wrong amount, a second payment from somebody already enrolled, money
+  /// from a suspended student. Never blocks anything; it is a flag on the
+  /// row so the dashboard can show it and nothing is quietly swallowed.
+  needsReview    String?
   /// The admin who recorded a manual or InstaPay payment; null for card.
   recordedById   String?
   createdAt      DateTime        @default(now())
@@ -604,6 +656,8 @@ model Payment {
   // of InstaPay transfers waiting on a course.
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  // The sweep that releases holds whose time is up.
+  @@index([status, holdsUntil])
   @@index([courseId, status])
   @@index([recordedById])
   @@index([paidAt])
