@@ -182,12 +182,20 @@ describe("the states", () => {
     expect(action.getAttribute("href")).toBe("/en/course");
   });
 
-  it("shows the order number, which is what support asks for", async () => {
+  it("writes the order number plainly, with no thousands separator", async () => {
+    /*
+     * An identifier, not a quantity.
+     *
+     * The same number appears on this page, in the WhatsApp message the
+     * student sends, and in the owner's search box. "1,052" is a number he
+     * cannot find by typing what the student read out — and in Arabic it
+     * could be rendered in Arabic-Indic digits matching nothing at all.
+     */
     mockApi([anAnswer({ state: "opened", orderNumber: 1052 })]);
     show();
 
     await screen.findByText(en.payment.opened.heading);
-    expect(screen.getByText(en.payment.order("1,052"))).toBeInTheDocument();
+    expect(screen.getByText(en.payment.order("1052"))).toBeInTheDocument();
   });
 });
 
@@ -228,7 +236,7 @@ describe("waiting for a webhook that may never come", () => {
 
     await screen.findByText(en.payment.waiting.slow.heading);
     // And it still says what to do, with the order number to quote.
-    expect(screen.getByText(en.payment.order("1,052"))).toBeInTheDocument();
+    expect(screen.getByText(en.payment.order("1052"))).toBeInTheDocument();
   });
 
   it("does not say that about an attempt made a moment ago", async () => {

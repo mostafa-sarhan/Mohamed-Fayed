@@ -572,6 +572,33 @@ describe("the discount code", () => {
     expect(message).toContain("Order: 1052");
   });
 
+  it("writes one order number, the same in the message and on the page", async () => {
+    /*
+     * The fault this test exists for, found by looking at the page.
+     *
+     * The waiting panel said "order 1,000" while the message it had just
+     * composed said "1000". The owner searches his queue for what the
+     * student read out to him, so the two have to be the same string — and
+     * an order number is an identifier, never a quantity with separators.
+     */
+    const opened = openStub();
+    mockApi({ user: USER, quotes: [NO_COUPON] });
+    const user = userEvent.setup();
+    renderCourse("en");
+
+    await user.click(await screen.findByRole("button", { name: /Continue on WhatsApp/ }));
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+
+    const message = decodeURIComponent(opened.mock.calls[0]![0]);
+    expect(message).toContain("Order: 1052");
+
+    const panel = await screen.findByText(/1052/);
+    expect(panel.textContent).toContain("1052");
+    // And never the grouped form, in either place.
+    expect(message).not.toContain("1,052");
+    expect(document.body.textContent).not.toContain("1,052");
+  });
+
   it("opens nothing when the transfer could not be recorded", async () => {
     const opened = openStub();
     mockApi({ user: USER, quotes: [NO_COUPON], instapayFails: true });

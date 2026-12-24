@@ -447,6 +447,109 @@ filesystem that is actually filled. Nothing in there outlives the run that
 made it: it is cleared at startup, with no grace period, and it is the one
 folder under `STORAGE_DIR` a backup can skip.
 
+## Taking money
+
+Two ways, and they are independent: **card**, through XPay's hosted checkout,
+and **InstaPay**, which is a bank transfer the owner confirms by hand. Either
+can be switched off in the dashboard, and the server obeys the switch as well
+as the page — a page that stops drawing a button is a suggestion, the route
+answering 503 is the rule.
+
+With no XPay keys set, the card button is not drawn anywhere and the site
+takes transfers only. That is a supported way to run, not a broken state.
+
+### The one rule
+
+**The course opens in exactly one place**, `server/src/lib/payments/settle.ts`,
+and only after the server has proved the money itself. The webhook calls it,
+the return page's check with XPay calls it, and the owner approving a transfer
+calls it. Nothing else may turn a payment to PAID, and nothing else may be
+taught to. It is one transaction, the row is locked, and calling it twice
+changes nothing — which matters because XPay retries a delivery thirteen times
+over three days and does not promise order.
+
+No route anywhere accepts an amount. The price is worked out by the server
+from the coupon code at the moment of charging, and the request schemas are
+`.strict()`, so a browser that sends `payCents` gets a 422 rather than a
+discount.
+
+### Trying a card payment
+
+XPay decides test from live by the **key**, not by the hostname. With a
+`sk_test_` key every payment is a test payment and no money moves.
+
+Their published test cards, as the documentation lists them. The card number
+sets the bank and brand; the **expiry** sets the outcome, and CVV `100`
+matches:
+
+| Card | Bank | Currency |
+| --- | --- | --- |
+| `5123 4500 0000 0008` | National Bank of Egypt (Mastercard) | EGP |
+| `4508 7500 1574 1019` | Banque Misr (Visa) | EGP |
+| `5111 1111 1111 1118` | Credit Agricole Egypt (Mastercard) | EGP |
+| `2223 0000 0000 0007` | International (Mastercard) | USD |
+
+| Expiry | What happens |
+| --- | --- |
+| `01/39` | approved |
+| `05/39` | declined |
+| `01/27` | insufficient funds |
+| `04/27` | expired card |
+| `08/28` | timed out |
+
+Two cards are refused by XPay before they reach a bank, whatever the expiry:
+`4100 0000 0000 0019` (flagged as risky) and `4100 0000 0000 0027` (too many
+attempts).
+
+### Receiving webhooks on this machine
+
+XPay cannot reach localhost, and **ships no CLI that can trigger or sign an
+event** — their local-development page documents tunnels and nothing else. So
+there are two honest ways to exercise the handler:
+
+1. **Sign a body yourself.** `signBody` in
+   `server/src/lib/payments/xpay/signature.ts` is the same function the
+   verifier is tested against, so a body signed with it is indistinguishable
+   from a real delivery. This is what the test suite does, and it needs no
+   network at all.
+2. **A tunnel**, if you want XPay itself to call in:
+   `cloudflared tunnel --url http://localhost:4000` or `ngrok http 4000`, then
+   add the public URL plus `/api/webhooks/xpay` as a **test-mode** endpoint in
+   Developers → Webhooks and put its `whsec_` into `XPAY_WEBHOOK_SECRET`.
+   Editing an endpoint's URL later does not change its secret.
+
+Either way, nothing is lost if a delivery never arrives. The return page asks
+XPay directly while a payment is pending, and an hourly sweep
+(`server/src/lib/payments/sweep.ts`) does the same for attempts whose student
+closed the tab. Both settle through the one function above.
+
+### Going live
+
+In order, and none of these is optional:
+
+1. Put the site behind its real domain over https, and set `PUBLIC_SITE_URL`
+   to it with no trailing slash. XPay writes this into each session, so a
+   wrong value sends every paying student somewhere that is not the server.
+2. Create a **live** webhook endpoint at `https://<domain>/api/webhooks/xpay`
+   and copy its own `whsec_` into `XPAY_WEBHOOK_SECRET`. The live endpoint's
+   secret is not the test one's.
+3. Swap `XPAY_SECRET_KEY` for the `sk_live_` key. The server refuses to start
+   with a test key in production, and with a live key anywhere else.
+4. Check the dashboard switches for card and InstaPay are on, and that a
+   WhatsApp number is set — without one the transfer button is not offered,
+   because it would open nothing.
+5. Take one real payment of your own and refund it from XPay's dashboard.
+   That exercises the whole chain end to end: the session, the delivery, the
+   receipt, and `charge.refunded` taking the access away again.
+6. Watch Developers → Webhooks for a day. XPay disables an endpoint that has
+   never once succeeded, and a disabled endpoint is silent.
+
+Refunds are made in **XPay's** dashboard, not ours. A full refund arrives as
+`charge.refunded`, sets the payment REFUNDED and takes the access away; the
+launch place and the coupon use come back by themselves, because both are
+counted from the payments rather than from a tally that could drift. A partial
+refund leaves the access alone and is flagged for the owner.
+
 ## The owner's account
 
 One owner, and it is the account `OWNER_EMAIL` names: the role and the

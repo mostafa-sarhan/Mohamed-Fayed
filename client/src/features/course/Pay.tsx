@@ -8,6 +8,7 @@ import { payHref } from "../auth/destinations";
 import { useOffer } from "../offer/useOffer";
 import { startCardPayment } from "./card-payment";
 import { askToTransfer } from "./instapay";
+import { orderNumber } from "./order-number";
 import { useWaitingTransfer } from "./use-waiting-transfer";
 import type { PayMethod } from "./checkout-memory";
 import type { Coupon } from "./use-coupon";
@@ -317,7 +318,7 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
               <div className="cp-waiting">
                 <p className="cp-waiting-head">{t.course.pay.waiting.heading}</p>
                 <p className="cp-note">
-                  {t.course.pay.waiting.detail(formatNumber(waitingOrder, locale))}
+                  {t.course.pay.waiting.detail(orderNumber(waitingOrder))}
                 </p>
                 {settings.whatsappHref === null ? null : (
                   <button

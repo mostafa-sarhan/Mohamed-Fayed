@@ -234,9 +234,24 @@ describe("GET /api/admin/payments", () => {
     expect(errorOf(res).code).toBe("VALIDATION_FAILED");
   });
 
-  it("offers no way to approve or refuse anything", async () => {
+  /*
+   * This block used to be called "offers no way to approve or refuse
+   * anything", and it was true: before the payment stage there were no such
+   * routes. The stage adds exactly two, for the owner to settle a bank
+   * transfer by hand, so the old assertion now describes a world that has
+   * gone.
+   *
+   * It is rewritten rather than deleted, and to a stronger rule than it had:
+   * the two new routes exist, every other spelling is still a 404, and
+   * neither will touch a payment that is not a transfer waiting to be
+   * settled. That last part is the one worth guarding — "approve" on a card
+   * payment, or on one already settled, must refuse rather than open the
+   * course a second time.
+   */
+  it("opens nothing it was not asked to, and 404s every other spelling", async () => {
     const { cookies } = await signedIn();
     const course = await createCourse();
+    // A card payment, not a transfer: approving it by hand is meaningless.
     const payment = await pay(course.id, {
       email: "waiting@example.com",
       status: PaymentStatus.PENDING,
@@ -245,11 +260,40 @@ describe("GET /api/admin/payments", () => {
     for (const path of [
       "/api/admin/payments",
       `/api/admin/payments/${payment.id}`,
-      `/api/admin/payments/${payment.id}/approve`,
       `/api/admin/payments/${payment.id}/reject`,
     ]) {
       const res = await request(app).post(path).set("Cookie", cookies).send({});
       expect(res.status, `POST ${path}`).toBe(404);
+    }
+
+    // The two that do exist refuse this payment, and say so.
+    for (const verb of ["approve", "refuse"]) {
+      const res = await request(app)
+        .post(`/api/admin/payments/${payment.id}/${verb}`)
+        .set("Cookie", cookies)
+        .send(verb === "refuse" ? { reason: "not a transfer" } : {});
+      expect(res.status, `POST ${verb}`).toBe(409);
+    }
+
+    const after = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });
+    expect(after.status).toBe(PaymentStatus.PENDING);
+    expect(after.paidAt).toBeNull();
+    expect(await prisma.enrollment.count({ where: { courseId: course.id } })).toBe(0);
+  });
+
+  it("lets nobody but the owner near the two that do exist", async () => {
+    const course = await createCourse();
+    const payment = await pay(course.id, {
+      email: "waiting2@example.com",
+      status: PaymentStatus.PENDING,
+    });
+
+    for (const verb of ["approve", "refuse"]) {
+      // A visitor, with no cookie at all.
+      const visitor = await request(app)
+        .post(`/api/admin/payments/${payment.id}/${verb}`)
+        .send({});
+      expect(visitor.status, `visitor ${verb}`).toBe(401);
     }
 
     const after = await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } });

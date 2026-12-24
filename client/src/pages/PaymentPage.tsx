@@ -3,6 +3,7 @@ import { useI18n } from "../i18n/useI18n";
 import { formatNumber } from "../lib/relative-time";
 import { usePageMeta } from "../lib/use-page-meta";
 import { useLinks } from "../routes/use-links";
+import { orderNumber } from "../features/course/order-number";
 import { usePaymentState } from "../features/course/use-payment-state";
 import "../features/course/course.css";
 import "../features/course/payment.css";
@@ -142,7 +143,7 @@ type BlockProps = {
 };
 
 function Block({ heading, detail, tone, busy, order, amount, action }: BlockProps) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
 
   return (
     <section className={`pm-card${tone === "good" ? " is-good" : ""}`}>
@@ -164,7 +165,7 @@ function Block({ heading, detail, tone, busy, order, amount, action }: BlockProp
       {order === undefined ? null : (
         <dl className="pm-facts">
           <div>
-            <dt>{t.payment.order(formatNumber(order, locale))}</dt>
+            <dt>{t.payment.order(orderNumber(order))}</dt>
             {amount === undefined ? null : <dd>{amount}</dd>}
           </div>
         </dl>
