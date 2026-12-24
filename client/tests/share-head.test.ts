@@ -265,11 +265,11 @@ describe("sitemap.xml", () => {
 
   it("holds every public page in both languages", () => {
     for (const lang of LANGS) {
-      for (const path of ["", "/course", "/privacy", "/terms", "/refund"]) {
+      for (const path of ["", "/course", "/content", "/privacy", "/terms", "/refund"]) {
         expect(xml).toContain(`<loc>${ORIGIN}/${lang}${path}</loc>`);
       }
     }
-    expect(xml.match(/<loc>/g)).toHaveLength(10);
+    expect(xml.match(/<loc>/g)).toHaveLength(12);
   });
 
   it("holds nothing a crawler is told to stay out of", () => {

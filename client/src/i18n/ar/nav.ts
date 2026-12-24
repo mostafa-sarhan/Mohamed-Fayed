@@ -20,6 +20,7 @@ export const nav = {
   curriculum: {
     summary: (count: string) => `${count} وحدات من الأساسيات لحد أول عميل`,
     seeAll: "شوف المحتوى كامل",
+    seeContent: "شوف المحتوى كامل",
   },
 
   signIn: "تسجيل الدخول",

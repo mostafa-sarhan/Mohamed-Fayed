@@ -21,6 +21,15 @@ export const nav = {
   curriculum: {
     summary: (count: string) => `${count} modules, from the basics to your first client`,
     seeAll: "See the full curriculum",
+    /**
+     * The green button in the home page's "what you will learn" section.
+     *
+     * Its own line rather than `seeAll` reused: that one sits at the foot of
+     * a menu of eight summaries and says "all of them"; this is a button on
+     * a page that has just described the course in broad strokes, and what
+     * it offers is the content itself.
+     */
+    seeContent: "See the full content",
   },
 
   signIn: "Sign in",

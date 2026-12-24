@@ -51,7 +51,10 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
 
         <div className="mt-3 flex justify-between gap-4 border-t border-line px-3 pb-1 pt-3.5 text-[14px] text-muted">
           <span>{t.nav.curriculum.summary(formatNumber(modules.length, locale))}</span>
-          <Link to={curriculum} className="font-semibold text-green-text">
+          {/* The full content, written out: the page this menu is a summary
+              of. The eight module links above still go to the course page's
+              own list, which is where a module lives. */}
+          <Link to={to("content")} className="font-semibold text-green-text">
             {t.nav.curriculum.seeAll}
           </Link>
         </div>

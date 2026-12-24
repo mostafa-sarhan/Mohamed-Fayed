@@ -49,7 +49,7 @@ export function Footer() {
     {
       title: f.columns.course,
       links: [
-        { key: "curriculum", label: f.course.curriculum, to: section("course") },
+        { key: "curriculum", label: f.course.curriculum, to: to("content") },
         { key: "gallery", label: f.course.gallery, to: section("work") },
         { key: "instructor", label: f.course.instructor, to: section("mentor") },
         { key: "pricing", label: f.course.pricing, to: section("price") },

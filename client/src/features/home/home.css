@@ -217,6 +217,18 @@
   display: grid; grid-template-columns: 7fr 5fr; gap: clamp(32px, 5vw, 90px);
   margin-top: clamp(28px, 5vw, 80px);
 }
+/*
+   Three children, two columns, and the names span both rows.
+
+   The way to the full content sits above the green card, which is what the
+   design draws. Placing it rather than nesting it is what lets the phone
+   put the same one link straight under the heading — one link in the
+   markup, moved, instead of a second copy that a screen reader would read
+   out twice.
+*/
+.hm-modules > ol { grid-column: 1; grid-row: 1 / span 2; }
+.hm-see { display: flex; grid-column: 2; grid-row: 1; justify-self: start; margin-bottom: clamp(18px, 2vw, 30px); }
+.hm-modules > .hm-green { grid-column: 2; grid-row: 2; }
 .hm-modules ol > li > button {
   display: block; width: 100%; padding-block: clamp(14px, 2.1vw, 32px);
   font-size: clamp(25px, 3.7vw, 60px); font-weight: 500; line-height: 1.35;
@@ -387,6 +399,13 @@
   .hm-audiences > div { grid-template-columns: minmax(0, 1fr); }
 
   .hm-modules { grid-template-columns: minmax(0, 1fr); }
+  /* One column: the button comes first, so it reads straight after the
+     heading, and the list of modules follows it. */
+  .hm-modules > ol { grid-column: auto; grid-row: auto; }
+  .hm-see { grid-column: auto; grid-row: auto; justify-self: stretch; margin-bottom: 8px; }
+  /* Full width on a phone, like every other way-in on this site at this
+     width, so it is not a small green pill floating in the gutter. */
+  .hm-see > a { flex: 1; justify-content: space-between; }
   .hm-green { display: none; }
   .hm-modules ol > li { border-top: 1px solid var(--line); }
   .hm-modules ol > li > button { padding-block: 18px; opacity: 1; color: var(--ink); }

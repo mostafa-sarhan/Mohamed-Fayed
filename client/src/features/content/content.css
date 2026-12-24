@@ -1,0 +1,167 @@
+/* The full content page, as the approved design draws it.
+
+   Its own stylesheet beside course.css, and written the same way: every
+   class starts with co-, every colour is a token, and the measurements, type
+   sizes and radii are the design's own numbers carried across unchanged.
+
+   The design's prototype names its tokens --ln, --sf, --ch, --ac, --mu and
+   --on. They map to this project's --line, --surface, --chip, --accent,
+   --muted and --on-accent, which is the whole of the translation: nothing
+   here invents a colour, so both themes follow from the tokens.
+
+   There is no scroll-driven motion on this page at all. It is a long list
+   somebody reads and searches with ctrl-F, and the one thing it must do is
+   stay still and keep its rows the same height. */
+
+.co {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gutter: clamp(16px, 5.55vw, 96px);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.co-wide { padding-inline: var(--gutter); }
+.co :is(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
+.co :is(ol, ul) { list-style: none; }
+.co :is(h1, h2) { font-weight: 500; letter-spacing: -0.045em; line-height: 1.04; }
+[dir="rtl"] .co :is(h1, h2) { letter-spacing: 0; line-height: 1.3; }
+
+/* -- the heading ----------------------------------------------------------- */
+
+.co-head { padding-block: clamp(44px, 7vw, 104px) clamp(20px, 3vw, 40px); }
+.co-head h1 { font-size: clamp(46px, 7.4vw, 124px); line-height: 1.02; }
+[dir="rtl"] .co-head h1 { line-height: 1.2; }
+.co-head p {
+  margin-top: clamp(12px, 1.4vw, 20px);
+  color: var(--muted);
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+
+/* -- the modules ----------------------------------------------------------- */
+
+.co-modules { padding-bottom: clamp(56px, 8vw, 120px); }
+.co-modules > li { padding-top: clamp(34px, 4vw, 60px); }
+.co-modules h2 {
+  display: flex; gap: 0.6em; align-items: baseline;
+  margin-bottom: clamp(14px, 1.4vw, 20px);
+  font-size: clamp(22px, 2vw, 31px); font-weight: 600;
+  letter-spacing: 0; line-height: 1.35;
+}
+/* The module's number: a label, in Latin figures in both languages, and
+   tabular so a column of them is a column. See features/course/numbering. */
+.co-modules h2 small {
+  color: var(--muted); font-size: 1em; font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+/* The owner's sentence under a module that has one. */
+.co-modules h2 + p {
+  max-width: 60ch; margin: -8px 0 18px;
+  color: var(--muted); font-size: 17px;
+}
+
+/* -- one lesson, one row --------------------------------------------------- */
+
+.co-rows { display: grid; gap: 12px; }
+.co-rows > li { display: grid; }
+.co-rows a,
+.co-rows .co-row {
+  display: grid; grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: clamp(12px, 1.2vw, 18px); align-items: center;
+  min-height: 72px; padding: 14px clamp(14px, 1.6vw, 24px);
+  border: 1px solid var(--line); border-radius: 14px; background: var(--surface);
+  font-size: clamp(17px, 1.3vw, 20px); line-height: 1.45;
+  transition: border-color 0.25s, background 0.25s, transform 0.5s var(--ease);
+}
+
+/* The mark. A grey tile by default; green for anything that opens. */
+.co-mark {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: 10px; background: var(--chip); color: var(--muted);
+}
+.co-rows .is-free .co-mark,
+.co-rows .is-play .co-mark { background: var(--accent); color: var(--on-accent); }
+/* The triangle is optically off-centre inside a square; the design nudges it. */
+.co-rows .is-free .co-mark svg,
+.co-rows .is-play .co-mark svg { translate: 1px 0; }
+[dir="rtl"] .co-rows .is-free .co-mark svg,
+[dir="rtl"] .co-rows .is-play .co-mark svg { translate: -1px 0; }
+/* Finished: outlined rather than filled, so a page of ticks is not a page
+   of green blocks. */
+.co-rows .is-done .co-mark {
+  background: transparent; color: var(--green-text);
+  box-shadow: inset 0 0 0 1.5px var(--green-text);
+}
+.co-rows .is-done .co-mark svg { translate: 0 0; }
+
+.co-name { font-weight: 500; overflow-wrap: anywhere; }
+/* The lesson's number, running on through the whole course. */
+.co-name > span {
+  margin-inline-end: 0.45em; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.co-end {
+  display: flex; align-items: center; gap: 14px;
+  color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums;
+}
+.co-end em { color: var(--green-text); font-style: normal; font-weight: 600; }
+
+@media (hover: hover) {
+  .co-rows a:hover { border-color: var(--ink); }
+  .co-rows .is-free:hover,
+  .co-rows .is-play:hover,
+  .co-rows .is-done:hover { transform: translateX(6px); }
+  [dir="rtl"] .co-rows .is-free:hover,
+  [dir="rtl"] .co-rows .is-play:hover,
+  [dir="rtl"] .co-rows .is-done:hover { transform: translateX(-6px); }
+  /* A locked row still goes somewhere — the payment section — so it is a
+     link and not inert. The shake says "not this way" without lying about
+     that. */
+  .co-rows .is-locked:hover .co-mark svg { animation: co-nope 0.4s; }
+}
+@keyframes co-nope {
+  25% { translate: -2px 0; }
+  75% { translate: 2px 0; }
+}
+.co-rows a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* -- the green box at the end ---------------------------------------------- */
+
+.co-join-box {
+  display: flex; flex-wrap: wrap; gap: 24px 40px;
+  align-items: center; justify-content: space-between;
+  margin-bottom: clamp(56px, 8vw, 120px); padding: clamp(26px, 3.4vw, 52px);
+  border-radius: 20px; background: var(--accent); color: var(--on-accent);
+}
+.co-join-box h2 { font-size: clamp(27px, 3vw, 46px); }
+.co-join-box p { margin-top: 8px; font-size: 17px; opacity: 0.86; }
+.co-join-box .cp-join { background: var(--on-accent); color: #11110f; }
+.co-join-box .cp-join:hover { background: #fff; }
+.co-join-box .cp-join i { background: #006239; color: #f3f1eb; }
+
+/* -- nothing to show, and waiting to find out ------------------------------ */
+
+.co-empty {
+  padding-block: clamp(40px, 7vw, 96px) clamp(56px, 8vw, 120px);
+  max-width: 54ch;
+}
+.co-empty h2 { font-size: clamp(24px, 2.6vw, 38px); }
+.co-empty p { margin: 14px 0 26px; color: var(--muted); }
+
+/* The waiting rows are the real rows' height exactly, so nothing on the page
+   moves when the lessons arrive. */
+.co-rows li[aria-hidden] .co-row { background: var(--soft); border-color: var(--line); }
+.co-ghost { border-radius: 8px; background: var(--chip); }
+.co-ghost.is-name { width: min(42%, 260px); height: 15px; }
+.co-ghost.is-length { width: 42px; height: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .co-rows a,
+  .co-rows svg { transition: none !important; animation: none !important; transform: none !important; }
+}
+
+@media (max-width: 599px) {
+  .co-rows a,
+  .co-rows .co-row { min-height: 64px; padding: 12px 14px; }
+  .co-end { flex-direction: column; align-items: flex-end; gap: 0; font-size: 14px; }
+  .co-join-box .cp-join { width: 100%; }
+}

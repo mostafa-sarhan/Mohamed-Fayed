@@ -52,9 +52,19 @@ export type Way = {
    * free lessons.
    */
   isLive: boolean;
+  /**
+   * True until the request has finished, one way or the other.
+   *
+   * `isLive` alone cannot tell "still asking" from "asked, and there is no
+   * published course" — it is false for both — and the two want opposite
+   * things on screen: quiet grey rows for the first, a sentence and a way
+   * back for the second. The course page ignores this and draws its eight
+   * built-in modules either way, which is what it has always done.
+   */
+  loading: boolean;
 };
 
-function combine(lang: Lang, outline: PublicOutline | null): Way {
+function combine(lang: Lang, outline: PublicOutline | null, loading = false): Way {
   if (outline === null) {
     /* The only place the built-in list is read: before the server has said
        anything. Once it has, the modules and their sentences are his. */
@@ -69,6 +79,7 @@ function combine(lang: Lang, outline: PublicOutline | null): Way {
       secondsTotal: null,
       freeLessons: [],
       isLive: false,
+      loading,
     };
   }
 
@@ -85,11 +96,13 @@ function combine(lang: Lang, outline: PublicOutline | null): Way {
       module.lessons.filter((lesson) => lesson.isFree),
     ),
     isLive: true,
+    loading: false,
   };
 }
 
 export function useWay(lang: Lang): Way {
   const [outline, setOutline] = useState<PublicOutline | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -106,6 +119,10 @@ export function useWay(lang: Lang): Way {
          * same picture from the page's point of view — draw the eight
          * modules, name no lessons, promise no free ones.
          */
+      } finally {
+        // Not after an abort: this component is going away, and setting
+        // state on the way out is a warning and nothing else.
+        if (!controller.signal.aborted) setLoading(false);
       }
     })();
 
@@ -114,7 +131,7 @@ export function useWay(lang: Lang): Way {
     };
   }, []);
 
-  return combine(lang, outline);
+  return combine(lang, outline, loading);
 }
 
 /** Exported for the tests, which check the fallback without a network. */

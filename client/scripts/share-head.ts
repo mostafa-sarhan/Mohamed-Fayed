@@ -62,7 +62,7 @@ const OG_LOCALE: Record<Lang, string> = { ar: "ar_EG", en: "en_GB" };
  * the page arrives on another branch, and a sitemap that has to be edited
  * again on the day it lands is a sitemap that will not be.
  */
-const PUBLIC_SEGMENTS = ["", "course", "privacy", "terms", "refund"] as const;
+const PUBLIC_SEGMENTS = ["", "course", "content", "privacy", "terms", "refund"] as const;
 
 /**
  * The addresses no crawler should spend a visit on: the dashboard, the doors

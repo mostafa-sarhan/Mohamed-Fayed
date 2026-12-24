@@ -28,6 +28,17 @@ export const PAGES = {
    * also what replaced the account page — see `RETIRED_PAGES` below.
    */
   course: "course",
+  /**
+   * Everything inside the course, written out: every module, and under each
+   * of them every lesson with its number and its length.
+   *
+   * Its own address rather than a section of the course page, because it is
+   * the page somebody sends to a friend who asked "what is actually in it?",
+   * and because the course page's own module list is a sideways row built
+   * for a glance. Public, and it reads the same outline the course page
+   * does — a visitor sees padlocks, a student sees his ticks.
+   */
+  content: "content",
   devices: "devices",
   forgotPassword: "forgot-password",
   resetPassword: "reset-password",

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useI18n } from "../i18n/useI18n";
 import { formatNumber } from "../lib/relative-time";
 import { usePageMeta } from "../lib/use-page-meta";
@@ -62,6 +62,31 @@ export function CoursePage() {
 
   /** Which free lesson the module list has asked the doors to play. */
   const [request, setRequest] = useState<PlayRequest | null>(null);
+
+  /*
+   * Arriving from the content page with a lesson named: "/ar/course?lesson=…".
+   *
+   * The content page lists every lesson in the course, and a free one there
+   * has to be watchable — the alternative is sending somebody to this page
+   * and leaving them to find the right door themselves.
+   *
+   * The id is checked against the free lessons before anything happens with
+   * it, so a made-up or a paid id in the address opens nothing: it is a
+   * request to the doors, which only ever play a lesson the server has
+   * already said is free. It is not a key, and there is no route here that
+   * would take one.
+   */
+  const [params] = useSearchParams();
+  const wanted = params.get("lesson");
+  /* A boolean, not the list: `freeLessons` is built fresh on every render,
+     so depending on it would raise a new request every frame and restart
+     the film under the person watching it. */
+  const wantedIsFree =
+    wanted !== null && way.freeLessons.some((lesson) => lesson.id === wanted);
+  useEffect(() => {
+    if (wanted === null || !wantedIsFree) return;
+    setRequest({ lessonId: wanted, at: Date.now() });
+  }, [wanted, wantedIsFree]);
 
   const joinTarget = joinCourse({ user, lang });
 

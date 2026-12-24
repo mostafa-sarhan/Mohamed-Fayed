@@ -5,8 +5,9 @@ import {
 } from "../../components/layout/curriculum-menu";
 import { useI18n } from "../../i18n/useI18n";
 import { prefersReducedMotion } from "../../lib/motion";
+import { useLinks } from "../../routes/use-links";
 import type { HomeContent } from "./content.types";
-import { RisingLines } from "./parts";
+import { JoinButton, RisingLines } from "./parts";
 import { useFrame, useSeen } from "./use-scroll";
 
 /** How long the card takes to empty before the next module comes in. */
@@ -22,7 +23,8 @@ const isWide = (): boolean => window.innerWidth >= 900;
  * The modules come from the same file the navbar's menu reads. One list.
  */
 export function Curriculum({ content }: { content: HomeContent }) {
-  const { lang } = useI18n();
+  const { t, lang } = useI18n();
+  const { to } = useLinks();
   const modules = curriculumModules(lang);
   const [active, setActive] = useState(0);
   const { ref: heading, seen } = useSeen<HTMLHeadingElement>();
@@ -69,6 +71,20 @@ export function Curriculum({ content }: { content: HomeContent }) {
         </h2>
 
         <div className="hm-modules">
+          {/*
+            * The way to the whole thing written out.
+            *
+            * This section is eight names and one card: it says what the
+            * course covers, not what is in it. Somebody who wants the
+            * lessons themselves — their names, their order, how long each
+            * one is — needs a page, and this is the way to it. Placed by
+            * the grid, so a phone shows this one link under the heading
+            * rather than after all eight modules.
+            */}
+          <span className="hm-see">
+            <JoinButton to={to("content")}>{t.nav.curriculum.seeContent}</JoinButton>
+          </span>
+
           <ol ref={list}>
             {modules.map((module, index) => (
               <li key={module.title} className={index === active ? "is-on" : ""}>

@@ -5,6 +5,7 @@ import { IS_DEV } from "../config/env";
 import { RedirectIfAuthenticated } from "../features/auth/RedirectIfAuthenticated";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { ComingSoon } from "../pages/ComingSoon";
+import { ContentPage } from "../pages/ContentPage";
 import { CoursePage } from "../pages/CoursePage";
 import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
 import { DeviceLimitPage } from "../pages/DeviceLimitPage";
@@ -62,6 +63,14 @@ export function SitePages({ open }: { open: boolean }) {
          * already applied still applied.
          */}
         <Route path={PAGES.course} element={<CoursePage />} />
+
+        {/**
+         * The full content, behind no guard either, and for the same reason:
+         * it is what somebody deciding whether to buy wants to read, and the
+         * padlocks on it are a picture. What keeps a lesson shut is the
+         * server, which this page never asks for a film.
+         */}
+        <Route path={PAGES.content} element={<ContentPage />} />
 
         {/*
          * The three policies: public, no guard, and inside the ordinary site
