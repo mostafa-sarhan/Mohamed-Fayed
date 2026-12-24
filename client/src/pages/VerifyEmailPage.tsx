@@ -11,6 +11,7 @@ import {
   postResendVerification,
   postVerifyEmail,
 } from "../features/auth/email.api";
+import { afterSignIn } from "../features/auth/destinations";
 import { useAuth } from "../features/auth/useAuth";
 import { useResendLock } from "../features/auth/use-resend-lock";
 import { useI18n } from "../i18n/useI18n";
@@ -43,7 +44,7 @@ export function VerifyEmailPage() {
   const token = useLinkToken();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const { status, refresh } = useAuth();
+  const { status, user, refresh } = useAuth();
   const resend = useResendLock();
   const { to } = useLinks();
 
@@ -108,12 +109,34 @@ export function VerifyEmailPage() {
         </p>
 
         <div className="mt-7">
+          {/*
+            * "Continue" goes wherever a sign-in would go.
+            *
+            * This is the last step of signing up: somebody read the course
+            * page, typed a discount code, was asked for an account, made one
+            * and has just pressed the link in their inbox. The one function
+            * that decides where a signed-in person belongs sends them back
+            * to the payment section, with the code they typed still in the
+            * box. It used to be `localisedNext` alone, and because the email
+            * carries no `next`, that meant the home page — the top of a page
+            * they had already read, with the price three screens down.
+            *
+            * A safe `next` still wins, and `afterSignIn` is what honours it.
+            * With no session — the link was opened in another browser, which
+            * is common — there is no account to route and the old fallback
+            * stands.
+            */}
           <SubmitButton
             type="button"
             pending={false}
             pendingLabel=""
             onClick={() =>
-              void navigate(localisedNext(lang, params.get("next")), { replace: true })
+              void navigate(
+                user === null
+                  ? localisedNext(lang, params.get("next"))
+                  : afterSignIn({ user, lang, next: params.get("next") }),
+                { replace: true },
+              )
             }
           >
             {t.common.continue}
@@ -142,8 +165,8 @@ export function VerifyEmailPage() {
 
       <div className="mt-7">
         {/* Signed in, so we can send one from here. Signed out, there is no
-            account to send it to until they sign in — and the account page is
-            where the bar offering a resend lives. */}
+            account to send it to until they sign in — so the button takes
+            them to the form, with the course page as the way back. */}
         {status === "authenticated" ? (
           <SubmitButton
             type="button"
@@ -161,7 +184,7 @@ export function VerifyEmailPage() {
             type="button"
             pending={false}
             pendingLabel=""
-            onClick={() => void navigate(to("login", { next: to("account") }))}
+            onClick={() => void navigate(to("login", { next: to("course") }))}
           >
             {t.auth.verify.resend}
           </SubmitButton>

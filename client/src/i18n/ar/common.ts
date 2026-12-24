@@ -17,6 +17,7 @@ export const common = {
 
   cancel: "إلغاء",
   continue: "كمل",
+  back: "رجوع",
   backToTop: "ارجع لفوق",
   comingSoon: {
     title: "قريباً",

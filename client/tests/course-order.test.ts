@@ -40,6 +40,7 @@ function courseOf(sketch: string): CourseOverview {
   const modules = sketch.split("|").map((group, index) => ({
     id: `m${String(index + 1)}`,
     title: `Module ${String(index + 1)}`,
+    description: null,
     position: index,
     lessons: [...group].map(lesson),
   }));

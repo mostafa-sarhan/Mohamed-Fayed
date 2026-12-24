@@ -6,21 +6,15 @@ import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
 import { useLinks } from "../../routes/use-links";
-import { ENROL_SECTION } from "../../routes/sections";
 import { AccountMenu } from "./AccountMenu";
 import { CurriculumMenu } from "./CurriculumMenu";
 import { LanguageButton } from "./LanguageButton";
 import { LaunchStrip } from "./LaunchStrip";
-import {
-  ArrowIcon,
-  ChevronIcon,
-  CloseIcon,
-  MenuIcon,
-  PersonIcon,
-} from "./nav-icons";
+import { ArrowIcon, ChevronIcon, CloseIcon, MenuIcon, PersonIcon } from "./nav-icons";
 import { NAV_ITEMS } from "./nav-items";
 import { SiteThemeToggle } from "./SiteThemeToggle";
 import { useActiveSection } from "./use-active-section";
+import { useNavTarget } from "./nav-target";
 import { useDismissable } from "./use-dismissable";
 import { useHideOnScroll } from "./use-hide-on-scroll";
 
@@ -52,15 +46,19 @@ function EnrolButton({
   className?: string;
 }) {
   const { t, lang } = useI18n();
-  const { section } = useLinks();
   const { user } = useAuth();
-  const location = useLocation();
 
   const learner = isLearner(user);
-  const target =
-    user === null
-      ? section(ENROL_SECTION)
-      : joinCourse({ user, lang }, location.pathname + location.search);
+  /*
+   * One destination now, signed in or not.
+   *
+   * A visitor used to be sent to the price *section* of the page they were
+   * already on, on the reasoning that the price and the answer to "what is
+   * this" were there. They are not: they are on the course page, which also
+   * has three lessons to watch for nothing. So everybody goes there, and
+   * `joinCourse` is the one place that says so.
+   */
+  const target = joinCourse({ user, lang });
 
   return (
     <Link
@@ -79,7 +77,13 @@ function EnrolButton({
 export function Navbar() {
   const { t, locale } = useI18n();
   const figures = useOfferFigures();
-  const { to, section } = useLinks();
+  const { to } = useLinks();
+  /*
+   * On the course page "Curriculum" and "Pricing" are places on that page,
+   * not on the home page, and the curriculum needs no menu because the real
+   * one is right there.
+   */
+  const { target, onCoursePage } = useNavTarget();
   const location = useLocation();
   const navigate = useNavigate();
   const { status, user, signOut } = useAuth();
@@ -161,6 +165,15 @@ export function Navbar() {
    */
   const selling = !isLearner(user);
 
+  /*
+   * And the course page brings its own bar.
+   *
+   * It has the course's name in it and it gets out of the way over the
+   * payment section, neither of which this one can do. Two fixed bars at the
+   * bottom of a phone would simply sit on top of each other.
+   */
+  const phoneBar = selling && !onCoursePage;
+
   const onSignOut = useCallback(() => {
     setAccountOpen(false);
     setSheetOpen(false);
@@ -210,11 +223,11 @@ export function Navbar() {
                     current ? "font-semibold text-green-text" : ""
                   }`;
 
-                  if (!item.hasMenu) {
+                  if (!item.hasMenu || onCoursePage) {
                     return (
                       <Link
                         key={item.section}
-                        to={section(item.section)}
+                        to={target(item.section)}
                         {...(current
                           ? { "aria-current": "true" as const }
                           : {})}
@@ -328,7 +341,7 @@ export function Navbar() {
                   {NAV_ITEMS.map((item) => (
                     <Link
                       key={item.section}
-                      to={section(item.section)}
+                      to={target(item.section)}
                       onClick={closeSheet}
                       className="flex min-h-[54px] items-center justify-between border-b border-line px-1.5 text-[17px] font-medium"
                     >
@@ -390,7 +403,7 @@ export function Navbar() {
             above the bar; on a phone the design puts it down here with the
             button it belongs to. Gone entirely for a student who has the
             course — see `selling` above. */}
-        {selling ? (
+        {phoneBar ? (
           <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
             <div className="min-w-0 flex-1">
               {/*
@@ -424,7 +437,13 @@ export function Navbar() {
   );
 }
 
-/** The account rows, inside the phone sheet rather than in a popup. */
+/**
+ * The account rows, inside the phone sheet rather than in a popup.
+ *
+ * The same four as the popup on a computer, and for the same reason: the
+ * account page they used to sit above is gone, so these are not a summary of
+ * somewhere else to go — they are the whole of it.
+ */
 function AccountSheetItems({
   email,
   onSignOut,
@@ -435,7 +454,7 @@ function AccountSheetItems({
   onChoose: () => void;
 }) {
   const { t } = useI18n();
-  const { to, other, switchTo } = useLinks();
+  const { other, switchTo } = useLinks();
   const row =
     "flex min-h-11 w-full items-center gap-3 rounded-[10px] border-0 bg-transparent px-1.5 text-start text-[15px] font-medium";
 
@@ -447,11 +466,6 @@ function AccountSheetItems({
           {email}
         </bdi>
       </p>
-
-      <Link to={to("account")} onClick={onChoose} className={row}>
-        <PersonIcon />
-        <span>{t.nav.account.details}</span>
-      </Link>
 
       <Link to={switchTo(other)} onClick={onChoose} className={row}>
         <span className="flex-1">{t.common.languageRowLabel}</span>

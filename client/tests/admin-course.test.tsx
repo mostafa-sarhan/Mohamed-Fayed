@@ -61,12 +61,14 @@ const COURSE: CourseOverview = {
     {
       id: "mod_1",
       title: "Foundations",
+      description: null,
       position: 0,
       lessons: [lesson("les_a", "A", 0), lesson("les_b", "B", 1)],
     },
     {
       id: "mod_2",
       title: "AI visuals",
+      description: null,
       position: 1,
       lessons: [lesson("les_c", "C", 0)],
     },
@@ -114,6 +116,7 @@ function asOrdered(sent: { modules: { id: string; lessonIds: string[] }[] }): Co
     modules: sent.modules.map((module, index) => ({
       id: module.id,
       title: titles.get(module.id) ?? module.id,
+      description: null,
       position: index,
       lessons: module.lessonIds.map((id, at) => ({ ...lessons.get(id)!, position: at })),
     })),

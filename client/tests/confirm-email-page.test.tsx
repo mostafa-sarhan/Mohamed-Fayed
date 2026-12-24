@@ -79,7 +79,7 @@ function renderPage(state: { next?: string | null } | null = null) {
         <AuthProvider>
           <Routes>
             <Route path="/:lang/confirm-email" element={<ConfirmEmailPage />} />
-            <Route path="/:lang/account" element={<p>account page</p>} />
+            <Route path="/:lang/course" element={<p>course page</p>} />
             <Route path="/:lang/login" element={<p>sign in page</p>} />
           </Routes>
         </AuthProvider>
@@ -162,7 +162,7 @@ describe("the confirm-email page", () => {
     confirmedNow = true;
     window.dispatchEvent(new Event("focus"));
 
-    expect(await screen.findByText("account page")).toBeInTheDocument();
+    expect(await screen.findByText("course page")).toBeInTheDocument();
   });
 
   it("sends somebody who is not signed in to sign in", async () => {

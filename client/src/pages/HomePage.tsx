@@ -1,5 +1,3 @@
-import { useEffect } from "react";
-import { useLocation } from "react-router-dom";
 import { Audiences } from "../features/home/Audiences";
 import { Curriculum } from "../features/home/Curriculum";
 import { Faq } from "../features/home/Faq";
@@ -13,6 +11,7 @@ import { useWhatsAppHref } from "../features/home/use-site-settings";
 import { joinCourse } from "../features/auth/destinations";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
+import { usePageMeta } from "../lib/use-page-meta";
 import "../features/home/home.css";
 
 /**
@@ -31,7 +30,6 @@ import "../features/home/home.css";
 export function HomePage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  const { pathname, search } = useLocation();
   /*
    * The built-in page, with what the owner has saved laid over it — and,
    * inside the dashboard's preview frame, with what they are typing laid
@@ -43,44 +41,14 @@ export function HomePage() {
   /*
    * The title is the brand on its own — no "page — brand", because this is
    * the page the brand names — and the description is this language's.
-   *
-   * Set here rather than in index.html because index.html is one file and
-   * this site is two languages: an Arabic page whose description is English
-   * is what a search engine and a shared link would both show.
    */
-  useEffect(() => {
-    const previousTitle = document.title;
-    document.title = t.common.brand;
+  usePageMeta({
+    title: t.common.brand,
+    shareTitle: content.meta.title,
+    description: content.meta.description,
+  });
 
-    const tags = [
-      ensureMeta("name", "description"),
-      ensureMeta("property", "og:title"),
-      ensureMeta("property", "og:description"),
-      ensureMeta("property", "og:type"),
-      ensureMeta("property", "og:image"),
-      ensureMeta("name", "twitter:card"),
-    ];
-    const previous = tags.map((tag) => tag.content);
-
-    tags[0]!.content = content.meta.description;
-    tags[1]!.content = content.meta.title;
-    tags[2]!.content = content.meta.description;
-    tags[3]!.content = "website";
-    // An absolute URL: a relative one is not followed by the services that
-    // unfurl a shared link.
-    tags[4]!.content = new URL("/home/trailer.jpg", window.location.origin).href;
-    tags[5]!.content = "summary_large_image";
-
-    return () => {
-      document.title = previousTitle;
-      tags.forEach((tag, index) => {
-        tag.content = previous[index] ?? "";
-      });
-    };
-  }, [t.common.brand, content.meta]);
-
-  const from = pathname + search;
-  const joinHref = joinCourse({ user, lang }, from);
+  const joinHref = joinCourse({ user, lang });
   // "Pay with InstaPay on WhatsApp" and "Contact us" both need the owner's
   // number, so neither is drawn until it has been set in the dashboard.
   const instapayHref = useWhatsAppHref();
@@ -99,17 +67,4 @@ export function HomePage() {
       <Faq content={content} contactHref={instapayHref} />
     </div>
   );
-}
-
-/** Finds a meta tag, or makes one, so the page works from any index.html. */
-function ensureMeta(attribute: "name" | "property", value: string): HTMLMetaElement {
-  const existing = document.head.querySelector<HTMLMetaElement>(
-    `meta[${attribute}="${value}"]`,
-  );
-  if (existing) return existing;
-
-  const tag = document.createElement("meta");
-  tag.setAttribute(attribute, value);
-  document.head.append(tag);
-  return tag;
 }

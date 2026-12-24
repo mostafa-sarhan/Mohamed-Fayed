@@ -8,15 +8,16 @@ import { curriculumModules } from "./curriculum-menu";
 /**
  * The panel under "Curriculum": the eight modules, two columns, numbered.
  *
- * Every module points at the same place for now — the curriculum section of
- * the home page, which the next stage fills in. They are links rather than
- * headings because that is what they will be, and a menu that changes from
- * text to links later is a menu people have already learned not to click.
+ * Every module points at the same place — the course page's own list of
+ * modules, which is the full version of this menu: the same eight, with
+ * every lesson under each, their lengths, and a way to watch the free ones.
+ * A menu of eight summaries exists to get somebody there.
  */
 export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
   function CurriculumMenu({ id }, ref) {
     const { t, lang, locale } = useI18n();
-    const { section } = useLinks();
+    const { to } = useLinks();
+    const curriculum = `${to("course")}#lessons`;
     const modules = curriculumModules(lang);
 
     return (
@@ -29,7 +30,7 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
           {modules.map((module, index) => (
             <Link
               key={module.title}
-              to={section("course")}
+              to={curriculum}
               className="flex gap-3.5 rounded-xl p-3 transition-colors duration-200 hover:bg-chip"
             >
               <span
@@ -50,7 +51,7 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
 
         <div className="mt-3 flex justify-between gap-4 border-t border-line px-3 pb-1 pt-3.5 text-[14px] text-muted">
           <span>{t.nav.curriculum.summary(formatNumber(modules.length, locale))}</span>
-          <Link to={section("course")} className="font-semibold text-green-text">
+          <Link to={curriculum} className="font-semibold text-green-text">
             {t.nav.curriculum.seeAll}
           </Link>
         </div>

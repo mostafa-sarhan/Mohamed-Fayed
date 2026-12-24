@@ -60,10 +60,3 @@ authSessionRoutes.post("/logout", authController.logout);
 
 authSessionRoutes.get("/me", requireAuth, authController.me);
 
-/**
- * What this student has paid, for their own account page.
- *
- * Here rather than in `learn` because it is not about the course — somebody
- * whose access was revoked still has a right to see what they paid.
- */
-authSessionRoutes.get("/payments", requireAuth, authController.payments);

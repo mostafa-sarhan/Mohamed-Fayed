@@ -3,9 +3,9 @@ import { createBrowserRouter, type RouteObject } from "react-router-dom";
 import { COMING_SOON } from "./config/env";
 import { AdminDocument } from "./routes/AdminDocument";
 import { LanguageRoute } from "./routes/LanguageRoute";
-import { PAGES, PAGE_KEYS } from "./routes/paths";
+import { PAGES, PAGE_KEYS, RETIRED_KEYS, RETIRED_PAGES } from "./routes/paths";
 import { SitePages } from "./routes/SitePages";
-import { HomeRedirect, LegacyRedirect } from "./routes/redirects";
+import { HomeRedirect, LegacyRedirect, RetiredLegacyRedirect } from "./routes/redirects";
 
 /**
  * The owner's pages, fetched only by someone who goes looking for them.
@@ -59,10 +59,24 @@ const languageRoute: RouteObject = {
  * They are static paths, so they outrank "/:lang/*" in the router's own
  * ranking and "/login" is never mistaken for a language called "login".
  */
-const legacyRoutes: RouteObject[] = PAGE_KEYS.filter((key) => PAGES[key] !== "").map((key) => ({
-  path: `/${PAGES[key]}`,
-  element: <LegacyRedirect page={key} />,
-}));
+const legacyRoutes: RouteObject[] = [
+  ...PAGE_KEYS.filter((key) => PAGES[key] !== "").map((key) => ({
+    path: `/${PAGES[key]}`,
+    element: <LegacyRedirect page={key} />,
+  })),
+
+  /*
+   * And the addresses that are no longer pages at all.
+   *
+   * "/account" is in emails already sent. It goes to the language-prefixed
+   * version of itself, which is routed inside the language and can therefore
+   * see whether the reader is a student before deciding where they belong.
+   */
+  ...RETIRED_KEYS.map((key) => ({
+    path: `/${RETIRED_PAGES[key]}`,
+    element: <RetiredLegacyRedirect page={key} />,
+  })),
+];
 
 /**
  * The whole route table, exported so the tests can mount the real thing in a

@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { AssetStatus, Prisma, ReplyTime } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
+import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
 import { AppError } from "../../../utils/app-error.js";
 import { BUILT_IN_HOME, BUILT_IN_SETTINGS } from "./built-in.js";
 import type { Pair, SiteHome, SiteSettingsView, SiteView } from "./site.types.js";
@@ -105,6 +106,10 @@ export async function readSite(): Promise<SiteView> {
           replyTime: settings.replyTime,
           isRegistrationOpen: settings.isRegistrationOpen,
           isCardPaymentOn: settings.isCardPaymentOn,
+          // The owner's switch AND a provider on the server. Both, every
+          // time this is read, so the day the provider is wired up every
+          // page that asks starts offering cards without being changed.
+          cardPaymentAvailable: settings.isCardPaymentOn && isCardProviderReady(),
           isInstapayOn: settings.isInstapayOn,
           socials: socials
             .filter((row) => row.isVisible)

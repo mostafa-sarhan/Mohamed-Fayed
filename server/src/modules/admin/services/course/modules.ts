@@ -80,25 +80,48 @@ export async function createModule(
   return getCourse();
 }
 
-export async function renameModule(
+/**
+ * Changes a module's name, the sentence under it, or both.
+ *
+ * Only the keys that were sent are written. A form that edits the name sends
+ * the name; one that edits the sentence sends the sentence. Sending both
+ * writes both, and sending neither is refused by the schema — a PATCH that
+ * changes nothing is a request that went wrong somewhere earlier.
+ */
+export async function updateModule(
   moduleId: string,
-  input: { title: string },
+  /* `| undefined` spelled out, because `exactOptionalPropertyTypes` is on
+     and the schema's inferred type carries it. */
+  input: { title?: string | undefined; description?: string | null | undefined },
   context: CourseActionContext,
 ): Promise<CourseOverview> {
   const course = await theCourse();
 
   const changed = await prisma.module.updateMany({
     where: { id: moduleId, courseId: course.id },
-    data: { title: input.title },
+    data: {
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.description === undefined ? {} : { description: input.description }),
+    },
   });
   if (changed.count === 0) throw moduleNotFound();
 
   await writeAuditLog({
-    action: "course.module_renamed",
+    /*
+     * One action name, whichever field moved.
+     *
+     * The log says a module was edited and which keys were in the request;
+     * splitting it into `renamed` and `described` would mean a reader of the
+     * log has to know both names to find the history of one module.
+     */
+    action: "course.module_edited",
     actorId: context.actorId,
     targetType: "Module",
     targetId: moduleId,
-    meta: { title: input.title },
+    meta: {
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.description === undefined ? {} : { hasDescription: input.description !== null }),
+    },
     origin: context.origin,
   });
 

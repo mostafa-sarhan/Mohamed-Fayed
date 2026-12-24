@@ -12,25 +12,25 @@
 import type { common } from "./en/common";
 import type { nav } from "./en/nav";
 import type { auth } from "./en/auth";
-import type { account } from "./en/account";
 import type { devices } from "./en/devices";
 import type { errors } from "./en/errors";
+import type { course } from "./en/course";
 import type { learn } from "./en/learn";
 
 export type CommonDict = typeof common;
 export type NavDict = typeof nav;
 export type AuthDict = typeof auth;
-export type AccountDict = typeof account;
 export type DevicesDict = typeof devices;
 export type ErrorsDict = typeof errors;
+export type CourseDict = typeof course;
 export type LearnDict = typeof learn;
 
 export type Dictionary = {
   common: CommonDict;
   nav: NavDict;
   auth: AuthDict;
-  account: AccountDict;
   devices: DevicesDict;
   errors: ErrorsDict;
+  course: CourseDict;
   learn: LearnDict;
 };

@@ -50,7 +50,18 @@ export const attachmentIdSchema = z.strictObject({ lessonId: id, attachmentId: i
 /* -- modules --------------------------------------------------------------- */
 
 export const createModuleSchema = z.strictObject({ title });
-export const renameModuleSchema = z.strictObject({ title });
+
+/**
+ * Editing a module: its name, the sentence under it, or both.
+ *
+ * Both optional and at least one required, the same shape as a lesson's
+ * edit, so the name can be changed without the form having to resend a
+ * description it never loaded — and the description without the form
+ * claiming anything about the name.
+ */
+export const updateModuleSchema = z
+  .strictObject({ title: title.optional(), description: description.optional() })
+  .refine((value) => Object.keys(value).length > 0, "Nothing to change.");
 
 /* -- lessons --------------------------------------------------------------- */
 
@@ -116,7 +127,7 @@ export type ModuleIdParams = z.infer<typeof moduleIdSchema>;
 export type LessonIdParams = z.infer<typeof lessonIdSchema>;
 export type AttachmentIdParams = z.infer<typeof attachmentIdSchema>;
 export type CreateModuleInput = z.infer<typeof createModuleSchema>;
-export type RenameModuleInput = z.infer<typeof renameModuleSchema>;
+export type UpdateModuleInput = z.infer<typeof updateModuleSchema>;
 export type CreateLessonInput = z.infer<typeof createLessonSchema>;
 export type UpdateLessonInput = z.infer<typeof updateLessonSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;

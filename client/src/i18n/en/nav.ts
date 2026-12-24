@@ -31,11 +31,14 @@ export const nav = {
    */
   continueLearning: "Continue learning",
 
-  /** The button that replaces the language, theme and sign-in controls. */
+  /**
+   * The button that replaces the language, theme and sign-in controls, and
+   * the menu it opens — which is the whole of a student's account now that
+   * the account page is gone. "My details" went with that page.
+   */
   account: {
     label: "My account",
     signedInAs: "Signed in as",
-    details: "My details",
     signOut: "Sign out",
   },
 
@@ -62,11 +65,14 @@ export const nav = {
       terms: "Terms of Service",
       refund: "Refund policy",
     },
+    /* The label a screen reader reads for each contact chip. In order. */
     socials: {
+      whatsapp: "WhatsApp",
+      email: "Email",
       instagram: "Instagram",
       tiktok: "TikTok",
       youtube: "YouTube",
-      whatsapp: "WhatsApp",
+      facebook: "Facebook",
     },
     copyright: (year: string, brand: string) => `© ${year} ${brand}. All rights reserved.`,
   },

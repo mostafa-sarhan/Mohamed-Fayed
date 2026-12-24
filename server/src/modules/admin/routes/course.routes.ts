@@ -9,7 +9,7 @@ import {
   lessonIdSchema,
   moduleIdSchema,
   renameAttachmentSchema,
-  renameModuleSchema,
+  updateModuleSchema,
   reorderSchema,
   updateCourseSchema,
   updateLessonSchema,
@@ -41,7 +41,7 @@ adminCourseRoutes.post("/modules", validate({ body: createModuleSchema }), cours
 
 adminCourseRoutes.patch(
   "/modules/:moduleId",
-  validate({ params: moduleIdSchema, body: renameModuleSchema }),
+  validate({ params: moduleIdSchema, body: updateModuleSchema }),
   course.editModule,
 );
 

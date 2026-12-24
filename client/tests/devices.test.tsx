@@ -7,7 +7,6 @@ import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { EN_LOCALE, WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import { longDate } from "../src/lib/relative-time";
-import { AccountPage } from "../src/pages/AccountPage";
 import { DeviceLimitPage } from "../src/pages/DeviceLimitPage";
 import { SignInPage } from "../src/pages/SignInPage";
 import { SignUpPage } from "../src/pages/SignUpPage";
@@ -95,9 +94,9 @@ function renderApp(route: string, state?: unknown) {
             <Route path="/en/login" element={<SignInPage />} />
             <Route path="/en/register" element={<SignUpPage />} />
             <Route path="/en/devices" element={<DeviceLimitPage />} />
-            <Route path="/en/account" element={<AccountPage />} />
             <Route path="/en" element={<p>the site</p>} />
-            <Route path="/en/course" element={<p>the course</p>} />
+            <Route path="/en/course" element={<p>the course page</p>} />
+            <Route path="/en/learn" element={<p>the lessons</p>} />
           </Routes>
         </AuthProvider>
         </WithLanguage>
@@ -158,7 +157,10 @@ describe("getting to the device page", () => {
         : fail(409, "DEVICE_LIMIT", { devices: DEVICES }),
     );
     const user = userEvent.setup();
-    renderApp("/login?next=%2Fcourse");
+    /* Somewhere the fallback would not also land, so this really does test
+       that the `next` was carried through: the fallback is the course page,
+       and a safe `next` has to beat it. */
+    renderApp("/login?next=%2Flearn");
 
     await signInWith(user);
     await screen.findByText("You’re signed in on two devices");
@@ -166,7 +168,7 @@ describe("getting to the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Chrome on Windows" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    expect(await screen.findByText("the course")).toBeInTheDocument();
+    expect(await screen.findByText("the lessons")).toBeInTheDocument();
   });
 
   it("refuses to follow an unsafe next after resolving", async () => {
@@ -187,8 +189,8 @@ describe("getting to the device page", () => {
     /* The unsafe `next` is still refused — nothing goes to elsewhere.example.
        What has changed is the fallback: the device screen hands over to the
        same `afterSignIn` the sign-in form uses, so a signed-in account with
-       nothing bought lands on its own account page. */
-    expect(await screen.findByRole("heading", { name: "Your account." })).toBeInTheDocument();
+       nothing bought lands on the course page, at its price. */
+    expect(await screen.findByText("the course page")).toBeInTheDocument();
   });
 
   it("sends a direct visit back to sign in", async () => {
@@ -268,9 +270,7 @@ describe("the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Safari on iPhone" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    await waitFor(() =>
-      expect(screen.getByRole("heading", { name: "Your account." })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText("the course page")).toBeInTheDocument());
     expect(bodies).toContainEqual({ sessionId: "s-phone" });
     expect(calls).toContain("POST /api/auth/devices/resolve");
   });
@@ -342,7 +342,16 @@ describe("the device page", () => {
   });
 });
 
-describe("the account device list", () => {
+/*
+ * The list moved with the account page's removal.
+ *
+ * It was a section of that page; it is now the signed-in half of the device
+ * screen, at the same address the third-device stop uses. Nothing about the
+ * list itself changed, which is why these are the same tests with one line
+ * different — `renderApp("/devices")` with a session, rather than
+ * `renderApp("/account")`.
+ */
+describe("the signed-in device list", () => {
   const LIST = [
     { id: "s-laptop", label: "Chrome on Windows", lastSeenAt: TWO_HOURS_AGO, createdAt: TWO_HOURS_AGO, current: true },
     { id: "s-phone", label: "Safari on iPhone", lastSeenAt: YESTERDAY, createdAt: YESTERDAY, current: false },
@@ -350,7 +359,7 @@ describe("the account device list", () => {
 
   it("marks the current device and offers to sign the other out", async () => {
     mockApi(() => json(200, LIST), { signedIn: true });
-    renderApp("/account");
+    renderApp("/devices");
 
     expect(await screen.findByText("Chrome on Windows")).toBeInTheDocument();
     expect(screen.getByText("This device")).toBeInTheDocument();
@@ -374,7 +383,7 @@ describe("the account device list", () => {
     }, { signedIn: true });
 
     const user = userEvent.setup();
-    renderApp("/account");
+    renderApp("/devices");
 
     await user.click(await screen.findByRole("button", { name: "Sign out Safari on iPhone" }));
 
@@ -393,7 +402,7 @@ describe("the account device list", () => {
     }, { signedIn: true });
 
     const user = userEvent.setup();
-    renderApp("/account");
+    renderApp("/devices");
 
     await user.click(await screen.findByRole("button", { name: "Sign out Safari on iPhone" }));
 
@@ -408,7 +417,7 @@ describe("the account device list", () => {
 
   it("says so when the list cannot be loaded", async () => {
     mockApi(() => fail(500, "INTERNAL"), { signedIn: true });
-    renderApp("/account");
+    renderApp("/devices");
 
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.some((node) => node.textContent?.includes("Something went wrong"))).toBe(true);
@@ -421,7 +430,7 @@ describe("the account device list", () => {
     }, { signedIn: true });
 
     const user = userEvent.setup();
-    renderApp("/account");
+    renderApp("/devices");
 
     await user.click(await screen.findByRole("button", { name: "Sign out Chrome on Windows" }));
 

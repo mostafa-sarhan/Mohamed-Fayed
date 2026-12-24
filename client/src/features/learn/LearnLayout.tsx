@@ -1,7 +1,11 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useId, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { AccountMenu } from "../../components/layout/AccountMenu";
+import { ChevronIcon, PersonIcon } from "../../components/layout/nav-icons";
+import { useDismissable } from "../../components/layout/use-dismissable";
 import { useI18n } from "../../i18n/useI18n";
 import { useLinks } from "../../routes/use-links";
+import { useAuth } from "../auth/useAuth";
 import { Contents } from "./Contents";
 import type { Outline } from "./learn.types";
 
@@ -19,13 +23,43 @@ type Props = {
  * Its own layout rather than the site's. The site chrome sells the course —
  * a navbar of anchors into the home page, a footer of marketing links, a
  * buy bar — and none of it belongs on the inside of something already
- * bought. What a student needs at the top is where they are and a way to
- * their account.
+ * bought. What a student needs at the top is where they are and the few
+ * things the chrome can do for them.
+ *
+ * Those few things are the site's own account menu, dropped in here rather
+ * than copied: the address, the language, the look, the way out. It used to
+ * be a link to the account page, and when that page went the menu came here
+ * in its place — which is the whole reason a page could be deleted without
+ * anything being lost. One menu, the same four rows, wherever a student is
+ * reading.
  */
 export function LearnLayout({ outline, currentId, hrefFor, children }: Props) {
   const { t } = useI18n();
   const { to } = useLinks();
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  const accountId = useId();
+  const accountButton = useRef<HTMLButtonElement>(null);
+  const accountPanel = useRef<HTMLDivElement>(null);
+  const closeAccount = useCallback(() => setAccountOpen(false), []);
+
+  useDismissable({
+    open: accountOpen,
+    close: closeAccount,
+    container: accountPanel,
+    trigger: accountButton,
+  });
+
+  const onSignOut = useCallback(() => {
+    setAccountOpen(false);
+    void (async () => {
+      await signOut();
+      await navigate(to("login"), { replace: true });
+    })();
+  }, [signOut, navigate, to]);
 
   return (
     <div className="min-h-svh bg-bg text-fg">
@@ -60,19 +94,33 @@ export function LearnLayout({ outline, currentId, hrefFor, children }: Props) {
             />
           </div>
 
-          <Link
-            to={to("account")}
-            className="ms-auto flex shrink-0 items-center gap-2 rounded-[10px] px-2 py-1.5 text-[15px] font-medium hover:bg-chip nav:ms-0"
-          >
-            <span className="hidden sm:inline">{t.learn.myAccount}</span>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-fg text-bg">
+          <div className="relative ms-auto shrink-0 nav:ms-0">
+            <button
+              type="button"
+              ref={accountButton}
+              aria-expanded={accountOpen}
+              aria-controls={accountId}
+              onClick={() => setAccountOpen((open) => !open)}
+              className="flex h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-line px-2.5 text-[15px] font-medium hover:bg-chip"
+            >
               {/* A person, not an initial: no student's name or letter
                   appears anywhere a student can see. */}
-              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="currentColor">
-                <path d="M10 10a3.2 3.2 0 1 0 0-6.4A3.2 3.2 0 0 0 10 10zm0 1.6c-3 0-5.6 1.6-5.6 3.6V17h11.2v-1.8c0-2-2.6-3.6-5.6-3.6z" />
-              </svg>
-            </span>
-          </Link>
+              <PersonIcon />
+              <span className="hidden sm:inline">{t.nav.account.label}</span>
+              <ChevronIcon />
+            </button>
+
+            {accountOpen && user !== null ? (
+              <AccountMenu
+                id={accountId}
+                ref={accountPanel}
+                top="52px"
+                email={user.email}
+                onSignOut={onSignOut}
+                onChoose={closeAccount}
+              />
+            ) : null}
+          </div>
         </div>
       </header>
 

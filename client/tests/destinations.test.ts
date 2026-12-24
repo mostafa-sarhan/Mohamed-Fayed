@@ -27,15 +27,15 @@ function person(overrides: Partial<User> = {}): User {
 
 describe("where a sign-in lands", () => {
   it("follows a safe next", () => {
-    expect(afterSignIn({ user: person(), lang: "en", next: "/en/account?tab=devices" })).toBe(
-      "/en/account?tab=devices",
+    expect(afterSignIn({ user: person(), lang: "en", next: "/en/devices?from=login" })).toBe(
+      "/en/devices?from=login",
     );
   });
 
   it("refuses a next that leaves the site", () => {
     for (const next of ["https://evil.example/x", "//evil.example", "/\\evil.example"]) {
       const landed = afterSignIn({ user: person(), lang: "en", next });
-      expect(landed).toBe("/en/account");
+      expect(landed).toBe("/en/course#pay");
     }
   });
 
@@ -46,61 +46,80 @@ describe("where a sign-in lands", () => {
     expect(afterSignIn({ user: person({ isEnrolled: true }), lang: "en" })).toBe("/en/learn");
   });
 
-  it("sends somebody who is not enrolled to their account", () => {
-    expect(afterSignIn({ user: person(), lang: "en" })).toBe("/en/account");
+  /*
+   * This row used to end at the account page, which no longer exists.
+   *
+   * It is the payment section now, and not only because something had to
+   * replace it: somebody signs in *in the middle of buying*, and landing
+   * them on `#pay` puts them back where they stopped, with the coupon they
+   * had applied still applied.
+   */
+  it("sends somebody who is not enrolled to the price, where they stopped", () => {
+    expect(afterSignIn({ user: person(), lang: "en" })).toBe("/en/course#pay");
   });
 
   it("stops at the device screen when a third device is in the way", () => {
     expect(
-      afterSignIn({ user: person(), lang: "en", next: "/en/account", deviceLimit: true }),
+      afterSignIn({ user: person(), lang: "en", next: "/en/course", deviceLimit: true }),
     ).toBe("/en/devices");
   });
 
   it("keeps the language it was asked in", () => {
-    expect(afterSignIn({ user: person(), lang: "ar" })).toBe("/ar/account");
-    expect(afterSignIn({ user: person(), lang: "ar", next: "/ar/account" })).toBe("/ar/account");
+    expect(afterSignIn({ user: person(), lang: "ar" })).toBe("/ar/course#pay");
+    expect(afterSignIn({ user: person(), lang: "ar", next: "/ar/devices" })).toBe("/ar/devices");
   });
 
   it("does not stop an unconfirmed address at sign-in", () => {
     // Deliberate: the confirm page is where sign-*up* goes. Making sign-in a
     // dead end would leave somebody who ignored the first email unable to
     // reach the account page that resends it.
-    expect(afterSignIn({ user: person({ emailVerified: false }), lang: "en" })).toBe("/en/account");
+    expect(afterSignIn({ user: person({ emailVerified: false }), lang: "en" })).toBe(
+      "/en/course#pay",
+    );
   });
 });
 
 describe("where joining the course goes", () => {
-  it("sends a visitor to sign up, keeping the way back", () => {
-    expect(joinCourse({ user: null, lang: "en" }, "/en#pricing")).toBe(
-      "/en/register?next=%2Fen%23pricing",
-    );
+  /*
+   * Four rungs became two, and the three that went are the point.
+   *
+   * A visitor used to be sent to a sign-up form and an unconfirmed address
+   * to the confirm-email page — a button reading "Join the course" answered
+   * with a form, by a site that had not yet said what the course is, what it
+   * costs, or let anybody watch a minute of it. All of that is on the course
+   * page, which asks for nothing; the asking moved to the one button there
+   * that takes money.
+   */
+  it("sends a visitor to the course page, at the price", () => {
+    expect(joinCourse({ user: null, lang: "en" })).toBe("/en/course#pay");
   });
 
-  it("sends a visitor to sign up even with nowhere to come back to", () => {
-    expect(joinCourse({ user: null, lang: "ar" })).toBe("/ar/register");
+  it("does the same in Arabic", () => {
+    expect(joinCourse({ user: null, lang: "ar" })).toBe("/ar/course#pay");
   });
 
-  it("sends an unconfirmed address to confirm it first", () => {
+  it("sends an unconfirmed address there too", () => {
+    // It is asked for on the page, by the button that needs it, and not
+    // before somebody has seen anything.
     expect(joinCourse({ user: person({ emailVerified: false }), lang: "en" })).toBe(
-      "/en/confirm-email",
+      "/en/course#pay",
     );
   });
 
-  it("sends a confirmed account that has not bought to the next step", () => {
-    // The payment stage changes this one line; the row stays.
-    expect(joinCourse({ user: person(), lang: "en" })).toBe("/en/account");
+  it("sends a confirmed account that has not bought to the same place", () => {
+    expect(joinCourse({ user: person(), lang: "en" })).toBe("/en/course#pay");
   });
 
   it("sends a student who has the course to the course", () => {
     expect(joinCourse({ user: person({ isEnrolled: true }), lang: "ar" })).toBe("/ar/learn");
   });
 
-  it("asks about confirmation before enrolment", () => {
-    // An enrolment on an unconfirmed address should not happen, but if it
-    // ever did, confirming is still the thing to do first.
+  it("takes an enrolled student to the course even on an unconfirmed address", () => {
+    // An enrolment on an unconfirmed address should not happen. If it ever
+    // did, they have paid, and the lessons are what they paid for.
     expect(
       joinCourse({ user: person({ emailVerified: false, isEnrolled: true }), lang: "en" }),
-    ).toBe("/en/confirm-email");
+    ).toBe("/en/learn");
   });
 });
 

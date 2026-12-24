@@ -1,5 +1,5 @@
 import { apiRequest } from "../../lib/api";
-import type { Lesson, Mark, Outline, StudentPayment } from "./learn.types";
+import type { Lesson, Mark, Outline } from "./learn.types";
 
 /**
  * The student's course, through the same wrapper as everything else — so a
@@ -34,10 +34,6 @@ export function setCompleted(lessonId: string, completed: boolean): Promise<Mark
     method: "PUT",
     body: { completed },
   });
-}
-
-export function fetchPayments(signal?: AbortSignal): Promise<{ payments: StudentPayment[] }> {
-  return apiRequest<{ payments: StudentPayment[] }>("/auth/payments", signal ? { signal } : {});
 }
 
 /* -- addresses the player hands to the browser ----------------------------- */

@@ -29,7 +29,6 @@ export const nav = {
   account: {
     label: "حسابي",
     signedInAs: "داخل بحساب",
-    details: "بياناتي",
     signOut: "تسجيل الخروج",
   },
 
@@ -57,10 +56,12 @@ export const nav = {
       refund: "سياسة الاسترجاع",
     },
     socials: {
+      whatsapp: "واتساب",
+      email: "إيميل",
       instagram: "إنستجرام",
       tiktok: "تيك توك",
       youtube: "يوتيوب",
-      whatsapp: "واتساب",
+      facebook: "فيسبوك",
     },
     copyright: (year: string, brand: string) => `© ${year} ${brand}. كل الحقوق محفوظة.`,
   },

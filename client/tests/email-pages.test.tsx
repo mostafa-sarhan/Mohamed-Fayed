@@ -7,7 +7,6 @@ import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
-import { AccountPage } from "../src/pages/AccountPage";
 import { ForgotPasswordPage } from "../src/pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "../src/pages/ResetPasswordPage";
 import { SignInPage } from "../src/pages/SignInPage";
@@ -95,7 +94,6 @@ function renderApp(route: string, { strict = false } = {}) {
           <Address />
           <Routes>
             <Route path="/en/login" element={<SignInPage />} />
-            <Route path="/en/account" element={<AccountPage />} />
             <Route path="/en/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/en/reset-password" element={<ResetPasswordPage />} />
             <Route path="/en/verify-email" element={<VerifyEmailPage />} />
@@ -429,7 +427,10 @@ describe("/verify-email", () => {
     await user.click(screen.getByRole("button", { name: "Send a new link" }));
 
     expect(await screen.findByText("Welcome back.")).toBeInTheDocument();
-    expect(addressNow()).toBe("/en/login?next=%2Fen%2Faccount");
+    // The course page, which is where the verify-email page now sends
+    // somebody who has to sign in first: it is the page with the course on
+    // it, and the account page it used to name no longer exists.
+    expect(addressNow()).toBe("/en/login?next=%2Fen%2Fcourse");
     expect(calls.filter((call) => call.includes("/auth/resend-verification"))).toEqual([]);
   });
 });

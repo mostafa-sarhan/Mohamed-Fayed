@@ -13,6 +13,7 @@
  * reads the client's file and checks the two still agree.
  */
 
+import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
 import type { Pair, SiteHome, SiteSettingsView } from "./site.types.js";
 
 export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
@@ -60,6 +61,10 @@ export const BUILT_IN_SETTINGS: SiteSettingsView = {
   isRegistrationOpen: true,
   // Both on, because a site with neither has join buttons that lead nowhere.
   isCardPaymentOn: true,
+  // Derived, never stored. `readSite` recomputes it; the value here is only
+  // what a database with no settings row at all would answer, and it has to
+  // agree with the provider rather than with the wish above.
+  cardPaymentAvailable: isCardProviderReady(),
   isInstapayOn: true,
   socials: [],
 };

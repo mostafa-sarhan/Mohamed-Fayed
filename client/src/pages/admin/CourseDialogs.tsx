@@ -11,12 +11,28 @@ import { TextField } from "../../components/auth/TextField";
  */
 
 const TITLE_MAX = 120;
+const DESCRIPTION_MAX = 2000;
 
 /* -- naming a module ------------------------------------------------------ */
 
+/**
+ * A module's name, and the sentence shown under it on the course page.
+ *
+ * The sentence is here, with the name, because the two are one thought —
+ * "AI Tools", "The platforms, the subscriptions, and which to reach for" —
+ * and because this dialog is the only place a module is edited at all. It is
+ * optional, and empty means no sentence is drawn rather than an empty line
+ * where one should be.
+ *
+ * It is not offered when adding a module: a new module has no lessons yet
+ * and the owner is naming eight of them in a row. He comes back to describe
+ * them, which is one press on the name he has just typed.
+ */
 export function ModuleNameDialog({
   heading,
   initial = "",
+  initialDescription = null,
+  describable = false,
   action,
   pending,
   failure,
@@ -25,21 +41,28 @@ export function ModuleNameDialog({
 }: {
   heading: string;
   initial?: string;
+  initialDescription?: string | null;
+  /** Whether to offer the sentence. Renaming does; adding does not. */
+  describable?: boolean;
   /** The button's text: "Add module" or "Save". */
   action: string;
   pending: boolean;
   failure: string | null;
   onClose: () => void;
-  onSave: (title: string) => void;
+  onSave: (title: string, description: string | null) => void;
 }) {
   const [title, setTitle] = useState(initial);
+  const [description, setDescription] = useState(initialDescription ?? "");
   const field = useRef<HTMLInputElement>(null);
 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     const trimmed = title.trim();
     if (trimmed.length === 0 || pending) return;
-    onSave(trimmed);
+    /* Null, not "", when it has been cleared: a module whose description is
+       present and blank reads differently everywhere it is shown. */
+    const said = description.trim();
+    onSave(trimmed, describable ? (said.length === 0 ? null : said) : null);
   };
 
   return (
@@ -75,6 +98,27 @@ export function ModuleNameDialog({
           onChange={(event) => setTitle(event.target.value)}
           error={failure ?? undefined}
         />
+
+        {describable ? (
+          <div className="mt-4">
+            <label
+              htmlFor="module-description"
+              className="mb-2 block text-[13.5px] font-medium text-ink"
+            >
+              The sentence under it on the course page{" "}
+              <span className="font-normal text-muted">(optional)</span>
+            </label>
+            <textarea
+              id="module-description"
+              rows={3}
+              maxLength={DESCRIPTION_MAX}
+              placeholder="What this module covers, in a line."
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+              className="w-full resize-y rounded-[12px] border border-field bg-surface px-3.5 py-3 text-[14px] leading-[1.5] text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-muted focus:border-ink focus:shadow-[0_0_0_4px_var(--ring)]"
+            />
+          </div>
+        ) : null}
       </form>
     </Dialog>
   );

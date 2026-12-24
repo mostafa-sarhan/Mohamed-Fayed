@@ -5,7 +5,7 @@ export const learn = {
   progress: (percent: number) => `${percent}% خلصت`,
   lessonsDone: (done: number, total: number) => `${done} من ${total} درس`,
   contents: "محتوى الكورس",
-  moduleLabel: (number: number, done: number, total: number) =>
+  moduleLabel: (number: string, done: number, total: number) =>
     `الوحدة ${number}، ${done} من ${total}`,
   myAccount: "حسابي",
 

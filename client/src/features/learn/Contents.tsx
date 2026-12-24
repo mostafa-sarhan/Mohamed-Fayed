@@ -1,3 +1,4 @@
+import { moduleNumber } from "../course/numbering";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
 import type { Outline, OutlineLesson } from "./learn.types";
@@ -39,9 +40,16 @@ export function Contents({ outline, currentId, hrefFor, onFollow }: Props) {
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 marker:content-none hover:bg-chip">
               <span className="min-w-0">
                 <span className="block text-[13px] text-muted">
-                  {t.learn.moduleLabel(index + 1, done, module.lessons.length)}
+                  {t.learn.moduleLabel(moduleNumber(index), done, module.lessons.length)}
                 </span>
-                <span className="mt-0.5 block truncate text-[16px] font-semibold text-fg">
+                {/* His name, at his length and in its own direction. It
+                    wraps rather than being truncated: the contents list is
+                    how a student finds a lesson, and half a name is not
+                    something you can look for. */}
+                <span
+                  dir="auto"
+                  className="mt-0.5 block text-[16px] font-semibold text-fg [overflow-wrap:anywhere]"
+                >
                   {module.title}
                 </span>
               </span>
@@ -103,7 +111,9 @@ function LessonRow({
       >
         <Tick done={lesson.isCompleted} />
         <span className="w-[22px] shrink-0 tabular-nums text-muted">{number}</span>
-        <span className="min-w-0 flex-1 truncate">{lesson.title}</span>
+        <span dir="auto" className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+          {lesson.title}
+        </span>
         {lesson.durationSec !== null && (
           <span className="shrink-0 text-[13px] tabular-nums text-muted">
             {clock(lesson.durationSec)}

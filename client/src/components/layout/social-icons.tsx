@@ -1,8 +1,21 @@
 import type { ReactNode } from "react";
-import type { SocialName } from "../../config/site";
+import type { ContactName } from "../../features/home/use-site-settings";
 
-/** The social marks. None of them is flipped: a logo mirrored is not a logo. */
-export const SOCIAL_ICONS: Record<SocialName, ReactNode> = {
+/**
+ * The contact marks. None of them is flipped: a logo mirrored is not a logo,
+ * and an envelope that opens leftwards is nobody's envelope.
+ *
+ * Typed against the contact list, so adding a way of being reached without
+ * drawing it — which is how Facebook came to be savable and invisible —
+ * stops the typecheck instead of shipping.
+ */
+export const SOCIAL_ICONS: Record<ContactName, ReactNode> = {
+  email: (
+    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+      <rect x="2.5" y="4.5" width="15" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="m3.4 6.2 6.6 4.7 6.6-4.7" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  ),
   instagram: (
     <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
       <rect x="3" y="3" width="14" height="14" rx="4" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -35,6 +48,14 @@ export const SOCIAL_ICONS: Record<SocialName, ReactNode> = {
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinejoin="round"
+      />
+    </svg>
+  ),
+  facebook: (
+    <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+      <path
+        d="M11.9 18V10.8h2.3l.35-2.75H11.9V6.3c0-.8.22-1.34 1.35-1.34h1.44V2.5A19 19 0 0 0 12.59 2.4c-2.08 0-3.5 1.3-3.5 3.67v2h-2.3v2.75h2.3V18z"
+        fill="currentColor"
       />
     </svg>
   ),

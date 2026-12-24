@@ -15,7 +15,7 @@ export type {
 } from "./reading.js";
 export type { CourseActionContext } from "./rules.js";
 export { setCoursePublished } from "./publishing.js";
-export { createModule, deleteModule, renameModule } from "./modules.js";
+export { createModule, deleteModule, updateModule } from "./modules.js";
 export { createLesson, deleteLesson, updateLesson } from "./lessons.js";
 export { reorder } from "./ordering.js";
 export { attachFile, fileForDownload, lessonAcceptingFiles, removeFile, renameFile } from "./files.js";

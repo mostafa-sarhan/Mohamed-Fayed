@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Spinner } from "../components/auth/Spinner";
-import { SOCIALS } from "../config/site";
 import { useAuth } from "../features/auth/useAuth";
 import { LearnLayout } from "../features/learn/LearnLayout";
 import { AccessEnded, NotYours, WentWrong } from "../features/learn/Explanations";
@@ -9,6 +8,7 @@ import { Player } from "../features/learn/Player";
 import { fetchLesson, fileUrl, lessonHref, savePosition, setCompleted } from "../features/learn/learn.api";
 import type { Lesson } from "../features/learn/learn.types";
 import { useCourse } from "../features/learn/use-course";
+import { useWhatsAppHref } from "../features/home/use-site-settings";
 import { useI18n } from "../i18n/useI18n";
 import { ApiError } from "../lib/api";
 import { usePageTitle } from "../lib/use-page-title";
@@ -21,6 +21,10 @@ export function LessonPage() {
   const { lessonId = "" } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  /* The number the owner saved in Settings. It used to come from a built-in
+     list that was permanently empty, so this row never appeared however
+     carefully he filled the dashboard in. */
+  const whatsapp = useWhatsAppHref();
 
   const course = useCourse();
   const [lesson, setLesson] = useState<Lesson | null>(null);
@@ -157,8 +161,6 @@ export function LessonPage() {
   if (course.failed || course.outline === null || failed || lesson === null) {
     return <Centred><WentWrong onRetry={course.refresh} /></Centred>;
   }
-
-  const whatsapp = SOCIALS.find((social) => social.name === "whatsapp")?.href ?? null;
 
   return (
     <LearnLayout

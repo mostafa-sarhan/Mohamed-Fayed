@@ -40,16 +40,24 @@ export function NotYours() {
  * help — getting in touch — without guessing at a reason we do not know.
  */
 export function AccessEnded() {
-  const { t } = useI18n();
-  const { to } = useLinks();
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
 
+  /*
+   * The course page, not the account page, which no longer exists.
+   *
+   * It is also the better destination of the two: somebody whose access has
+   * ended is one of the few people for whom "here is what the course is and
+   * what it costs" is the useful screen, and it carries the way to get in
+   * touch at the bottom of it.
+   */
   return (
     <Explanation title={t.learn.trouble.access.title} detail={t.learn.trouble.access.detail}>
       <Link
-        to={to("account")}
+        to={joinCourse({ user, lang })}
         className="rounded-[10px] border border-line px-5 py-2.5 text-[15px] font-semibold hover:bg-chip"
       >
-        {t.learn.myAccount}
+        {t.learn.notEnrolled.action}
       </Link>
     </Explanation>
   );
@@ -59,13 +67,21 @@ export function StillComing() {
   const { t } = useI18n();
   const { to } = useLinks();
 
+  /*
+   * Nothing to do but leave, so the way out is the site itself.
+   *
+   * This used to offer the account page, which was the only other door the
+   * course had. It is gone, and sending a paid student who is waiting for
+   * lessons to the page that sells them the course would be worse than
+   * useless.
+   */
   return (
     <Explanation title={t.learn.empty.title} detail={t.learn.empty.detail}>
       <Link
-        to={to("account")}
+        to={to("home")}
         className="rounded-[10px] border border-line px-5 py-2.5 text-[15px] font-semibold hover:bg-chip"
       >
-        {t.learn.myAccount}
+        {t.common.brand}
       </Link>
     </Explanation>
   );

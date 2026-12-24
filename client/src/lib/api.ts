@@ -29,16 +29,23 @@ function neverRefreshes(path: string): boolean {
 /**
  * Routes that are open to anybody, and so can never report on a session.
  *
- * The home page's own content and the price are read by signed-out visitors
- * and by students alike. A 401 from one of them cannot mean "your session
- * ended" — there was no session in the question — so treating it as one
- * would sign a reader out because a public route had a bad minute.
+ * The home page's own content, the price, the course page's contents and the
+ * coupon quote are read by signed-out visitors and by students alike. A 401
+ * from one of them cannot mean "your session ended" — there was no session in
+ * the question — so treating it as one would sign a reader out because a
+ * public route had a bad minute.
+ *
+ * `/checkout/quote` is in the list for a reason worth saying out loud: a
+ * student may be signed in when they try a coupon, so a 401 there is the one
+ * that looks most like a real expiry. It is not. The route answers everybody,
+ * and signing a student out in the middle of applying a discount — the last
+ * step before they pay — is the worst moment on the whole site to do it.
  *
  * It is not hypothetical: a proxy answering 401 for everything during a
  * deploy would otherwise log out every student who happened to be on the
  * site, and none of them would know why.
  */
-const PUBLIC_PATHS = ["/site", "/offer"];
+const PUBLIC_PATHS = ["/site", "/offer", "/course", "/checkout/quote"];
 
 function isPublic(path: string): boolean {
   return PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));

@@ -51,7 +51,15 @@ export type SavedSettings = {
   instapayHandle: string | null;
   replyTime: "FEW_HOURS" | "WITHIN_24_HOURS" | null;
   isRegistrationOpen: boolean;
+  /** The owner's switch: whether they would like to take cards. */
   isCardPaymentOn: boolean;
+  /**
+   * Whether a card button may actually be drawn — the switch above **and** a
+   * provider set up on the server. The course page reads this one and never
+   * the switch: a card button that no server can charge is worse than no
+   * card button, because somebody fills in the form before finding out.
+   */
+  cardPaymentAvailable: boolean;
   isInstapayOn: boolean;
   socials: { platform: string; url: string; isVisible: boolean }[];
 };

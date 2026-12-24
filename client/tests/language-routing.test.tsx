@@ -133,6 +133,61 @@ describe('"/" and the addresses with no language', () => {
   });
 });
 
+describe("the addresses the account page used to have", () => {
+  /**
+   * The page is gone; the addresses are not.
+   *
+   * They were in the navbar, the footer, every `next=` in a sign-in link and
+   * — the ones that cannot be changed — in people's inboxes and bookmarks.
+   * A 404 for a bookmark somebody saved is the site telling them they
+   * imagined it, so all three forms land on the course page instead, which
+   * is where the account page's one remaining job went.
+   */
+  it.each([["/account"], ["/ar/account"], ["/en/account"]])(
+    "sends %s to the course page",
+    async (from) => {
+      const router = openAt(from);
+      await waitFor(() => expect(where(router)).toMatch(/^\/(ar|en)\/course$/u));
+    },
+  );
+
+  it("keeps the language the address asked for", async () => {
+    const router = openAt("/en/account");
+    await waitFor(() => expect(where(router)).toBe("/en/course"));
+  });
+
+  it("takes somebody who has the course to the course itself", async () => {
+    // Nothing on the course page is for them: no price, no coupon, no doors.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: "u1",
+              name: null,
+              email: "student@example.com",
+              avatarUrl: null,
+              role: "STUDENT",
+              emailVerified: true,
+              isEnrolled: true,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        ),
+      ),
+    );
+
+    const router = openAt("/en/account");
+    await waitFor(() => expect(where(router)).toBe("/en/learn"));
+  });
+
+  it("is not a page any more, so it is not in the page list", () => {
+    expect(PAGE_KEYS).not.toContain("account");
+    expect(Object.values(PAGES)).not.toContain("account");
+  });
+});
+
 describe("an address that is not a page", () => {
   it("goes to the remembered language's home page", async () => {
     localStorage.setItem(LANG_STORAGE_KEY, "en");

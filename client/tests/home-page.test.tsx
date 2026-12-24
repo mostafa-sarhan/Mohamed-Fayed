@@ -190,35 +190,46 @@ describe("the parts that wait for something that does not exist yet", () => {
 });
 
 describe("where Join the course goes", () => {
-  it("sends a visitor to sign up, keeping the way back", async () => {
+  /*
+   * All three used to be different answers, and now they are one.
+   *
+   * Every "Join the course" opens the course page, whoever is reading: that
+   * is where the price, the free lessons and the coupon box are, and sending
+   * a visitor to a sign-up form before they have seen any of it was asking
+   * for a commitment before the offer. What is still different per visitor is
+   * what the button at the *end* of that page says — "Create an account and
+   * pay", "Confirm your email first", "Pay EGP 4,000" — which is where those
+   * two cases went, and where they are tested.
+   */
+  it("sends a visitor to the course page, at the price", async () => {
     renderHome("en");
 
     const joins = await screen.findAllByRole("link", { name: "Join the course" });
     expect(joins).not.toHaveLength(0);
     for (const join of joins) {
-      expect(join).toHaveAttribute("href", "/en/register?next=%2Fen");
+      expect(join).toHaveAttribute("href", "/en/course#pay");
     }
   });
 
-  it("sends a signed-in account that has not bought it to its account page", async () => {
+  it("sends a signed-in account that has not bought it to the same place", async () => {
     vi.unstubAllGlobals();
     mockSession(USER);
     renderHome("en");
 
     await waitFor(() => {
       const [join] = screen.getAllByRole("link", { name: "Join the course" });
-      expect(join).toHaveAttribute("href", "/en/account");
+      expect(join).toHaveAttribute("href", "/en/course#pay");
     });
   });
 
-  it("sends an unconfirmed address to confirm it first", async () => {
+  it("sends an unconfirmed address there too, and asks on the page", async () => {
     vi.unstubAllGlobals();
     mockSession({ ...USER, emailVerified: false });
     renderHome("en");
 
     await waitFor(() => {
       const [join] = screen.getAllByRole("link", { name: "Join the course" });
-      expect(join).toHaveAttribute("href", "/en/confirm-email");
+      expect(join).toHaveAttribute("href", "/en/course#pay");
     });
   });
 });

@@ -33,6 +33,7 @@ import {
   ModuleNameDialog,
   UnpublishCourseDialog,
 } from "./CourseDialogs";
+import { CourseHealth } from "./CourseHealth";
 import { CourseModuleCard } from "./CourseModuleCard";
 import { Switch } from "../../components/admin/Switch";
 
@@ -52,7 +53,7 @@ import { Switch } from "../../components/admin/Switch";
 
 type Dialog =
   | { kind: "add-module" }
-  | { kind: "rename-module"; id: string; title: string }
+  | { kind: "rename-module"; id: string; title: string; description: string | null }
   | { kind: "delete-module"; id: string; title: string; lessons: number }
   | { kind: "add-lesson"; moduleId: string; moduleTitle: string }
   | { kind: "unpublish" }
@@ -463,6 +464,11 @@ export function CoursePage() {
         </div>
       </div>
 
+      {/* What a visitor sees, and why, whenever it is not what he expects.
+          Above the module list, because it is about the whole page rather
+          than about any one lesson in it. */}
+      <CourseHealth course={course} />
+
       <p id="published-note" className="sr-only">
         {course.isPublished
           ? "Students can see the course."
@@ -536,7 +542,12 @@ export function CoursePage() {
               canStepLesson={(lessonId, direction) => canStepLesson(course, lessonId, direction)}
               onRename={() => {
                 setDialogFailure(null);
-                setDialog({ kind: "rename-module", id: module.id, title: module.title });
+                setDialog({
+                  kind: "rename-module",
+                  id: module.id,
+                  title: module.title,
+                  description: module.description,
+                });
               }}
               onDelete={() => {
                 setDialogFailure(null);
@@ -585,13 +596,17 @@ export function CoursePage() {
 
       {dialog?.kind === "rename-module" ? (
         <ModuleNameDialog
-          heading="Rename module"
+          heading="Edit module"
           action="Save"
           initial={dialog.title}
+          initialDescription={dialog.description}
+          describable
           pending={pending}
           failure={dialogFailure}
           onClose={() => setDialog(null)}
-          onSave={(title) => void act(() => patchModule(dialog.id, title), "Module renamed.")}
+          onSave={(title, description) =>
+            void act(() => patchModule(dialog.id, { title, description }), "Module saved.")
+          }
         />
       ) : null}
 

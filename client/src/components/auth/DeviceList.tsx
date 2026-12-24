@@ -7,18 +7,27 @@ import { Spinner } from "./Spinner";
 import { useDevices } from "../../features/auth/use-devices";
 
 /**
- * "Your devices" on the account page.
+ * "Your devices": the list, and the way to sign one of them out.
  *
  * The device you are on has no sign-out pill: ending it is what the sign-out
  * button does, and it costs none of the one device change a week.
+ *
+ * `labelledBy` is for the page where this *is* the page — the device screen
+ * — and names the heading that is already above it. Two headings reading
+ * "Your devices", one under the other, is what you get otherwise.
  */
-export function DeviceList() {
+export function DeviceList({ labelledBy }: { labelledBy?: string } = {}) {
   const { t, locale } = useI18n();
   const { devices, loading, removing, failure, remove } = useDevices();
 
   return (
-    <section className="mt-10">
-      <h2 className="m-0 text-[15px] font-semibold text-ink">{t.devices.listHeading}</h2>
+    <section
+      className={labelledBy === undefined ? "mt-10" : "mt-6"}
+      {...(labelledBy === undefined ? {} : { "aria-labelledby": labelledBy })}
+    >
+      {labelledBy === undefined ? (
+        <h2 className="m-0 text-[15px] font-semibold text-ink">{t.devices.listHeading}</h2>
+      ) : null}
 
       <div className="mt-3">
         <ErrorBanner message={failure === null ? null : describeDeviceError(failure, t, locale)} />

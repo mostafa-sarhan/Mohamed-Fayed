@@ -27,7 +27,14 @@ const USER = {
 /** The same account, having bought the course. */
 const LEARNER = { ...USER, isEnrolled: true };
 
-function mockSession(user: typeof USER | null) {
+/** What the owner has saved in Settings, when a test wants him to have. */
+type Contacts = Partial<{
+  whatsappNumber: string | null;
+  supportEmail: string | null;
+  socials: { platform: string; url: string; isVisible: boolean }[];
+}>;
+
+function mockSession(user: typeof USER | null, contacts: Contacts | null = null) {
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
@@ -35,6 +42,23 @@ function mockSession(user: typeof USER | null) {
 
       // The bar states the launch price, which it now reads from the server.
       if (isOfferRequest(input)) return Promise.resolve(offerResponse());
+
+      if (url.includes("/api/site")) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              home: {},
+              settings: {
+                whatsappNumber: null,
+                supportEmail: null,
+                socials: [],
+                ...(contacts ?? {}),
+              },
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }
 
       if (url.endsWith("/auth/me") && user) {
         return Promise.resolve(
@@ -254,13 +278,70 @@ describe("the footer", () => {
   });
 
   /** Neither has a real address yet, so neither is drawn. */
-  it("leaves out the socials and the legal column until they exist", async () => {
+  it("leaves out the contacts and the legal column until they exist", async () => {
     renderChrome("en");
 
     await screen.findByRole("navigation", { name: "Course" });
     expect(screen.queryByRole("navigation", { name: "Legal" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Instagram" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "WhatsApp" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * All six come from the dashboard Settings and nowhere else.
+   *
+   * There used to be a built-in list in `config/site.ts` holding four nulls,
+   * which drew nothing and so looked harmless — until the lesson page read
+   * its WhatsApp number from it and never had one. Facebook could be saved
+   * and was never drawn at all.
+   */
+  it("draws WhatsApp, the email address and the four accounts, in order", async () => {
+    mockSession(null, {
+      whatsappNumber: "+20 100 000 0000",
+      supportEmail: "hello@example.com",
+      socials: [
+        { platform: "FACEBOOK", url: "https://facebook.com/fayed", isVisible: true },
+        { platform: "INSTAGRAM", url: "https://instagram.com/fayed", isVisible: true },
+        { platform: "YOUTUBE", url: "https://youtube.com/@fayed", isVisible: true },
+      ],
+    });
+    renderChrome("en");
+
+    const whatsapp = await screen.findByRole("link", { name: "WhatsApp" });
+    expect(whatsapp).toHaveAttribute("href", "https://wa.me/201000000000");
+    expect(screen.getByRole("link", { name: "Email" })).toHaveAttribute(
+      "href",
+      "mailto:hello@example.com",
+    );
+    expect(screen.getByRole("link", { name: "Facebook" })).toHaveAttribute(
+      "href",
+      "https://facebook.com/fayed",
+    );
+    // TikTok was not filled in, so it is not drawn.
+    expect(screen.queryByRole("link", { name: "TikTok" })).not.toBeInTheDocument();
+
+    /* The design's order, not the order the server happened to send: the row
+       has a shape, and adding an account should not shuffle it. */
+    const row = whatsapp.parentElement;
+    expect([...(row?.children ?? [])].map((a) => a.getAttribute("aria-label"))).toEqual([
+      "WhatsApp",
+      "Email",
+      "Instagram",
+      "YouTube",
+      "Facebook",
+    ]);
+  });
+
+  it("draws nothing for an account saved with a placeholder address", async () => {
+    /* The seed writes "#". A circle that goes nowhere looks like the real
+       thing until somebody presses it. */
+    mockSession(null, {
+      socials: [{ platform: "TIKTOK", url: "#", isVisible: true }],
+    });
+    renderChrome("en");
+
+    await screen.findByRole("navigation", { name: "Course" });
+    expect(screen.queryByRole("link", { name: "TikTok" })).not.toBeInTheDocument();
   });
 
   it("points sign-in at the sign-in page, in this language", async () => {
@@ -276,22 +357,21 @@ describe("the footer", () => {
   /**
    * And it stops offering it to somebody who is already signed in.
    *
-   * The link worked; it just took them to a page that sent them straight back
-   * out again. "My account" is the same row, the same column and the same
-   * wording the bar uses, so there is one name for one place.
+   * The row used to become "My account", pointing at the account page. There
+   * is no account page now — what it showed is in the menu under the email
+   * address, which signed-in readers already have in the bar — so the row is
+   * simply not drawn. A "Sign in" link to somebody who is signed in worked;
+   * it just took them to a page that sent them straight back out again.
    */
-  it("offers the account instead of signing in, to somebody signed in", async () => {
+  it("offers no sign-in row to somebody signed in", async () => {
     mockSession(USER);
     renderChrome("en");
 
     const help = await screen.findByRole("navigation", { name: "Help" });
     await waitFor(() => {
-      expect(within(help).getByRole("link", { name: "My account" })).toHaveAttribute(
-        "href",
-        "/en/account",
-      );
+      expect(within(help).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
     });
-    expect(within(help).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(within(help).queryByRole("link", { name: "My account" })).not.toBeInTheDocument();
   });
 
   it("does the same in Arabic", async () => {
@@ -300,12 +380,11 @@ describe("the footer", () => {
 
     const help = await screen.findByRole("navigation", { name: "المساعدة" });
     await waitFor(() => {
-      expect(within(help).getByRole("link", { name: "حسابي" })).toHaveAttribute(
-        "href",
-        "/ar/account",
-      );
+      expect(
+        within(help).queryByRole("link", { name: "تسجيل الدخول" }),
+      ).not.toBeInTheDocument();
     });
-    expect(within(help).queryByRole("link", { name: "تسجيل الدخول" })).not.toBeInTheDocument();
+    expect(within(help).queryByRole("link", { name: "حسابي" })).not.toBeInTheDocument();
   });
 
   /**

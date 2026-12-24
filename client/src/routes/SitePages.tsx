@@ -4,8 +4,8 @@ import { SiteLayout } from "../components/layout/SiteLayout";
 import { IS_DEV } from "../config/env";
 import { RedirectIfAuthenticated } from "../features/auth/RedirectIfAuthenticated";
 import { RequireAuth } from "../features/auth/RequireAuth";
-import { AccountPage } from "../pages/AccountPage";
 import { ComingSoon } from "../pages/ComingSoon";
+import { CoursePage } from "../pages/CoursePage";
 import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
 import { DeviceLimitPage } from "../pages/DeviceLimitPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
@@ -16,8 +16,8 @@ import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { SignInPage } from "../pages/SignInPage";
 import { SignUpPage } from "../pages/SignUpPage";
 import { VerifyEmailPage } from "../pages/VerifyEmailPage";
-import { PAGES } from "./paths";
-import { LangHomeRedirect } from "./redirects";
+import { PAGES, RETIRED_PAGES } from "./paths";
+import { LangHomeRedirect, RetiredPage } from "./redirects";
 
 /**
  * Every public and student page, inside whichever language is in the address.
@@ -46,6 +46,18 @@ export function SitePages({ open }: { open: boolean }) {
     <Routes>
       <Route element={<SiteLayout />}>
         <Route index element={<HomePage />} />
+
+        {/**
+         * The course page, in the site's own chrome and behind no guard.
+         *
+         * No guard is the point of it. A visitor reads all of it, watches the
+         * free lessons and tries a coupon without an account; the single
+         * control that takes money is the one that asks for one. It is where
+         * every "Enrol now" on the site leads, and where somebody who has
+         * just signed up comes back to — at `#pay`, with the coupon they had
+         * already applied still applied.
+         */}
+        <Route path={PAGES.course} element={<CoursePage />} />
       </Route>
 
       {/**
@@ -53,26 +65,27 @@ export function SitePages({ open }: { open: boolean }) {
        *
        * The site chrome sells the course — anchors into the home page, a
        * marketing footer, a buy bar — and none of it belongs on the inside
-       * of something already bought. Behind `RequireAuth` like the account
-       * page; the server refuses anybody without a live enrolment, and the
-       * page says so kindly rather than showing an empty course.
+       * of something already bought. It carries the site's account menu
+       * instead, which is what that chrome had worth keeping. Behind
+       * `RequireAuth`; the server refuses anybody without a live enrolment,
+       * and the page says so kindly rather than showing an empty course.
        */}
       <Route element={<RequireAuth />}>
         <Route path={PAGES.learn} element={<LearnPage />} />
         <Route path={`${PAGES.learn}/:lessonId`} element={<LessonPage />} />
 
-        {/**
-         * The account page, beside the course rather than inside the
-         * sign-in shell.
-         *
-         * It used to live under `AuthLayout`, which was right when it was a
-         * placeholder with an email address and a sign-out button on it.
-         * It is now a full page with its own header and its own sections,
-         * and inside that shell it drew two headers and the sign-in film
-         * panel beside itself.
-         */}
-        <Route path={PAGES.account} element={<AccountPage />} />
       </Route>
+
+      {/**
+       * The address the account page used to have.
+       *
+       * Outside every guard and every layout, because it draws nothing: it
+       * sends a student into the course and everybody else to the course
+       * page. It is routed at all because the address is out in the world —
+       * in emails already sent and in bookmarks — and an old link that lands
+       * on the home page is a small betrayal every time somebody follows it.
+       */}
+      <Route path={RETIRED_PAGES.account} element={<RetiredPage />} />
 
       {/* Signing in and out, under their own bare layout. The guards sit
           between the layout and the pages so their spinner appears where the
@@ -81,10 +94,20 @@ export function SitePages({ open }: { open: boolean }) {
         <Route element={<RedirectIfAuthenticated />}>
           <Route path={PAGES.login} element={<SignInPage />} />
           <Route path={PAGES.register} element={<SignUpPage />} />
-          {/* Not signed in — that is the whole problem — so it belongs with
-              the pages for people who are not. */}
-          <Route path={PAGES.devices} element={<DeviceLimitPage />} />
         </Route>
+
+        {/**
+         * The device screen, behind no guard, because it answers to two
+         * kinds of visitor and the page itself is what tells them apart.
+         *
+         * Mid-sign-in, nothing is signed in — the server refused a third
+         * device — and the page reads the state the refusal left behind.
+         * Signed in, it is the list of this account's devices and the way to
+         * sign one of them out, which is where that list went when the
+         * account page was removed. Neither, and the page sends you to sign
+         * in, which is what the guard here used to do for one of the two.
+         */}
+        <Route path={PAGES.devices} element={<DeviceLimitPage />} />
 
         <Route element={<RequireAuth />}>
           {/**

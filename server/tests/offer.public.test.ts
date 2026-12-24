@@ -216,19 +216,89 @@ describe("POST /api/checkout/quote", () => {
     return request(app).post("/api/admin/coupons").set("Cookie", adminJar).send(body);
   }
 
-  it("refuses somebody who is not signed in", async () => {
-    const res = await request(app).post("/api/checkout/quote").send({ code: "LAUNCH10" });
-    expect(res.status).toBe(401);
+  /*
+   * These two used to be refusals, and the course page is why they are not.
+   *
+   * A visitor reads the page, sees a price and tries the code a friend sent
+   * them — before they have an account, because the account is the last thing
+   * the page asks for and not the first. Refusing them here would mean the
+   * one moment a discount decides anything is the one moment it cannot be
+   * shown.
+   *
+   * Nothing is given away by answering. The reply depends on the code and the
+   * database and never on who asked, every code that does not work produces
+   * one identical answer, and no route here has ever accepted an amount.
+   */
+  it("answers somebody who is not signed in", async () => {
+    await makeCoupon({ code: "LAUNCH10", percentOff: 10 }).expect(201);
+
+    const res = await request(app)
+      .post("/api/checkout/quote")
+      .send({ code: "LAUNCH10" })
+      .expect(200);
+
+    const body = res.body as QuoteBody;
+    expect(body.payCents).toBe(360_000);
+    expect(body.couponApplied).toBe(true);
   });
 
-  it("refuses somebody whose email is not confirmed", async () => {
-    // A quote is the step before a payment, and an unconfirmed address
-    // cannot be sent a receipt.
+  it("gives a visitor the same answer as a student", async () => {
+    await makeCoupon({ code: "SAMEANSWER", percentOff: 25 }).expect(201);
+
+    const [visitor, signedIn] = await Promise.all([
+      request(app).post("/api/checkout/quote").send({ code: "SAMEANSWER" }),
+      request(app).post("/api/checkout/quote").set("Cookie", jar).send({ code: "SAMEANSWER" }),
+    ]);
+
+    expect(visitor.status).toBe(200);
+    expect(signedIn.status).toBe(200);
+    expect(visitor.body).toStrictEqual(signedIn.body);
+  });
+
+  it("answers somebody whose email is not confirmed", async () => {
+    // The confirmed address is proved where it is needed — at the point a
+    // payment is taken — not in front of a sentence about the price.
     const unconfirmed = await createUser();
     const theirs = await signInStudent(unconfirmed);
 
     const res = await request(app).post("/api/checkout/quote").set("Cookie", theirs).send({});
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect((res.body as QuoteBody).payCents).toBe(400_000);
+  });
+
+  it("still refuses a visitor working through a list of guesses", async () => {
+    // No account to count against, so the address is the subject. The limit
+    // is loose enough for a carrier NAT and still finite.
+    const codes = Array.from({ length: 220 }, (_, i) => `ANON${String(i).padStart(4, "0")}`);
+    let refused = 0;
+
+    for (const code of codes) {
+      const res = await request(app).post("/api/checkout/quote").send({ code });
+      if (res.status === 429) refused += 1;
+    }
+
+    expect(refused).toBeGreaterThan(0);
+  });
+
+  it("does not spend a signed-in student's allowance on a visitor's guesses", async () => {
+    /*
+     * The two limiters divide the traffic rather than both counting every
+     * request. If the per-address one also counted students, a single
+     * carrier NAT would exhaust it for everybody behind it; if the per-account
+     * one also counted visitors, they would all share one bucket named
+     * "nobody". Thirty-one guesses from a visitor is past the per-account
+     * limit and nowhere near the per-address one.
+     */
+    for (let i = 0; i < 31; i += 1) {
+      await request(app).post("/api/checkout/quote").send({ code: `VISITOR${String(i)}` });
+    }
+
+    const student = await request(app)
+      .post("/api/checkout/quote")
+      .set("Cookie", jar)
+      .send({ code: "MINE" });
+
+    expect(student.status).toBe(200);
   });
 
   it("gives the current price with no coupon", async () => {

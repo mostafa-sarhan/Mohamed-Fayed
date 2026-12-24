@@ -1,32 +1,56 @@
 import { useEffect, useState } from "react";
 import { getSite, type SavedSettings } from "./site.api";
-import { SOCIALS } from "../../config/site";
 
-/** The four the footer draws, in the order it draws them. */
-type SocialName = (typeof SOCIALS)[number]["name"];
+/**
+ * The ways of reaching him, in the order the footer draws them.
+ *
+ * The order is here, in code, because the design chose it and adding an
+ * account should not shuffle the row. Everything else about them — whether
+ * one exists at all, and what it points at — comes from the dashboard
+ * Settings and from nowhere else. There is no address in this file.
+ */
+export const CONTACT_ORDER = [
+  "whatsapp",
+  "email",
+  "instagram",
+  "tiktok",
+  "youtube",
+  "facebook",
+] as const;
 
-const FROM_SERVER: Record<string, SocialName> = {
+export type ContactName = (typeof CONTACT_ORDER)[number];
+
+export type ContactLink = { name: ContactName; href: string };
+
+/** The dashboard's platform names, for the four that are kept as links. */
+const FROM_SERVER: Record<string, ContactName> = {
   INSTAGRAM: "instagram",
   TIKTOK: "tiktok",
   YOUTUBE: "youtube",
-  WHATSAPP: "whatsapp",
+  FACEBOOK: "facebook",
 };
 
 /**
- * Where the site's social links come from.
+ * An address safe to put in a `mailto:`.
  *
- * From the owner's settings once they have set any, and from `config/site.ts`
- * until then. The fallback is what keeps the footer honest in both
- * directions: before anything is saved it draws the built-in list, which is
- * empty, so it draws nothing — rather than four grey circles that go
- * nowhere.
- *
- * It is a second request for `/api/site` on the home page, which already
- * fetches it. The server sends `max-age=60`, so the browser answers the
- * second one from its own cache, and one shared provider for a request this
- * cheap would be more machinery than the problem deserves.
+ * Whitespace is the thing being kept out: a newline inside a `mailto:` ends
+ * the header and starts another, which is how a draft gains a Bcc nobody
+ * typed. The dashboard should never save one, and this is the code that
+ * makes the promise, so this is where it is checked.
  */
-export function useSocialLinks(): { name: SocialName; href: string }[] {
+function mailHref(address: string | null): string | null {
+  const trimmed = (address ?? "").trim();
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/u.test(trimmed) ? `mailto:${trimmed}` : null;
+}
+
+/** wa.me takes the international form with no plus and no spaces. */
+function whatsAppHref(number: string | null): string | null {
+  const digits = (number ?? "").replace(/\D/gu, "");
+  return digits === "" ? null : `https://wa.me/${digits}`;
+}
+
+/** What the owner has saved, read once and shared by everything below. */
+function useSettings(): SavedSettings | null {
   const [settings, setSettings] = useState<SavedSettings | null>(null);
 
   useEffect(() => {
@@ -36,7 +60,7 @@ export function useSocialLinks(): { name: SocialName; href: string }[] {
       try {
         setSettings((await getSite(controller.signal)).settings);
       } catch {
-        // The built-in list stands, and it is empty, so nothing is drawn.
+        // Nothing is drawn, which is the honest answer to not knowing.
       }
     })();
 
@@ -45,17 +69,45 @@ export function useSocialLinks(): { name: SocialName; href: string }[] {
     };
   }, []);
 
-  if (settings === null || settings.socials.length === 0) {
-    return SOCIALS.filter(
-      (social): social is { name: SocialName; href: string } => social.href !== null,
-    );
-  }
+  return settings;
+}
 
-  const saved = new Map<SocialName, string>();
+/**
+ * Where the site's contact details come from: the dashboard, and only the
+ * dashboard.
+ *
+ * Each appears once it has a real address and not before. There used to be a
+ * built-in list in `config/site.ts` to fall back on; it held four nulls, so
+ * it drew nothing, and its only effect was to make it look as though an
+ * address could come from somewhere other than the Settings page. It is
+ * gone.
+ *
+ * WhatsApp and the email address are their own fields in Settings; the four
+ * social accounts are rows. Facebook is one of them — it could already be
+ * saved and was never drawn, which from the owner's side is a box that
+ * quietly does nothing.
+ *
+ * It is a second request for `/api/site` on the home page, which already
+ * fetches it. The server sends `max-age=60`, so the browser answers the
+ * second one from its own cache, and one shared provider for a request this
+ * cheap would be more machinery than the problem deserves.
+ */
+export function useSocialLinks(): ContactLink[] {
+  const settings = useSettings();
+  if (settings === null) return [];
+
+  const found = new Map<ContactName, string>();
+
+  const whatsapp = whatsAppHref(settings.whatsappNumber);
+  if (whatsapp !== null) found.set("whatsapp", whatsapp);
+
+  const email = mailHref(settings.supportEmail);
+  if (email !== null) found.set("email", email);
+
   for (const row of settings.socials) {
     const name = FROM_SERVER[row.platform];
-    // A platform the footer has no icon for is left out rather than drawn
-    // as a gap: the dashboard offers more of them than this row shows.
+    // A platform the footer has no icon for is left out rather than drawn as
+    // a gap: the dashboard offers more of them than this row shows.
     if (name === undefined || !row.isVisible) continue;
 
     /*
@@ -63,41 +115,29 @@ export function useSocialLinks(): { name: SocialName; href: string }[] {
      *
      * The footer's promise is that an icon appears only once its link
      * exists; a row holding a placeholder — the seed writes "#" — would
-     * break that promise with four circles that go nowhere and look like
-     * the real thing until somebody presses one. Checked here rather than
+     * break that promise with four circles that go nowhere and look like the
+     * real thing until somebody presses one. Checked here rather than
      * trusted from the database, because this is the code that makes the
      * promise.
      */
     if (!row.url.toLowerCase().startsWith("https://")) continue;
-    saved.set(name, row.url);
+    found.set(name, row.url);
   }
 
-  // The footer's own order, not the order they came back in: the row has a
-  // shape the design chose, and it should not shuffle when one is added.
-  return SOCIALS.flatMap((social) => {
-    const href = saved.get(social.name);
-    return href === undefined ? [] : [{ name: social.name, href }];
+  return CONTACT_ORDER.flatMap((name) => {
+    const href = found.get(name);
+    return href === undefined ? [] : [{ name, href }];
   });
 }
 
 /**
  * A link that opens WhatsApp to the owner, or null until there is a number.
- * wa.me takes the international form without its plus.
+ *
+ * The number comes from Settings. The lesson page used to read it from the
+ * built-in list instead, which was permanently empty, so the one place a
+ * student is told how to ask a question had no way of telling them however
+ * carefully the owner filled the dashboard in.
  */
 export function useWhatsAppHref(): string | null {
-  const [number, setNumber] = useState<string | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getSite(controller.signal).then(
-      (site) => setNumber(site.settings.whatsappNumber ?? null),
-      () => {
-        // No number is the safe answer: the buttons that need one stay away.
-      },
-    );
-    return () => controller.abort();
-  }, []);
-
-  const digits = (number ?? "").replace(/\D/gu, "");
-  return digits === "" ? null : `https://wa.me/${digits}`;
+  return whatsAppHref(useSettings()?.whatsappNumber ?? null);
 }

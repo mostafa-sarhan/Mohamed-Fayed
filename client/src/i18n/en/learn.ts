@@ -12,7 +12,10 @@ export const learn = {
   progress: (percent: number) => `${percent}% done`,
   lessonsDone: (done: number, total: number) => `${done} of ${total} lessons`,
   contents: "Course content",
-  moduleLabel: (number: number, done: number, total: number) =>
+  /* `number` arrives already written — "00", "07", "11" — from
+     features/course/numbering, which is what numbers the modules on the
+     course page too. The two lists must agree. */
+  moduleLabel: (number: string, done: number, total: number) =>
     `Module ${number}, ${done} of ${total}`,
   myAccount: "My account",
 

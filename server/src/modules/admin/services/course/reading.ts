@@ -48,6 +48,8 @@ export type LessonSummary = {
 export type ModuleSummary = {
   id: string;
   title: string;
+  /** The sentence the course page shows under this module's name. */
+  description: string | null;
   position: number;
   lessons: LessonSummary[];
 };
@@ -80,6 +82,7 @@ export async function getCourse(): Promise<CourseOverview> {
     select: {
       id: true,
       title: true,
+      description: true,
       position: true,
       lessons: {
         orderBy: { position: "asc" },
@@ -106,6 +109,7 @@ export async function getCourse(): Promise<CourseOverview> {
   const shaped: ModuleSummary[] = modules.map((module) => ({
     id: module.id,
     title: module.title,
+    description: module.description,
     position: module.position,
     lessons: module.lessons.map((lesson) => {
       const settled = lesson.videoAsset?.status ?? null;

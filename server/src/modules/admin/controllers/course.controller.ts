@@ -14,7 +14,7 @@ import type {
   LessonIdParams,
   ModuleIdParams,
   RenameAttachmentInput,
-  RenameModuleInput,
+  UpdateModuleInput,
   ReorderInput,
   UpdateCourseInput,
   UpdateLessonInput,
@@ -32,7 +32,7 @@ import {
   lessonAcceptingFiles,
   removeFile,
   renameFile,
-  renameModule,
+  updateModule,
   reorder,
   setCoursePublished,
   updateLesson,
@@ -70,8 +70,8 @@ export const addModule: RequestHandler = async (req, res) => {
 
 export const editModule: RequestHandler = async (req, res) => {
   const { moduleId } = req.params as unknown as ModuleIdParams;
-  const input = req.body as RenameModuleInput;
-  res.json(await renameModule(moduleId, input, contextOf(req)));
+  const input = req.body as UpdateModuleInput;
+  res.json(await updateModule(moduleId, input, contextOf(req)));
 };
 
 export const dropModule: RequestHandler = async (req, res) => {

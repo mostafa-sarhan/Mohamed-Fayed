@@ -53,12 +53,3 @@ export type Lesson = {
 
 /** What comes back from saving a position or pressing the finish button. */
 export type Mark = { lastPositionSec: number; isCompleted: boolean };
-
-export type StudentPayment = {
-  id: string;
-  courseTitle: string;
-  amountCents: number;
-  currency: string;
-  provider: string;
-  paidAt: string;
-};

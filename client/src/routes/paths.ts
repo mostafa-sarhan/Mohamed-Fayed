@@ -19,7 +19,15 @@ export const PAGES = {
   home: "",
   login: "login",
   register: "register",
-  account: "account",
+  /**
+   * The course's own page: what is in it, three lessons to watch for
+   * nothing, and the price with the form to pay it.
+   *
+   * It is where every "Enrol now" and "Join the course" on the site leads,
+   * and where somebody who has just made an account comes back to. It is
+   * also what replaced the account page — see `RETIRED_PAGES` below.
+   */
+  course: "course",
   devices: "devices",
   forgotPassword: "forgot-password",
   resetPassword: "reset-password",
@@ -48,6 +56,37 @@ export const PAGES = {
   learn: "learn",
   comingSoon: "coming-soon",
 } as const;
+
+/**
+ * Addresses that were pages and are not any more.
+ *
+ * They are kept because they are *out there*: in emails already sent, in
+ * bookmarks, in replies to support. An address that once worked and now
+ * returns the home page is a small betrayal every time somebody follows it,
+ * so each of these is routed and sent somewhere that makes sense instead.
+ *
+ * They are deliberately not in `PAGES`: nothing may link to one, and keeping
+ * them out of that object is what makes that true rather than merely
+ * intended — `to("account")` does not compile.
+ *
+ * - **account** — the account page is gone. Everything that was on it now
+ *   lives where it is used: the sign-in details in the account menu, the
+ *   devices on their own screen, the progress inside the course itself. The
+ *   address goes to the course for a student who has it and to the course
+ *   page for everybody else.
+ */
+export const RETIRED_PAGES = {
+  account: "account",
+} as const;
+
+export type RetiredKey = keyof typeof RETIRED_PAGES;
+
+export const RETIRED_KEYS = Object.keys(RETIRED_PAGES) as RetiredKey[];
+
+/** "/ar/account" — a retired address, still routed so it can redirect. */
+export function retiredPath(lang: Lang, page: RetiredKey): string {
+  return `/${lang}/${RETIRED_PAGES[page]}`;
+}
 
 export type PageKey = keyof typeof PAGES;
 
@@ -86,8 +125,17 @@ export function swapLang(pathname: string, lang: Lang): string {
   return pathname === "/" ? `/${lang}` : `/${lang}${pathname}`;
 }
 
-/** The old addresses, which still arrive from emails already sent. */
-export const LEGACY_PATHS: string[] = PAGE_KEYS.map((key) => PAGES[key])
+/**
+ * The old addresses, which still arrive from emails already sent.
+ *
+ * The retired ones are in here too: "/account" with no language is exactly
+ * the kind of link an email sent last month carries, and it has to land
+ * somewhere deliberate rather than on the catch-all.
+ */
+export const LEGACY_PATHS: string[] = [
+  ...PAGE_KEYS.map((key) => PAGES[key]),
+  ...RETIRED_KEYS.map((key) => RETIRED_PAGES[key]),
+]
   .filter((segment): segment is Exclude<typeof segment, ""> => segment !== "")
   .map((segment) => `/${segment}`);
 
@@ -97,8 +145,8 @@ export const LEGACY_PATHS: string[] = PAGE_KEYS.map((key) => PAGES[key])
  * `safeNextPath` does the deciding and is left exactly as strict as it was:
  * `next` is attacker-controlled, and everything it refuses it still refuses.
  * This only puts a language in front of what comes back out, so a `next` from
- * an old email — "/account", with no language — lands on the Arabic or English
- * account page rather than on an address that no longer exists. A `next` that
+ * an old email — "/account", with no language — lands on a real address in
+ * one language or the other rather than on nothing at all. A `next` that
  * already names a language is kept as it is, and so is one into the dashboard.
  */
 export function localisedNext(lang: Lang, next: string | null | undefined): string {

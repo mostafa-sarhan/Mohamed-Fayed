@@ -29,6 +29,8 @@ export const common = {
 
   cancel: "Cancel",
   continue: "Continue",
+  /** The way out of a page that is not part of a journey. */
+  back: "Back",
   backToTop: "Back to top",
   comingSoon: {
     title: "Coming soon",

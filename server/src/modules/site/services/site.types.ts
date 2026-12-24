@@ -64,7 +64,20 @@ export type SiteSettingsView = {
   instapayHandle: string | null;
   replyTime: ReplyTimeChoice;
   isRegistrationOpen: boolean;
+  /** The owner's switch: whether they would like to take cards. */
   isCardPaymentOn: boolean;
+  /**
+   * Whether a card button may actually be drawn, which is a different
+   * question and not the owner's to answer.
+   *
+   * The switch above is a wish; this is the fact. A card button is offered
+   * only when the owner has asked for one **and** a provider is set up on the
+   * server — see `lib/payments/card-provider.ts`, which is the single place
+   * the payment stage connects. Read-only: the editor writes
+   * `isCardPaymentOn` and is shown this so it can say why nothing is live
+   * yet.
+   */
+  cardPaymentAvailable: boolean;
   isInstapayOn: boolean;
   socials: { platform: string; url: string; isVisible: boolean }[];
 };

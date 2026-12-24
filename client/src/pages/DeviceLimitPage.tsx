@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AUTH_HEADING_SMALL, AUTH_SUBHEADING } from "../components/auth/auth-text";
 import { AuthAction } from "../components/auth/AuthAction";
 import { DeviceCard, DevicePill } from "../components/auth/DeviceCard";
+import { DeviceList } from "../components/auth/DeviceList";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { InfoNote } from "../components/auth/InfoNote";
 import { describeDeviceError, isChallengeExpired } from "../features/auth/device-errors";
@@ -20,18 +21,29 @@ function isDeviceLimitState(value: unknown): value is DeviceLimitState {
 }
 
 /**
- * Where a sign-in lands when the account is already on two devices.
+ * The device screen, which is two screens sharing one address.
  *
- * Nothing is signed in at this point — the server refused — so everything the
- * page needs arrives in router state, and the right to act comes from the
- * short-lived challenge cookie the refusal set. Opening the URL directly
- * means neither is there, so it sends you back to sign in.
+ * **Arriving mid-sign-in**, because the account is already on two devices:
+ * nothing is signed in at this point — the server refused — so everything
+ * the page needs arrives in router state, and the right to act comes from
+ * the short-lived challenge cookie the refusal set. One of the two has to go
+ * before the sign-in can finish.
+ *
+ * **Opening it signed in**: the devices this account is on, and a way to
+ * sign one of them out. This used to be a section of the account page, and
+ * when that page went it would have gone with it — which would have taken
+ * away the one lever a student has if somebody else is on their account. It
+ * is the same subject and the same route, so it is here rather than at a new
+ * address nobody would guess either.
+ *
+ * Signed out and with no state, there is nothing to show and nothing to act
+ * with, so it sends you back to sign in.
  */
 export function DeviceLimitPage() {
   const { t, lang, locale } = useI18n();
   usePageTitle(t.devices.title);
 
-  const { resolveDevice } = useAuth();
+  const { resolveDevice, user, status } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { to } = useLinks();
@@ -45,6 +57,26 @@ export function DeviceLimitPage() {
   const state = location.state as unknown;
 
   if (!isDeviceLimitState(state)) {
+    // Still asking the server who this is: neither branch can be chosen yet,
+    // and bouncing to sign-in would throw out a signed-in student.
+    if (status === "loading") return null;
+
+    if (user !== null) {
+      return (
+        <>
+          <h1 id="devices-heading" className={AUTH_HEADING_SMALL}>
+            {t.devices.title}
+          </h1>
+          <DeviceList labelledBy="devices-heading" />
+          <p className="mt-6 text-center text-[14px] text-muted">
+            <Link to={to(user.isEnrolled ? "learn" : "course")} className="font-medium text-muted">
+              {t.common.back}
+            </Link>
+          </p>
+        </>
+      );
+    }
+
     return <Navigate to={to("login")} replace />;
   }
 

@@ -225,9 +225,12 @@ describe("the lesson list", () => {
   });
 
   it("says how far through each module the student is", async () => {
+    /* Numbered from 00, in the owner's order, exactly as the course page
+       numbers them — a student who learns the modules as 00–07 outside
+       should find 00–07 inside. */
     renderCourse("/en/learn/l2");
-    expect(await screen.findByText("Module 1, 1 of 2")).toBeInTheDocument();
-    expect(screen.getByText("Module 2, 0 of 1")).toBeInTheDocument();
+    expect(await screen.findByText("Module 00, 1 of 2")).toBeInTheDocument();
+    expect(screen.getByText("Module 01, 0 of 1")).toBeInTheDocument();
   });
 
   it("opens the module holding the lesson, and leaves the others shut", async () => {

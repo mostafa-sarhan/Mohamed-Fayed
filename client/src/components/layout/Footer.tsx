@@ -61,7 +61,7 @@ export function Footer() {
         { key: "faq", label: f.help.faq, to: section("faq") },
         { key: "contact", label: f.help.contact, to: section("faq") },
         /*
-         * "Sign in", or "My account" for somebody who already is.
+         * "Sign in", and nothing in its place for somebody who already is.
          *
          * The design points this at the pricing section, which is a slip in a
          * static mock-up: here it is the sign-in page, in this language. And
@@ -69,14 +69,18 @@ export function Footer() {
          * slip one step further on — the link worked, it just took them to a
          * page that redirected them straight back out.
          *
+         * It used to become "My account" for them. There is no account page
+         * any more, and the four things it offered are in the account menu at
+         * the top of this very page — so rather than point a second control
+         * at the same menu, the row is simply not drawn. A reader who is
+         * signed in loses nothing: the menu is in the bar on every screen.
+         *
          * While the session is still being read the sign-in wording stays:
          * it is what the great majority of readers want, and a label that
          * changes under them after the page has settled is worse than one
          * that was right all along.
          */
-        signedIn
-          ? { key: "account", label: t.nav.account.label, to: to("account") }
-          : { key: "signIn", label: f.help.signIn, to: to("login") },
+        ...(signedIn ? [] : [{ key: "signIn" as const, label: f.help.signIn, to: to("login") }]),
       ],
     },
     ...(legal.length > 0 ? [{ title: f.columns.legal, links: legal }] : []),
@@ -128,13 +132,14 @@ export function Footer() {
 }
 
 /**
- * The social row — or nothing, while none of the accounts has a real address.
+ * How to reach him — or nothing, while none of the ways has an address.
  *
- * Four grey circles that go nowhere would look like the real thing until
- * somebody pressed one, so an icon appears only once its link exists. The
- * addresses come from the owner's settings; config/site.ts holds the order
- * the row is drawn in, which the design chose and a new account should not
- * shuffle.
+ * Six grey circles that went nowhere would look like the real thing until
+ * somebody pressed one, so a mark appears only once its address exists. All
+ * six come from the dashboard Settings and nowhere else: WhatsApp and the
+ * email address from their own fields, Instagram, TikTok, YouTube and
+ * Facebook from the four link boxes. The order is the design's and lives
+ * beside the reading, in `use-site-settings`.
  */
 function Socials({ dict }: { dict: Dictionary }) {
   const live = useSocialLinks();
@@ -142,7 +147,10 @@ function Socials({ dict }: { dict: Dictionary }) {
   if (live.length === 0) return null;
 
   return (
-    <div className="mt-[26px] flex gap-2">
+    /* Wrapping, because the row is now as long as the owner makes it: six
+       ways of being reached at 46px each is wider than a 320px phone, and a
+       row that cannot wrap pushes the whole page sideways instead. */
+    <div className="mt-[26px] flex flex-wrap gap-2">
       {live.map((social) => (
         <a
           key={social.name}

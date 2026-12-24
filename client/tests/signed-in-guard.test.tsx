@@ -32,8 +32,15 @@ function open(address: string, user: Partial<typeof USER> = {}) {
   );
 
   function Where() {
-    const { pathname, state } = useLocation() as { pathname: string; state: unknown };
-    return <p>{`${pathname} ${JSON.stringify(state)}`}</p>;
+    // The hash as well as the path: where a visitor lands is now a section of
+    // the course page, and a probe that printed only the path would pass
+    // whether or not they arrived at the price.
+    const { pathname, hash, state } = useLocation() as {
+      pathname: string;
+      hash: string;
+      state: unknown;
+    };
+    return <p>{`${pathname}${hash} ${JSON.stringify(state)}`}</p>;
   }
 
   render(
@@ -61,8 +68,8 @@ afterEach(() => {
 
 describe("somebody signed in, on a page for signing in", () => {
   it("goes to confirm a new address, and keeps where they were going", async () => {
-    open("/ar/register?next=%2Far%2Faccount", { emailVerified: false });
-    expect(await screen.findByText('/ar/confirm-email {"next":"/ar/account"}')).toBeVisible();
+    open("/ar/register?next=%2Far%2Fdevices", { emailVerified: false });
+    expect(await screen.findByText('/ar/confirm-email {"next":"/ar/devices"}')).toBeVisible();
   });
 
   it("goes to the course when they have it", async () => {
@@ -70,9 +77,12 @@ describe("somebody signed in, on a page for signing in", () => {
     expect(await screen.findByText("/ar/learn null")).toBeVisible();
   });
 
-  it("goes to their account when they do not", async () => {
+  it("goes to the price when they do not", async () => {
+    // The same `afterSignIn` the forms use, so this guard cannot drift from
+    // them: a signed-in visitor on a sign-in page lands where somebody who
+    // has just signed in lands, which is the payment section.
     open("/ar/login");
-    expect(await screen.findByText("/ar/account null")).toBeVisible();
+    expect(await screen.findByText("/ar/course#pay null")).toBeVisible();
   });
 
   it("does not go round in a circle", async () => {

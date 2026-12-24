@@ -111,7 +111,9 @@ export function CourseModuleCard({
         {/* Rename used to sit here as a link. It is a menu now because the
             card needs somewhere to put Delete module, and a second link
             beside the first reads as two equal actions when one of them
-            throws the module away. */}
+            throws the module away. It says Edit rather than Rename because
+            the same dialog now holds the sentence shown under the module on
+            the course page. */}
         <RowMenu label={`More for ${module.title}`}>
           {(close) => (
             <>
@@ -121,7 +123,7 @@ export function CourseModuleCard({
                   onRename();
                 }}
               >
-                Rename
+                Edit
               </RowMenuItem>
               <RowMenuItem
                 danger

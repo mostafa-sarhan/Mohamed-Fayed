@@ -75,12 +75,40 @@ export const RATE_LIMITS = {
   videoKeyPerUser: { limit: 100, windowMs: QUARTER_HOUR },
 
   /**
+   * The free lesson's key, per address.
+   *
+   * Nobody has signed in on the course page, so the address is the only
+   * subject there is — and on Egyptian mobile networks an address is a
+   * carrier, not a person. The number therefore answers "is something
+   * flooding us", not "is this one visitor greedy": three free lessons, a
+   * key apiece, a few re-watches and a reload or two is perhaps a dozen
+   * requests per visitor, so six hundred leaves room for fifty people
+   * watching at once behind one NAT and still stops a script walking the
+   * course.
+   */
+  freeVideoKeyPerIp: { limit: 600, windowMs: QUARTER_HOUR },
+
+  /**
    * Per user. A student checks a coupon a handful of times; thirty in a
    * quarter of an hour is somebody working through a list of guesses. The
    * answer is the same for every code that does not work, so there is
    * nothing to learn from one try — this is what stops ten thousand of them.
    */
   checkoutQuotePerUser: { limit: 30, windowMs: QUARTER_HOUR },
+
+  /**
+   * Coupon guesses from somebody with no account.
+   *
+   * A visitor may now try a code before signing up, which is the right thing
+   * for them and a new thing to guard: there is no account to spend, so the
+   * per-user limit above never applies. Counted per address instead, and set
+   * for a shared one — a carrier NAT carries thousands of people, any number
+   * of whom may be typing the code from a story on the same evening. Two
+   * hundred in a quarter of an hour is far above that and far below what
+   * mapping the coupon table would take, especially as every failure answers
+   * exactly the same thing.
+   */
+  checkoutQuotePerIp: { limit: 200, windowMs: QUARTER_HOUR },
 
   /**
    * Per session. A tab refreshes about every fifteen minutes; several tabs or
@@ -314,6 +342,18 @@ export const videoKeyLimiter = makeLimiter(RATE_LIMITS.videoKeyPerUser, (req) =>
 );
 
 /**
+ * The free lesson's key, counted per address.
+ *
+ * No `rateSubject` and no guard in front: there is nobody to identify. As
+ * with the student's limiter, nothing about the lesson goes into the bucket
+ * name — a limiter's key lives in memory and in nothing's log, but the habit
+ * of never writing a lesson id next to the word "key" is worth keeping.
+ */
+export const freeVideoKeyLimiter = makeLimiter(RATE_LIMITS.freeVideoKeyPerIp, (req) =>
+  `freekey:${ipKey(req)}`,
+);
+
+/**
  * Coupon guesses, counted per student.
  *
  * `identifyAuthUser` sets the subject, so this is mounted after `requireAuth`.
@@ -323,6 +363,19 @@ export const videoKeyLimiter = makeLimiter(RATE_LIMITS.videoKeyPerUser, (req) =>
  */
 export const checkoutQuoteLimiter = makeLimiter(RATE_LIMITS.checkoutQuotePerUser, (req) =>
   req.rateSubject === undefined ? undefined : `quote:${req.rateSubject}`,
+);
+
+/**
+ * The same route, counted per address, for the visitor who has no account.
+ *
+ * Both limiters are mounted, and each skips what the other counts: a signed-in
+ * student is counted per account by the one above and would otherwise share a
+ * carrier's bucket with thousands of strangers, while a visitor has no account
+ * to be counted by. `identifyOptionalAuthUser` is what sets them apart, and it
+ * is why this one asks for the subject to be *absent*.
+ */
+export const checkoutQuoteIpLimiter = makeLimiter(RATE_LIMITS.checkoutQuotePerIp, (req) =>
+  req.rateSubject === undefined ? `quote:${ipKey(req)}` : undefined,
 );
 
 /* -- the email limiters --------------------------------------------------- */
