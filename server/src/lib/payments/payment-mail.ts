@@ -39,12 +39,12 @@ function learnUrl(lang: MailLang): string {
  *
  * Falls back to the site itself when the owner has not set a number: a
  * message telling somebody to get in touch has to point somewhere, and a
- * broken `wa.me/` link pointing at nothing is worse than the course page.
+ * broken `wa.me/` link pointing at nothing is worse than the join page.
  */
 async function whatsappUrl(lang: MailLang): Promise<string> {
   const settings = await prisma.siteSettings.findFirst({ select: { whatsappNumber: true } });
   const number = settings?.whatsappNumber?.replace(/[^\d]/gu, "") ?? "";
-  if (number === "") return `${env.CLIENT_ORIGIN}/${lang}/course`;
+  if (number === "") return `${env.CLIENT_ORIGIN}/${lang}/join`;
   return `https://wa.me/${number}`;
 }
 

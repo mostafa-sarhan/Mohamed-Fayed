@@ -1,5 +1,3 @@
-import cookieParser from "cookie-parser";
-import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
@@ -34,15 +32,9 @@ import {
   verifyEmailUrl,
 } from "../src/lib/mail/mail-templates.js";
 import { maskEmail, redactEmails } from "../src/lib/mail/mailer.js";
-import { errorHandler } from "../src/middlewares/error-handler.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
-import { requireAuth } from "../src/middlewares/require-auth.js";
-import { requireVerifiedEmail } from "../src/middlewares/require-verified-email.js";
 import {
   clearFakeMailer,
-  cookieHeader,
-  cookieValue,
-  errorOf,
   resetDatabase,
   settleEmail,
   useFakeMailer,
@@ -834,52 +826,5 @@ describe("the test run", () => {
     // in .env: in test the default mailer discards.
     expect(env.NODE_ENV).toBe("test");
     expect(MAIL_TO_CONSOLE).toBe(false);
-  });
-});
-
-describe("requireVerifiedEmail", () => {
-  /** The guard on a route of its own; nothing in the app mounts it yet. */
-  const guarded = express();
-  guarded.use(cookieParser());
-  guarded.get("/guarded", requireAuth, requireVerifiedEmail, (_req, res) => {
-    res.json({ ok: true });
-  });
-  guarded.use(errorHandler);
-
-  async function signUp(): Promise<string> {
-    const res = await request(app)
-      .post("/api/auth/register")
-      .send({ email: "sara@example.com", password: VALID_PASSWORD });
-    await settleEmail();
-    return cookieValue(res, "at") ?? "";
-  }
-
-  it("refuses an account whose address is not confirmed", async () => {
-    useFakeMailer();
-    const at = await signUp();
-
-    const res = await request(guarded).get("/guarded").set("Cookie", cookieHeader({ at }));
-
-    expect(res.status).toBe(403);
-    expect(errorOf(res).code).toBe("EMAIL_NOT_VERIFIED");
-  });
-
-  it("lets them through the moment the address is confirmed", async () => {
-    const mail = useFakeMailer();
-    const at = await signUp();
-
-    await request(app).post("/api/auth/verify-email").send({ token: mail.token() });
-
-    // Same access token as before: the guard reads the database, so confirming
-    // takes effect now rather than in fifteen minutes.
-    const res = await request(guarded).get("/guarded").set("Cookie", cookieHeader({ at }));
-
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
-  });
-
-  it("refuses anyone with no session", async () => {
-    const res = await request(guarded).get("/guarded");
-    expect(res.status).toBe(401);
   });
 });

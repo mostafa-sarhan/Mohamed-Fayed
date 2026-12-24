@@ -182,6 +182,13 @@ export const RATE_LIMITS = {
   resendVerificationPerUser: { limit: 3, windowMs: HOUR },
 
   /**
+   * Per user, for correcting an unconfirmed address. It checks a password, so
+   * it is as tight as signing in; it also sends a letter to an address the
+   * person types, which `emailSendPerEmail` counts beside it.
+   */
+  changeEmailPerUser: { limit: 5, windowMs: QUARTER_HOUR },
+
+  /**
    * Per IP, for spending a reset token. Not about guessing — a token is 32
    * random bytes and nobody is finding one — but about argon2: every attempt
    * hashes a password, which costs 19 MiB and ~50 ms whatever the token turns
@@ -417,6 +424,11 @@ export const emailSendEmailLimiter = makeLimiter(RATE_LIMITS.emailSendPerEmail, 
 export const resendVerificationLimiter = makeLimiter(
   RATE_LIMITS.resendVerificationPerUser,
   (req) => (req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`),
+);
+
+/** Counts per signed-in user, like the one above. */
+export const changeEmailLimiter = makeLimiter(RATE_LIMITS.changeEmailPerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`,
 );
 
 export const passwordResetIpLimiter = makeLimiter(RATE_LIMITS.passwordResetPerIp, ipKey);

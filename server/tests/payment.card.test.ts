@@ -193,12 +193,14 @@ describe("what the route will not accept", () => {
     expect(fake.requests[0]?.amountCents).toBe(250_000);
   });
 
-  it("refuses somebody who has not confirmed their email", async () => {
+  it("does not wait for the confirmation email", async () => {
     await aCourse();
     const { user, cookies } = await aStudent({ verified: false });
 
     const res = await request(app).post("/api/checkout/card").set("Cookie", cookies).send({});
-    expect(res.status).toBe(403);
+
+    expect(res.status).toBe(200);
+    // Started, and only that: the address is not proof of payment either.
     await nothingWasSold(user.id);
   });
 
@@ -407,13 +409,13 @@ describe("the last place and the last coupon", () => {
     // interleave, so going through HTTP would test the wrong thing.
     const results = await Promise.allSettled([
       startCardCheckout(
-        { id: one.user.id, email: one.user.email, status: one.user.status, emailVerifiedAt: one.user.emailVerifiedAt },
+        { id: one.user.id, email: one.user.email, status: one.user.status },
         null,
         "ar",
         {},
       ),
       startCardCheckout(
-        { id: two.user.id, email: two.user.email, status: two.user.status, emailVerifiedAt: two.user.emailVerifiedAt },
+        { id: two.user.id, email: two.user.email, status: two.user.status },
         null,
         "ar",
         {},
@@ -469,13 +471,13 @@ describe("the last place and the last coupon", () => {
 
     const results = await Promise.allSettled([
       startCardCheckout(
-        { id: one.user.id, email: one.user.email, status: one.user.status, emailVerifiedAt: one.user.emailVerifiedAt },
+        { id: one.user.id, email: one.user.email, status: one.user.status },
         "LAST1",
         "ar",
         {},
       ),
       startCardCheckout(
-        { id: two.user.id, email: two.user.email, status: two.user.status, emailVerifiedAt: two.user.emailVerifiedAt },
+        { id: two.user.id, email: two.user.email, status: two.user.status },
         "LAST1",
         "ar",
         {},

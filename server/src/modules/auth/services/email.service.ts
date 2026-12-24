@@ -1,8 +1,14 @@
-import { EmailTokenPurpose, Role, type User, UserStatus } from "@prisma/client";
+import { EmailTokenPurpose, Prisma, Role, type User, UserStatus } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
 import { afterResponse } from "../../../lib/after-response.js";
 import { writeAuditLog } from "../../../lib/audit.js";
-import { consumeEmailToken, issueEmailToken, tokenInvalid } from "../../../lib/auth/email-tokens.js";
+import {
+  consumeEmailToken,
+  findUsableEmailToken,
+  issueEmailTokenTo,
+  revokeEmailTokens,
+  tokenInvalid,
+} from "../../../lib/auth/email-tokens.js";
 import type { MailLang } from "../../../lib/mail/mail-language.js";
 import {
   confirmEmailMessage,
@@ -11,8 +17,10 @@ import {
   verifyEmailUrl,
 } from "../../../lib/mail/mail-templates.js";
 import { sendQuietly } from "../../../lib/mail/mailer.js";
-import { hashPassword } from "../../../lib/auth/password.js";
-import type { AuthContext } from "./auth/index.js";
+import { hashPassword, verifyPassword } from "../../../lib/auth/password.js";
+import { AppError } from "../../../utils/app-error.js";
+import type { ChangeEmailInput } from "../schemas/email.schema.js";
+import { type AuthContext, currentUser } from "./auth/index.js";
 
 /**
  * Confirming an address, and getting back into an account.
@@ -47,12 +55,31 @@ const OK: OkResult = { ok: true };
  */
 export function sendVerificationEmail(user: User, lang: MailLang): void {
   afterResponse("verification-email", async () => {
-    const token = await issueEmailToken(user.id, EmailTokenPurpose.VERIFY_EMAIL);
+    const token = await issueEmailTokenTo(user, EmailTokenPurpose.VERIFY_EMAIL);
+    if (token === null) return;
     await sendQuietly(
       "confirm-email",
       confirmEmailMessage(user.email, { lang, url: verifyEmailUrl(token, lang) }),
     );
   });
+}
+
+/**
+ * The account a link was sent to, read *before* the link is spent.
+ *
+ * An unconfirmed address can be corrected, and correcting it kills every link
+ * that was sent to the old one. So an account read while its link is still
+ * alive carries the address that link went to, and writing the confirmation
+ * with that address in the `where` is what stops a letter to one inbox from
+ * confirming another — even when the two requests land together.
+ */
+async function holderOf(token: string, purpose: EmailTokenPurpose): Promise<User> {
+  const { userId } = await findUsableEmailToken(token, purpose);
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  // The account was deleted between the send and the click. Nothing to
+  // confirm, and nothing worth saying about it.
+  if (!user) throw tokenInvalid();
+  return user;
 }
 
 /* -- POST /api/auth/verify-email ------------------------------------------ */
@@ -74,19 +101,17 @@ export type VerifyEmailResult = { ok: true; email: string };
  * second time.
  */
 export async function verifyEmail(token: string, context: AuthContext): Promise<VerifyEmailResult> {
-  const { userId } = await consumeEmailToken(token, EmailTokenPurpose.VERIFY_EMAIL);
-
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  // The account was deleted between the send and the click. Nothing to
-  // confirm, and nothing worth saying about it.
-  if (!user) throw tokenInvalid();
+  const user = await holderOf(token, EmailTokenPurpose.VERIFY_EMAIL);
+  await consumeEmailToken(token, EmailTokenPurpose.VERIFY_EMAIL);
 
   if (user.emailVerifiedAt !== null) return { ok: true, email: user.email };
 
-  await prisma.user.update({
-    where: { id: user.id },
+  // The address the letter went to, and no other: see `holderOf`.
+  const confirmed = await prisma.user.updateMany({
+    where: { id: user.id, email: user.email },
     data: { emailVerifiedAt: new Date() },
   });
+  if (confirmed.count === 0) throw tokenInvalid();
 
   await writeAuditLog({
     action: "auth.email_verified",
@@ -118,6 +143,82 @@ export async function resendVerification(userId: string, lang: MailLang): Promis
   }
 
   return OK;
+}
+
+/* -- POST /api/auth/change-email ------------------------------------------ */
+
+/**
+ * Corrects the address on an account nobody has confirmed yet.
+ *
+ * Paying no longer waits for the confirmation, so a mistyped address is one
+ * somebody can now have bought the course on. This is the way out of it, and
+ * it is a narrow one:
+ *
+ * - **Only while the address is unconfirmed.** A confirmed address is proof
+ *   of who owns the account; moving it is a different question with a
+ *   different answer, and it is not asked here.
+ * - **The password again**, although he is signed in. Whoever controls the
+ *   address controls the account, and a phone left on a table is signed in.
+ * - **An address somebody else has is refused**, in the words sign-up uses.
+ * - **Every link already sent dies in the same transaction.** One of them is
+ *   sitting in a stranger's inbox: the confirmation would prove the new
+ *   address for him, and a password reset would hand him the account.
+ */
+export async function changeUnconfirmedEmail(
+  userId: string,
+  input: ChangeEmailInput,
+  context: AuthContext,
+  lang: MailLang,
+): Promise<Awaited<ReturnType<typeof currentUser>>> {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+
+  if (user.emailVerifiedAt !== null || user.role === Role.OWNER || user.passwordHash === null) {
+    throw alreadyConfirmed();
+  }
+
+  /* 403 and not 401: a 401 tells the browser its session has ended, and it
+     has not — the person mistyped a password. */
+  if (!(await verifyPassword(user.passwordHash, input.password))) {
+    throw new AppError(403, "WRONG_PASSWORD", "That password is not right.");
+  }
+
+  if (input.email === user.email) return currentUser(user.id);
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      const moved = await tx.user.updateMany({
+        // Confirmed in another tab a moment ago is confirmed.
+        where: { id: user.id, email: user.email, emailVerifiedAt: null },
+        data: { email: input.email },
+      });
+      if (moved.count === 0) throw alreadyConfirmed();
+
+      await revokeEmailTokens(tx, user.id, EmailTokenPurpose.VERIFY_EMAIL);
+      await revokeEmailTokens(tx, user.id, EmailTokenPurpose.RESET_PASSWORD);
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError(409, "EMAIL_TAKEN", "An account with this email already exists.");
+    }
+    throw error;
+  }
+
+  await writeAuditLog({
+    action: "auth.email_changed",
+    actorId: user.id,
+    targetType: "User",
+    targetId: user.id,
+    meta: { from: user.email, to: input.email },
+    origin: context.origin,
+  });
+
+  sendVerificationEmail({ ...user, email: input.email }, lang);
+
+  return currentUser(user.id);
+}
+
+function alreadyConfirmed(): AppError {
+  return new AppError(409, "EMAIL_ALREADY_CONFIRMED", "This email address is already confirmed.");
 }
 
 /* -- POST /api/auth/forgot-password --------------------------------------- */
@@ -155,7 +256,8 @@ export async function forgotPassword(email: string, lang: MailLang): Promise<OkR
   afterResponse("password-reset-email", async () => {
     if (!user || !mayReceiveResetLink(user)) return;
 
-    const token = await issueEmailToken(user.id, EmailTokenPurpose.RESET_PASSWORD);
+    const token = await issueEmailTokenTo(user, EmailTokenPurpose.RESET_PASSWORD);
+    if (token === null) return;
     await sendQuietly(
       "reset-password",
       resetPasswordMessage(user.email, { lang, url: resetPasswordUrl(token, lang) }),
@@ -189,10 +291,8 @@ export async function resetPassword(
   password: string,
   context: AuthContext,
 ): Promise<OkResult> {
-  const { userId } = await consumeEmailToken(token, EmailTokenPurpose.RESET_PASSWORD);
-
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) throw tokenInvalid();
+  const user = await holderOf(token, EmailTokenPurpose.RESET_PASSWORD);
+  await consumeEmailToken(token, EmailTokenPurpose.RESET_PASSWORD);
 
   // Belt and braces: the owner is never sent one of these, so a token for that
   // account should not exist. If one somehow does, it is not a way in.
@@ -204,14 +304,15 @@ export async function resetPassword(
   const now = new Date();
 
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({
-      where: { id: user.id },
+    const changed = await tx.user.updateMany({
+      where: { id: user.id, email: user.email },
       data: {
         passwordHash,
         // They proved the inbox by following the link.
         ...(user.emailVerifiedAt === null ? { emailVerifiedAt: now } : {}),
       },
     });
+    if (changed.count === 0) throw tokenInvalid();
 
     await tx.session.updateMany({
       where: { userId: user.id, revokedAt: null },

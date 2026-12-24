@@ -33,10 +33,8 @@ export const publicOffer: RequestHandler = async (_req, res) => {
 /**
  * What this student would pay, with the code they typed.
  *
- * Signed in and with a confirmed email — both enforced on the route, by
- * `requireAuth` and `requireVerifiedEmail` — because a quote is the step
- * before a payment and an unconfirmed address cannot be sent a receipt. A code that
- * does not work is not an error — the answer is the price without it, and
+ * Open to a visitor: somebody tries a code before deciding whether to buy, so
+ * before there is any reason to have an account. A code that does not work is not an error — the answer is the price without it, and
  * `couponApplied: false`. One shape for every outcome, so nobody can map the
  * coupons by reading the refusals.
  */

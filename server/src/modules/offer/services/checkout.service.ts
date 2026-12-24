@@ -35,21 +35,19 @@ export type Buyer = {
   id: string;
   email: string;
   status: UserStatus;
-  emailVerifiedAt: Date | null;
 };
 
 /**
  * The buyer, read fresh from the database.
  *
  * Read here rather than taken from the guard's context, which carries only
- * ids: a suspension or an email confirmation that happened a moment ago has
- * to count, and the one request where that matters is the one that takes
- * money.
+ * ids: a suspension or a corrected address from a moment ago has to count,
+ * and the one request where that matters is the one that takes money.
  */
 export async function buyerById(userId: string): Promise<Buyer> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, status: true, emailVerifiedAt: true },
+    select: { id: true, email: true, status: true },
   });
   if (user === null) throw new AppError(401, "UNAUTHENTICATED", "Sign in first.");
   return user;
@@ -75,9 +73,6 @@ export type AgreedPrice = {
 async function agreePrice(buyer: Buyer, code: string | null): Promise<AgreedPrice> {
   if (buyer.status === UserStatus.SUSPENDED) {
     throw new AppError(403, "ACCOUNT_SUSPENDED", "This account cannot buy the course.");
-  }
-  if (buyer.emailVerifiedAt === null) {
-    throw new AppError(403, "EMAIL_NOT_VERIFIED", "Confirm your email address first.");
   }
 
   const offer = await currentOffer();

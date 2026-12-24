@@ -24,6 +24,18 @@ const email = z.string().trim().toLowerCase().pipe(z.email("Enter a valid email 
 export const verifyEmailSchema = z.strictObject({ token });
 export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
 
+/**
+ * Correcting an address nobody has confirmed yet.
+ *
+ * The password has no length rule: it is being checked, not chosen, and a
+ * complaint about its length would only be a second way of saying "wrong".
+ */
+export const changeEmailSchema = z.strictObject({
+  email,
+  password: z.string().min(1, "Enter your password.").max(128),
+});
+export type ChangeEmailInput = z.infer<typeof changeEmailSchema>;
+
 export const forgotPasswordSchema = z.strictObject({ email });
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 

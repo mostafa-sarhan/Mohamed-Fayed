@@ -16,7 +16,6 @@ import {
 } from "../../middlewares/rate-limit.js";
 import { identifyOptionalAuthUser } from "../../middlewares/rate-subject.js";
 import { requireAuth } from "../../middlewares/require-auth.js";
-import { requireVerifiedEmail } from "../../middlewares/require-verified-email.js";
 import { validate } from "../../middlewares/validate.js";
 import * as checkoutController from "./controllers/checkout.controller.js";
 import * as offerController from "./controllers/offer.controller.js";
@@ -47,11 +46,6 @@ offerRoutes.get("/", offerController.publicOffer);
  * route here has ever accepted an amount, so a quote is a statement about the
  * price and not a step towards paying one.
  *
- * `requireVerifiedEmail` went with the sign-in requirement, and had to: it
- * guarded the step before a payment, and this is no longer that step. The
- * confirmed address is still proved where it is actually needed, at the point
- * a payment is taken.
- *
  * Counted twice over: per account for a student, per address for a visitor.
  * See the two limiters, which divide the traffic rather than doubling up.
  */
@@ -70,12 +64,17 @@ checkoutRoutes.post(
 /*
  * The two routes that start a payment, and the one the return page asks.
  *
- * `requireAuth` and `requireVerifiedEmail` both, and the service checks the
- * same two facts again from the database. That is not belt and braces for its
- * own sake: the guard proves who is asking, and the service's own read is
- * what makes a suspension applied one second ago count against a request that
- * was already in flight. Money is the one place that distinction is worth the
- * second query.
+ * `requireAuth`, and the service reads the account again from the database.
+ * That is not belt and braces for its own sake: the guard proves who is
+ * asking, and the service's own read is what makes a suspension applied one
+ * second ago count against a request that was already in flight. Money is the
+ * one place that distinction is worth the second query.
+ *
+ * **A confirmed address is not asked for.** It used to be, and it sent
+ * somebody with his card in his hand to go and look for an email. The join
+ * page shows him the address before he pays, he can correct it until it is
+ * confirmed (POST /api/auth/change-email), and the page after the payment
+ * asks him to confirm it.
  *
  * Neither route accepts an amount. See `checkout.schema.ts` for the `.strict()`
  * that turns an attempt to send one into a 400 rather than a silent drop.
@@ -83,7 +82,6 @@ checkoutRoutes.post(
 checkoutRoutes.post(
   "/card",
   requireAuth,
-  requireVerifiedEmail,
   checkoutStartLimiter,
   validate({ body: cardCheckoutSchema }),
   checkoutController.card,
@@ -92,7 +90,6 @@ checkoutRoutes.post(
 checkoutRoutes.post(
   "/instapay",
   requireAuth,
-  requireVerifiedEmail,
   checkoutStartLimiter,
   validate({ body: instapayCheckoutSchema }),
   checkoutController.instapay,
