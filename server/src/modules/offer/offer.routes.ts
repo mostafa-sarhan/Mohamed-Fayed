@@ -110,3 +110,6 @@ checkoutRoutes.get(
   requireAuth,
   checkoutController.paymentStatus,
 );
+
+/** The transfer this student is waiting on, for the course page. */
+checkoutRoutes.get("/waiting", requireAuth, checkoutController.waiting);

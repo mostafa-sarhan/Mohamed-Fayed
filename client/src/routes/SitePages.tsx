@@ -6,6 +6,7 @@ import { RedirectIfAuthenticated } from "../features/auth/RedirectIfAuthenticate
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { ComingSoon } from "../pages/ComingSoon";
 import { ContentPage } from "../pages/ContentPage";
+import { PaymentPage } from "../pages/PaymentPage";
 import { CoursePage } from "../pages/CoursePage";
 import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
 import { DeviceLimitPage } from "../pages/DeviceLimitPage";
@@ -71,6 +72,13 @@ export function SitePages({ open }: { open: boolean }) {
          * server, which this page never asks for a film.
          */}
         <Route path={PAGES.content} element={<ContentPage />} />
+      {/*
+        The session id is a parameter, so this is one route rather than an
+        entry per payment. Mounted here with the rest so it keeps the site's
+        header and footer: somebody whose payment failed needs a way out of
+        this page, and the footer is it.
+      */}
+      <Route path={`${PAGES.payment}/:sessionId`} element={<PaymentPage />} />
 
         {/*
          * The three policies: public, no guard, and inside the ordinary site

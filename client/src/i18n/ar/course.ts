@@ -159,13 +159,21 @@ export const course = {
 
     noPrice: "السعر لسه مش متحدد.",
 
-    whatsapp: (amount: string, email: string, code: string | null) =>
+    whatsapp: (amount: string, email: string, code: string | null, order: string) =>
       [
         "السلام عليكم، عايز أشترك في الكورس.",
+        `رقم الطلب: ${order}`,
         `المبلغ: ${amount}`,
         `الإيميل: ${email}`,
         ...(code === null ? [] : [`كود الخصم: ${code}`]),
       ].join("\n"),
+    waiting: {
+      heading: "تحويلك وصلنا.",
+      detail: (order: string) =>
+        `بنراجعه على الحساب. رقم الطلب ${order}. ` +
+        "هيوصلك إيميل أول ما الكورس يفتح.",
+      again: "افتح واتساب تاني",
+    },
   },
 
   bar: {

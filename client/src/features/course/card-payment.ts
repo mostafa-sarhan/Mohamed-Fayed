@@ -5,34 +5,40 @@
  *   `server/src/lib/payments/card-provider.ts` is its other half: that one
  *   decides whether a card may be offered at all, this one is what happens
  *   when somebody chooses it and presses the button.
- *
- *   When a provider is chosen, the body of `startCardPayment` becomes the
- *   call that opens its checkout — and nothing else on the course page
- *   changes, because the button already comes here and the price it is about
- *   to charge already comes from the server.
  * ═══════════════════════════════════════════════════════════════════════════
  *
- * **No provider is called today, and the button cannot be reached today.**
- * The card option is only drawn when the server reports it available, and
- * the server reports it available only when a provider is set up — which it
- * is not. So this is a seam, kept honest by being typed and called rather
- * than described in a comment somewhere.
+ * Now filled in, and the two rules it was written under still hold — they are
+ * the reason it looks the way it does:
  *
- * Two rules for whoever fills it in:
- *
- * 1. **The amount is not a parameter here, and must not become one.** What
- *    is charged is decided by the server from the coupon code, at the moment
- *    of charging. Passing an amount from the browser into a provider call is
- *    how a course gets sold for one pound.
+ * 1. **The amount is not a parameter here, and has not become one.** What is
+ *    charged is decided by the server from the coupon code, at the moment of
+ *    charging. The body this sends is a code and a language. The server's
+ *    schema is `.strict()`, so an amount added here later would be a 422
+ *    rather than a sale.
  * 2. **It returns a promise and may reject.** The button shows its spinner
- *    until this settles and says so plainly if it fails. It must not leave
- *    somebody looking at a spinner because a provider never answered.
+ *    until this settles and says so plainly if it fails.
+ *
+ * What it does *not* do is decide anything. It asks the server to start a
+ * payment and hands back the address the server vouched for — the server has
+ * already checked that address is https on XPay's own host, because a
+ * redirect target is the one field that turns a compromised provider answer
+ * into our students landing on somebody else's payment page.
  */
+
+import { apiRequest } from "../../lib/api";
 
 /** What the page knows about the attempt. Never an amount. */
 export type CardPayment = {
   /** The code the server accepted, so the charge can be made with it. */
   couponCode: string | null;
+  /** Which language XPay's own page should be in. */
+  lang: "ar" | "en";
+};
+
+/** What the server answers: where to go, and the number to quote. */
+export type CardStarted = {
+  url: string;
+  orderNumber: number;
 };
 
 export class CardNotReady extends Error {
@@ -42,8 +48,25 @@ export class CardNotReady extends Error {
   }
 }
 
-export function startCardPayment(payment: CardPayment): Promise<never> {
-  // ── The next stage replaces the body, and only the body. ────────────────
-  void payment;
-  return Promise.reject(new CardNotReady());
+/**
+ * Starts a card payment and sends the browser to XPay.
+ *
+ * The navigation is a plain assignment rather than a new tab. A payment is
+ * not a side errand: the student should come back to the return page in the
+ * same tab they left from, with their history intact, and a popup blocker
+ * must not be able to swallow the one step that takes the money.
+ */
+export async function startCardPayment(payment: CardPayment): Promise<void> {
+  const started = await apiRequest<CardStarted>("/checkout/card", {
+    method: "POST",
+    body: { code: payment.couponCode, lang: payment.lang },
+  });
+
+  if (typeof started.url !== "string" || !started.url.startsWith("https://")) {
+    // The server vouches for this address; this is the belt to that braces.
+    // Never navigate to something we were handed and cannot recognise.
+    throw new CardNotReady();
+  }
+
+  window.location.assign(started.url);
 }

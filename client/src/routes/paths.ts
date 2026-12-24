@@ -66,6 +66,20 @@ export const PAGES = {
    */
   learn: "learn",
   /**
+   * Where XPay sends a student back to, with the session id after it.
+   *
+   * Its own address and not a state on the course page, because it is a
+   * place somebody *arrives* at from another site, reloads, and may sit on
+   * for a minute while a webhook catches up. A state inside the course page
+   * would be gone the moment they refreshed, which is precisely what a person
+   * does when a payment page seems to be taking too long.
+   *
+   * The segment is the prefix; the session id is appended by
+   * `paymentHref` in features/course. Noindex, like every page that is about
+   * one person rather than about the course.
+   */
+  payment: "payment",
+  /**
    * The three policies. Public, and linked from the footer, the sign-up line
    * and each other — so they are addresses people paste and support replies
    * carry, and the segments stay English in both languages like the rest.

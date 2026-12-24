@@ -81,6 +81,15 @@ const PRIVATE_SEGMENTS = [
   "verify-email",
   "confirm-email",
   "learn",
+  /*
+   * The return page a student lands on from XPay.
+   *
+   * One address per payment, each about one person and useful to nobody
+   * else. Worth saving the visit even though the page asks for `noindex`
+   * once it is open: a crawler that followed one would be asking our server
+   * about a stranger's payment, and would be told nothing, repeatedly.
+   */
+  "payment",
   "coming-soon",
 ] as const;
 

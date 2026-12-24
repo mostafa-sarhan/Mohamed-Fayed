@@ -7,6 +7,8 @@ import { useAuth } from "../auth/useAuth";
 import { payHref } from "../auth/destinations";
 import { useOffer } from "../offer/useOffer";
 import { startCardPayment } from "./card-payment";
+import { askToTransfer } from "./instapay";
+import { useWaitingTransfer } from "./use-waiting-transfer";
 import type { PayMethod } from "./checkout-memory";
 import type { Coupon } from "./use-coupon";
 import type { PaySettings } from "./use-pay-settings";
@@ -46,6 +48,25 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
   const [trouble, setTrouble] = useState(false);
   /** The last press found a different price, and is waiting for another. */
   const [changed, setChanged] = useState(false);
+  /**
+   * The order number of a transfer this student has said they sent.
+   *
+   * Held here rather than fetched, because it is about this visit: the page
+   * said "open WhatsApp", they did, and until they reload the honest thing
+   * to show is that the owner has it. On a reload the course page learns it
+   * from the server instead.
+   */
+  const [waiting, setWaiting] = useState<number | null>(null);
+
+  /*
+   * A transfer already waiting, from a visit before this one.
+   *
+   * Asked only when somebody is signed in. Once it answers, it is what the
+   * section shows — unless this visit has just made one, which `waiting`
+   * holds and takes precedence over, because it is newer.
+   */
+  const already = useWaitingTransfer(user !== null && settings.instapay);
+  const waitingOrder = waiting ?? already.transfer?.orderNumber ?? null;
 
   /*
    * Which ways are on, and which one is chosen.
@@ -172,17 +193,43 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
         }
 
         if (method === "instapay") {
+          /*
+           * The waiting payment is created *before* WhatsApp opens.
+           *
+           * That order matters. The order number is the only thing the owner
+           * can match a bank statement against, so it has to exist and be in
+           * the message — opening WhatsApp first would mean a student sends
+           * "I have paid" quoting a number the server has never heard of.
+           *
+           * The figures in the message are the ones the server just answered
+           * with, not the ones the page was showing.
+           */
+          const asked = await askToTransfer(fresh.couponCode, lang);
+
           openWhatsApp(settings.whatsappHref, {
-            amount: money(fresh.payCents),
+            amount: money(asked.amountCents),
             email: user.email,
             code: fresh.couponCode,
+            order: String(asked.orderNumber),
             compose: t.course.pay.whatsapp,
           });
+
+          // The page now says a transfer is waiting, with the button to open
+          // WhatsApp again.
+          setWaiting(asked.orderNumber);
           return;
         }
 
-        // The card seam. Unreachable today: the server does not offer card.
-        await startCardPayment({ couponCode: fresh.couponCode });
+        /*
+         * The card. This leaves the site, so nothing after it runs.
+         *
+         * `setBusy(false)` in the `finally` does still run before the
+         * navigation commits, which is harmless: the spinner stops a
+         * fraction before the page goes. What must not happen is the spinner
+         * stopping and the page *staying*, which is why a refused or
+         * unrecognised address throws rather than returning quietly.
+         */
+        await startCardPayment({ couponCode: fresh.couponCode, lang });
       } catch {
         setTrouble(true);
       } finally {
@@ -258,6 +305,41 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
                 </p>
                 <p className="cp-note">{t.course.pay.closedDetail}</p>
               </>
+            ) : waitingOrder !== null ? (
+              /*
+               * A transfer is with the owner.
+               *
+               * The ways to pay and the buy button are *replaced*, not drawn
+               * alongside this. Leaving them up would invite a second
+               * transfer for a course somebody has already paid for, and the
+               * owner would be the one refunding it.
+               */
+              <div className="cp-waiting">
+                <p className="cp-waiting-head">{t.course.pay.waiting.heading}</p>
+                <p className="cp-note">
+                  {t.course.pay.waiting.detail(formatNumber(waitingOrder, locale))}
+                </p>
+                {settings.whatsappHref === null ? null : (
+                  <button
+                    type="button"
+                    className="cp-join cp-buy"
+                    onClick={() => {
+                      openWhatsApp(settings.whatsappHref, {
+                        amount: money(already.transfer?.amountCents ?? payCents ?? 0),
+                        email: user?.email ?? "",
+                        code: coupon.appliedCode,
+                        order: String(waitingOrder),
+                        compose: t.course.pay.whatsapp,
+                      });
+                    }}
+                  >
+                    <span>{t.course.pay.waiting.again}</span>
+                    <i aria-hidden="true">
+                      <ArrowGlyph />
+                    </i>
+                  </button>
+                )}
+              </div>
             ) : (
               <>
                 {ways.length > 1 ? (
@@ -502,12 +584,21 @@ function openWhatsApp(
     amount: string;
     email: string;
     code: string | null;
-    compose: (amount: string, email: string, code: string | null) => string;
+    /** The number the owner searches for. The point of the message. */
+    order: string;
+    compose: (
+      amount: string,
+      email: string,
+      code: string | null,
+      order: string,
+    ) => string;
   },
 ): void {
   if (href === null) return;
 
-  const text = encodeURIComponent(message.compose(message.amount, message.email, message.code));
+  const text = encodeURIComponent(
+    message.compose(message.amount, message.email, message.code, message.order),
+  );
   const full = `${href}?text=${text}`;
 
   /*

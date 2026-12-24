@@ -14,7 +14,10 @@ import {
   startCardCheckout,
   startInstapayCheckout,
 } from "../services/checkout.service.js";
-import { paymentForStudent } from "../services/payment-status.service.js";
+import {
+  paymentForStudent,
+  waitingTransfer,
+} from "../services/payment-status.service.js";
 
 export const card: RequestHandler = async (req, res) => {
   const body = req.body as { code: string | null; lang: "ar" | "en" };
@@ -48,4 +51,10 @@ export const paymentStatus: RequestHandler = async (req, res) => {
   }
 
   res.json(await paymentForStudent(userId, sessionId));
+};
+
+/** Has this student already told us they sent a transfer? */
+export const waiting: RequestHandler = async (req, res) => {
+  const transfer = await waitingTransfer(getAuth(req).userId);
+  res.json({ transfer });
 };

@@ -213,13 +213,29 @@ export const course = {
      * Every figure in it comes from the server's own quote, never from
      * anything typed into the page.
      */
-    whatsapp: (amount: string, email: string, code: string | null) =>
+    /*
+     * The message the student sends.
+     *
+     * The order number comes first after the greeting, because it is the one
+     * line the owner actually searches for: he has a bank statement on one
+     * side and this queue on the other, and the number is what joins them.
+     */
+    whatsapp: (amount: string, email: string, code: string | null, order: string) =>
       [
         "Hello, I would like to join the course.",
+        `Order: ${order}`,
         `Amount: ${amount}`,
         `Email: ${email}`,
         ...(code === null ? [] : [`Discount code: ${code}`]),
       ].join("\n"),
+    /** Said on the page once the owner has the request. */
+    waiting: {
+      heading: "Your transfer is with us.",
+      detail: (order: string) =>
+        `We are checking it against the account. Order ${order}. ` +
+        "You will get an email the moment the course opens.",
+      again: "Open WhatsApp again",
+    },
   },
 
   /* -- the bar across the bottom ------------------------------------------- */

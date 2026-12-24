@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { OfferProvider } from "../src/features/offer/OfferProvider";
 import { CoursePage } from "../src/pages/CoursePage";
+import { en } from "../src/i18n/en";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
 import { WithLanguage } from "./helpers/i18n";
@@ -52,7 +53,10 @@ type Server = {
   settings?: unknown;
   /** What `/api/site` says about the home page — the trailer, here. */
   home?: unknown;
-  offer?: typeof LAUNCH_OFFER;
+  offer?: typeof LAUNCH_OFFER;  /** What `/checkout/instapay` answers with, in piastres. */
+  transferCents?: number;
+  /** Make the transfer request fail, as a switched-off provider would. */
+  instapayFails?: boolean;
 };
 
 /** Every code the box was asked about, in order. */
@@ -71,6 +75,8 @@ function mockApi({
   settings = SETTINGS,
   home = {},
   offer = LAUNCH_OFFER,
+  transferCents = 360_000,
+  instapayFails = false,
 }: Server = {}) {
   asked = [];
   let quoteIndex = 0;
@@ -107,6 +113,48 @@ function mockApi({
             ? answer.clone()
             : json(200, answer),
         );
+      }
+
+      /*
+       * Asking to pay by transfer.
+       *
+       * The page creates the waiting payment *before* it opens WhatsApp, so
+       * the order number in the message is one the owner can actually find.
+       * These tests mock it rather than skip it: a press that cannot be
+       * recorded must not open WhatsApp at all, which is behaviour worth
+       * keeping and would be invisible if the call were stubbed away.
+       */
+      if (url.includes("/api/checkout/instapay")) {
+        if (instapayFails) {
+          return Promise.resolve(
+            json(503, { error: { code: "INSTAPAY_NOT_AVAILABLE", message: "no" } }),
+          );
+        }
+        /*
+         * The amount is the one the *server* last worked out, not a figure
+         * from the page. That mirrors the real route, which recomputes from
+         * the coupon code — and it is why these tests can assert that the
+         * message carries the server's price rather than the browser's.
+         */
+        const last = quotes[Math.min(quoteIndex - 1, quotes.length - 1)];
+        const payCents =
+          last instanceof Response || last === undefined
+            ? transferCents
+            : (last as { payCents: number }).payCents;
+
+        return Promise.resolve(
+          json(200, {
+            orderNumber: 1052,
+            amountCents: payCents,
+            currency: "EGP",
+            existing: false,
+          }),
+        );
+      }
+
+      // Nothing waiting, which is the ordinary case on this page.
+      if (url.includes("/api/checkout/waiting")) {
+        return Promise.resolve(json(200, { transfer: null }));
       }
 
       if (url.includes("/auth/me") && user !== null) return Promise.resolve(json(200, user));
@@ -518,7 +566,31 @@ describe("the discount code", () => {
 
     await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
     const address = opened.mock.calls[0]![0];
-    expect(decodeURIComponent(address)).toContain("EGP 3,600");
+    const message = decodeURIComponent(address);
+    expect(message).toContain("EGP 3,600");
+    // The number the owner searches for, from the server, in the message.
+    expect(message).toContain("Order: 1052");
+  });
+
+  it("opens nothing when the transfer could not be recorded", async () => {
+    const opened = openStub();
+    mockApi({ user: USER, quotes: [NO_COUPON], instapayFails: true });
+    const user = userEvent.setup();
+    renderCourse("en");
+
+    await screen.findByRole("button", { name: /Continue on WhatsApp/ });
+    await user.click(screen.getByRole("button", { name: /Continue on WhatsApp/ }));
+
+    /*
+     * No WhatsApp, and the page says so.
+     *
+     * The order number is the only thing joining a bank statement to this
+     * queue, so a message quoting one the server has never heard of is worse
+     * than no message: the owner searches, finds nothing, and the student is
+     * sure they have paid.
+     */
+    await screen.findByText(en.course.pay.trouble);
+    expect(opened).not.toHaveBeenCalled();
   });
 });
 

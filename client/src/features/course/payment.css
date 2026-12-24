@@ -1,0 +1,117 @@
+/*
+ * The return page: one card, centred, in both languages and both themes.
+ *
+ * Deliberately plain. Somebody on this page has just handed over money and is
+ * waiting to be told whether it worked — the useful thing is a short sentence
+ * they can read at a glance, not a composition. It borrows `.cp-join` from
+ * the course page for its button so the one action here looks like every
+ * other action on the site.
+ */
+
+.pm {
+  display: grid;
+  place-items: center;
+  min-height: 72vh;
+  padding-block: clamp(40px, 8vh, 96px);
+  padding-inline: var(--gutter);
+}
+
+.pm-wide {
+  width: 100%;
+  max-width: 560px;
+}
+
+.pm-card {
+  display: grid;
+  gap: 20px;
+  justify-items: center;
+  padding: clamp(28px, 5vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  text-align: center;
+}
+
+.pm-card h1 {
+  margin: 0 0 10px;
+  font-size: clamp(22px, 3.4vw, 30px);
+  line-height: 1.25;
+}
+
+.pm-card p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.7;
+  /* Long enough to be a paragraph, so it gets a reading measure rather than
+     stretching to the card's full width. */
+  max-width: 44ch;
+  margin-inline: auto;
+}
+
+.pm-card.is-good {
+  border-color: color-mix(in oklab, var(--green-text) 40%, var(--line));
+}
+
+.pm-tick {
+  display: block;
+  margin: 0 auto 14px;
+  color: var(--green-text);
+}
+
+/* The spinner. One element, no layout shift when it goes. */
+.pm-spin {
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 18px;
+  border: 3px solid color-mix(in oklab, var(--accent) 22%, transparent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: pm-turn 0.9s linear infinite;
+}
+
+@keyframes pm-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/*
+ * Somebody who has asked for less movement gets a resting ring.
+ *
+ * The ring still says "we are waiting" — it is the same shape in the same
+ * place — so nothing is lost by not turning. A spinner is decoration; the
+ * sentence beside it is the information.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .pm-spin {
+    animation: none;
+    border-top-color: color-mix(in oklab, var(--accent) 22%, transparent);
+  }
+}
+
+.pm-facts {
+  margin: 0;
+  display: grid;
+  gap: 6px;
+  font-size: 15px;
+}
+
+.pm-facts div {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: baseline;
+}
+
+.pm-facts dt {
+  color: var(--muted);
+  /* The order number is what a person reads out on the phone, so it is never
+     allowed to break across lines. */
+  white-space: nowrap;
+}
+
+.pm-facts dd {
+  margin: 0;
+  font-weight: 600;
+}

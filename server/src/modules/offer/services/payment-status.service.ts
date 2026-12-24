@@ -154,3 +154,32 @@ export async function catchUp(sessionId: string): Promise<void> {
     ...(session.paymentIntentId === null ? {} : { providerRef: session.paymentIntentId }),
   });
 }
+
+/**
+ * The transfer this student is waiting on, if there is one.
+ *
+ * The course page asks on every load, because "you have already told us" is
+ * the one thing the page cannot work out for itself and the one thing it most
+ * needs to say. Without it, somebody who sent the money yesterday comes back
+ * to a page offering to sell them the course again, and the honest reading of
+ * that is that their transfer went nowhere.
+ *
+ * Only a transfer, and only a pending one. A card attempt is not here: that
+ * student is on XPay's page or on the return page, both of which know more
+ * than this does.
+ */
+export async function waitingTransfer(
+  userId: string,
+): Promise<{ orderNumber: number; amountCents: number; currency: string } | null> {
+  const payment = await prisma.payment.findFirst({
+    where: {
+      userId,
+      provider: PaymentProvider.INSTAPAY,
+      status: PaymentStatus.PENDING,
+    },
+    orderBy: { createdAt: "desc" },
+    select: { orderNumber: true, amountCents: true, currency: true },
+  });
+
+  return payment;
+}

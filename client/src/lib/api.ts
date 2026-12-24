@@ -45,8 +45,16 @@ function neverRefreshes(path: string): boolean {
  * It is not hypothetical: a proxy answering 401 for everything during a
  * deploy would otherwise log out every student who happened to be on the
  * site, and none of them would know why.
+ *
+ * `/checkout/waiting` is here for the same reason as the quote, one step
+ * further on. The course page asks it on every load to find out whether this
+ * person has already said they sent a transfer. It *does* need a session, and
+ * answers 401 without one — but the question it answers is "is there anything
+ * waiting", and "no session, so nothing" is a perfectly good answer to that.
+ * Treating its 401 as an expiry would mean one unlucky request on the course
+ * page could sign somebody out on their way to paying.
  */
-const PUBLIC_PATHS = ["/site", "/offer", "/course", "/checkout/quote"];
+const PUBLIC_PATHS = ["/site", "/offer", "/course", "/checkout/quote", "/checkout/waiting"];
 
 function isPublic(path: string): boolean {
   return PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
