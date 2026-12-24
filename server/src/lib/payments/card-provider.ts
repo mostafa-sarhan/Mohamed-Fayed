@@ -1,3 +1,5 @@
+import { env } from "../../config/env.js";
+
 /**
  * Whether the card provider is set up on this server.
  *
@@ -23,6 +25,20 @@
  * rather than that a feature is unfinished.
  */
 export function isCardProviderReady(): boolean {
-  // No provider is wired up yet, so no card button is drawn anywhere.
-  return false;
+  /*
+   * XPay, and all three of its values.
+   *
+   * `env` has already refused to start with some but not all of them, so in
+   * a running process this is really one question asked three ways. It is
+   * still asked three ways: the check that matters is "can this server
+   * actually complete a card payment", and that needs a key to create the
+   * session, a webhook secret to be told it succeeded, and a public address
+   * to send the student back to. Reading all three keeps this honest if the
+   * refinement is ever relaxed.
+   */
+  return (
+    env.XPAY_SECRET_KEY !== undefined &&
+    env.XPAY_WEBHOOK_SECRET !== undefined &&
+    env.PUBLIC_SITE_URL !== undefined
+  );
 }

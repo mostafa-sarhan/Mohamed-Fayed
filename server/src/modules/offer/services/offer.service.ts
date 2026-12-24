@@ -59,16 +59,35 @@ async function theCourse(): Promise<
  *
  * A free grant has no paid payment, so it takes nothing — giving somebody the
  * course should not cost a paying student their launch price.
+ *
+ * **And a place being held.** A student on XPay's page, or a transfer waiting
+ * for the owner to look at it, has not paid yet and still must not be sold
+ * the same place twice. So a PENDING payment whose `holdsUntil` has not
+ * passed counts exactly as a paid one does, and stops counting the moment it
+ * lapses — without anything having to run to make that happen. See
+ * `lib/payments/holds.ts` for how long, and why the two waits differ.
+ *
+ * The count is deliberately one query over both: the page, the dashboard and
+ * the checkout all come here, so there is no second definition of "taken"
+ * anywhere that could drift from this one.
  */
 export async function seatsTaken(courseId: string, since: Date | null): Promise<number> {
   const paid: Prisma.PaymentWhereInput = {
-    courseId,
     status: PaymentStatus.PAID,
     enrollment: { is: { revokedAt: null } },
     ...(since === null ? {} : { paidAt: { gte: since } }),
   };
 
-  return prisma.payment.count({ where: paid });
+  const held: Prisma.PaymentWhereInput = {
+    status: PaymentStatus.PENDING,
+    holdsUntil: { gt: new Date() },
+    // Held *since the offer started*, by when the attempt was made: a hold
+    // has no paidAt to go by, and createdAt is the moment the place was
+    // claimed, which is the thing being counted.
+    ...(since === null ? {} : { createdAt: { gte: since } }),
+  };
+
+  return prisma.payment.count({ where: { courseId, OR: [paid, held] } });
 }
 
 /** What the course costs right now, and how many launch places are left. */
@@ -85,9 +104,24 @@ export async function currentOffer(): Promise<
   };
 }
 
-/** How many times a coupon has actually been used: counted from the payments. */
+/**
+ * How many times a coupon has been used: counted from the payments.
+ *
+ * Paid uses and live holds together, for the same reason as the places above
+ * — a coupon limited to ten uses must not be given to an eleventh student
+ * while the tenth is on the provider's page paying with it. A hold that
+ * lapses stops counting by itself.
+ */
 export async function couponUses(couponId: string): Promise<number> {
-  return prisma.payment.count({ where: { couponId, status: PaymentStatus.PAID } });
+  return prisma.payment.count({
+    where: {
+      couponId,
+      OR: [
+        { status: PaymentStatus.PAID },
+        { status: PaymentStatus.PENDING, holdsUntil: { gt: new Date() } },
+      ],
+    },
+  });
 }
 
 /**
