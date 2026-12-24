@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { HomeContent } from "./content.types";
-import { homeContent } from "./default-content";
-import { mergeHomeContent } from "./merge-content";
+import { drawHome } from "./draw-home";
+import { pageWords } from "./page-words";
 import { getSite, type SavedHome } from "./site.api";
 import type { Lang } from "../../i18n/lang";
 import { fromOurEditor } from "./preview-frame";
@@ -32,26 +32,23 @@ export const PREVIEW_READY = "home-preview/ready/1";
 
 export type PreviewMessage = { type: typeof PREVIEW_MESSAGE; home: SavedHome };
 
+export type SiteContent = {
+  /** Null until it is known: nothing is drawn that might not be his. */
+  content: HomeContent | null;
+  /** It could not be fetched, and nobody has asked again yet. */
+  failed: boolean;
+  retry: () => void;
+};
+
 /**
- * What the home page says: built-in, then saved, then being edited.
- *
- * Three sources in order of authority, each one only overriding what it
- * actually has:
- *
- * 1. The built-in copy, which is complete and needs no network. It is what
- *    the first paint uses, so the page is readable before anything arrives.
- * 2. What the owner has saved, from `GET /api/site`.
- * 3. What the owner is typing right now, posted in by the editor around it.
- *
- * A failed fetch is not an error state. The built-in page is a real page,
- * and a marketing site that showed a banner because one request was slow
- * would be worse than one that simply says last week's headline.
+ * What the home page says: what the owner has saved, or, inside the editor's
+ * frame, what he is typing right now.
  */
-export function useSiteContent(lang: Lang): HomeContent {
-  const built = homeContent(lang);
+export function useSiteContent(lang: Lang): SiteContent {
   const [saved, setSaved] = useState<SavedHome | null>(null);
   const [draft, setDraft] = useState<SavedHome | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,7 +57,6 @@ export function useSiteContent(lang: Lang): HomeContent {
       try {
         setSaved((await getSite(controller.signal)).home);
       } catch {
-        // The built-in page stands. Nothing to say and nobody to say it to.
         if (!controller.signal.aborted) setFailed(true);
       }
     })();
@@ -68,7 +64,7 @@ export function useSiteContent(lang: Lang): HomeContent {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     /*
@@ -115,13 +111,15 @@ export function useSiteContent(lang: Lang): HomeContent {
     };
   }, []);
 
-  const latest = draft ?? saved;
-  if (latest !== null) return mergeHomeContent(built, latest, lang);
+  const retry = useCallback(() => {
+    setFailed(false);
+    setAttempt((at) => at + 1);
+  }, []);
 
-  /*
-   * The words can be drawn before the answer; the picture at the top cannot.
-   * A line that changes is a line that changes, but a face that is there for
-   * half a second and then is somebody else's film looks like a mistake.
-   */
-  return failed ? built : { ...built, trailer: { ...built.trailer, poster: null } };
+  const home = draft ?? saved;
+  return {
+    content: home === null ? null : drawHome(pageWords(lang), home, lang),
+    failed: failed && home === null,
+    retry,
+  };
 }

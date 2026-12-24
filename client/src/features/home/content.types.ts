@@ -1,17 +1,10 @@
 /**
  * The shape of everything the home page says, in one language.
  *
- * Every word on the page comes from an object of this type and nothing else.
- * No component holds a sentence; no section reaches into the dictionaries.
- * There are two reasons, and the second is the real one:
- *
- * 1. The page exists twice, in two languages, and a type that both must
- *    satisfy is what stops one of them quietly missing a line.
- * 2. **The owner is about to edit this from the dashboard.** When that lands,
- *    `GET /api/site` returns one of these per language and the built-in copy
- *    below becomes the fallback for when nothing has been saved yet. Nothing
- *    about the components changes, because they already take content as
- *    props and have never known where it came from.
+ * It has two halves. `HomeWords` is the software's: section headings, the
+ * facts, the price copy, what a button says. The rest is the owner's, saved
+ * from the dashboard, and exists nowhere in this code. `drawHome` puts the
+ * two together into `HomeContent`, which is what the sections take.
  *
  * Pictures and films are paths under /home/ with plain names, never a brand's
  * name: `work-3.mp4`, not `cartier.mp4`. What a film shows is its caption's
@@ -64,9 +57,8 @@ export type HomeContent = {
 
   trailer: {
     /**
-     * Null while it is not known, or there is a film with no still of its
-     * own: the box stands dark rather than showing a picture that is about to
-     * be swapped for another.
+     * The still of the owner's own film. Null until there is one: the box
+     * stands dark rather than showing a picture that is not his.
      */
     poster: string | null;
     /**
@@ -79,8 +71,6 @@ export type HomeContent = {
     sound: string;
     /** What the still shows, for anyone who cannot see it. */
     alt: string;
-    /** Shown in place of the film while there is none. */
-    pending: string;
   };
 
   facts: Fact[];
@@ -141,3 +131,16 @@ export type HomeContent = {
   /** The <title> and description this page gets, per language. */
   meta: { title: string; description: string };
 };
+
+export type HomeWords = {
+  hero: Pick<HomeContent["hero"], "instapay">;
+  trailer: Pick<HomeContent["trailer"], "play" | "sound" | "alt">;
+  scene: Pick<HomeContent["scene"], "headingLines">;
+  gallery: Omit<HomeContent["gallery"], "lead"> & {
+    /** "Video 3": a film's place in the gallery, for a screen reader. */
+    film: (place: string) => string;
+  };
+  audiences: Pick<HomeContent["audiences"], "heading">;
+  mentor: Pick<HomeContent["mentor"], "photoAlt" | "logosLabel">;
+  faq: Pick<HomeContent["faq"], "heading" | "contact">;
+} & Pick<HomeContent, "facts" | "curriculum" | "price" | "meta">;

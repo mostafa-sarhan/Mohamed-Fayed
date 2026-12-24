@@ -113,12 +113,6 @@ afterEach(() => {
 });
 
 describe("the page on its own", () => {
-  it("is readable before anything arrives from the server", () => {
-    // The built-in copy is a real page, not a scaffold.
-    renderHome("en");
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-  });
-
   it("takes the saved headline once it arrives", async () => {
     renderHome("en");
 
@@ -133,25 +127,6 @@ describe("the page on its own", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("العنوان المحفوظ");
     });
-  });
-
-  it("stands as it is when the server cannot be reached", async () => {
-    // A marketing page that showed a banner because one request was slow
-    // would be worse than one that says last week's headline.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn((input: RequestInfo | URL) =>
-        isOfferRequest(input)
-          ? Promise.resolve(offerResponse())
-          : Promise.reject(new Error("offline")),
-      ),
-    );
-
-    renderHome("en");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
-    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
@@ -231,9 +206,10 @@ describe("the trailer", () => {
 });
 
 describe("pressing things on the page", () => {
-  it("is left alone when nobody framed it", () => {
+  it("is left alone when nobody framed it", async () => {
     // Only our own editor may turn the page into something to point at.
     const { container } = renderHome("en");
+    await screen.findByRole("heading", { level: 1 });
     act(() => {
       window.dispatchEvent(
         new MessageEvent("message", {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { curriculumModules } from "../src/components/layout/curriculum-menu";
-import { homeContent } from "../src/features/home/default-content";
+import { homeContent } from "./helpers/home";
 import { LANGS } from "../src/i18n/lang";
 
 /**
@@ -52,12 +52,11 @@ describe("what the content may not contain", () => {
       const paths = [
         ...content.works.flatMap((work) => [work.src, work.poster]),
         ...content.logos.map((logo) => logo.src),
-        content.trailer.poster,
         content.mentor.photo,
       ];
 
       for (const path of paths) {
-        expect(path).toMatch(/^\/home\/(work-\d+|logo-\d+|trailer|mentor)\.(mp4|jpg|png)$/);
+        expect(path).toMatch(/^\/home\/(work-\d+|logo-\d+|mentor)\.(mp4|jpg|png)$/);
       }
     }
   });

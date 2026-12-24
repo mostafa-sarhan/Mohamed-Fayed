@@ -1,16 +1,10 @@
 /**
- * What the home page says before anybody has saved anything.
+ * What a brand new site opens with, before the owner's first save.
  *
- * Not placeholders: this is the real copy the site shipped with, the same
- * words the client's `home/default-content.ts` holds. Kept here so a fresh
- * database serves a complete page rather than a scaffold of empty headings —
- * the owner opens the editor and finds the site as it is, with something to
- * change rather than everything to write.
- *
- * The two copies are deliberate and the duplication is the lesser evil: the
- * client needs its text without a round trip for the first paint, and the
- * server needs it without importing from the client. There is a test that
- * reads the client's file and checks the two still agree.
+ * The real copy, not placeholders, so the owner opens the editor and finds
+ * something to change rather than everything to write. It is the only place
+ * in the code that holds it: the page itself has no copy of its own, and from
+ * the first save on, the database is all that is read.
  */
 
 import { isCardProviderReady } from "../../../lib/payments/card-provider.js";

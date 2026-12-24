@@ -42,26 +42,6 @@ function pair(en: string | null, ar: string | null): Pair {
 }
 
 /**
- * The same, but falling back to the built-in copy side by side.
- *
- * For the columns the editor could not reach until now. Every one of them
- * is nullable and every existing row has NULL in all of them, so a plain
- * `pair()` would hand the editor an empty box where the live page has a
- * sentence — and the owner's first save would then wipe that sentence off
- * the public site without anybody having typed anything.
- *
- * Per language, not per field: an owner who has written the Arabic and not
- * the English keeps his Arabic and is shown the built-in English, rather
- * than losing one to the other.
- */
-function pairOr(built: Pair, en: string | null, ar: string | null): Pair {
-  return {
-    en: en === null || en === "" ? built.en : en,
-    ar: ar === null || ar === "" ? built.ar : ar,
-  };
-}
-
-/**
  * Where a film and its still are fetched from.
  *
  * The still is its own file and so its own address: a browser given an MP4
@@ -87,10 +67,9 @@ function filesOf(row: {
 /**
  * The home page and the settings, as everybody sees them.
  *
- * Falls back to the built-in copy field by field rather than row by row: a
- * half-filled `HomeContent` row — which is what a fresh database has after
- * the seed — should still produce a complete page, not a page with three
- * headings and five gaps.
+ * Once the owner has saved the page, what he saved is all there is: an empty
+ * line stays empty, and a list he cleared stays cleared. The starting copy
+ * is for a page nobody has saved yet, and never shows through afterwards.
  */
 export async function readSite(): Promise<SiteView> {
   const [home, films, logos, questions, settings, socials] = await Promise.all([
@@ -108,88 +87,66 @@ export async function readSite(): Promise<SiteView> {
     prisma.socialLink.findMany({ orderBy: { position: "asc" } }),
   ]);
 
-  const built = BUILT_IN_HOME;
+  const start = BUILT_IN_HOME;
   const trailer = home?.heroMedia ?? null;
 
   /*
-   * Until the owner's first save there are no film rows at all, and the page
-   * is showing the films and the marks it came with. A saved page always has
-   * at least three films, so "no films" can only mean "never saved" — and
-   * from then on an empty row of marks is the owner's decision, not a gap.
+   * A saved page always has at least three films, so no film rows can only
+   * mean that the owner has not saved it yet. The seed leaves a half-filled
+   * row behind, which is why the row itself does not answer the question.
    */
   const neverSaved = films.length === 0;
 
+  /** A line as it was saved, or, before the first save, the one it opens with. */
+  const line = (opening: Pair, en?: string | null, ar?: string | null): Pair =>
+    neverSaved ? { en: en || opening.en, ar: ar || opening.ar } : pair(en ?? null, ar ?? null);
+  const figure = (
+    opening: SiteHome["numbers"][number],
+    value?: number | null,
+    suffix?: string | null,
+    en?: string | null,
+    ar?: string | null,
+  ): SiteHome["numbers"][number] => ({
+    value: value ?? (neverSaved ? opening.value : null),
+    suffix: suffix ?? (neverSaved ? opening.suffix : ""),
+    label: line(opening.label, en, ar),
+  });
+
   const theHome: SiteHome = {
-    heroKicker: home === null ? built.heroKicker : pairOr(built.heroKicker, home.heroKicker, home.heroKickerAr),
-    heroTitle: home === null ? built.heroTitle : pairOr(built.heroTitle, home.heroTitle, home.heroTitleAr),
-    heroSubtitle:
-      home === null ? built.heroSubtitle : pairOr(built.heroSubtitle, home.heroSubtitle, home.heroSubtitleAr),
-    heroCtaLabel:
-      home === null ? built.heroCtaLabel : pairOr(built.heroCtaLabel, home.heroCtaLabel, home.heroCtaLabelAr),
-    mentorName: home === null ? built.mentorName : pairOr(built.mentorName, home.mentorName, home.mentorNameAr),
-    mentorRole: home === null ? built.mentorRole : pair(home.mentorRole, home.mentorRoleAr),
-    mentorBio: home === null ? built.mentorBio : pairOr(built.mentorBio, home.mentorBio, home.mentorBioAr),
-    footerDescription:
-      home === null
-        ? built.footerDescription
-        : pairOr(built.footerDescription, home.footerDescription, home.footerDescriptionAr),
-
-    galleryLead:
-      home === null
-        ? built.galleryLead
-        : pairOr(built.galleryLead, home.galleryLead, home.galleryLeadAr),
-
-    /*
-     * The two panels and the two figures, each falling back on its own.
-     *
-     * Field by field rather than "saved or built-in as a block": the owner
-     * who rewrites the first panel and leaves the second alone should keep
-     * the second, not lose it to a half-empty row.
-     */
+    heroKicker: line(start.heroKicker, home?.heroKicker, home?.heroKickerAr),
+    heroTitle: line(start.heroTitle, home?.heroTitle, home?.heroTitleAr),
+    heroSubtitle: line(start.heroSubtitle, home?.heroSubtitle, home?.heroSubtitleAr),
+    heroCtaLabel: line(start.heroCtaLabel, home?.heroCtaLabel, home?.heroCtaLabelAr),
+    mentorName: line(start.mentorName, home?.mentorName, home?.mentorNameAr),
+    mentorRole: line(start.mentorRole, home?.mentorRole, home?.mentorRoleAr),
+    mentorBio: line(start.mentorBio, home?.mentorBio, home?.mentorBioAr),
+    footerDescription: line(start.footerDescription, home?.footerDescription, home?.footerDescriptionAr),
+    galleryLead: line(start.galleryLead, home?.galleryLead, home?.galleryLeadAr),
     audiences: [
       {
-        heading:
-          home === null
-            ? built.audiences[0].heading
-            : pairOr(built.audiences[0].heading, home.audienceOneHeading, home.audienceOneHeadingAr),
-        body:
-          home === null
-            ? built.audiences[0].body
-            : pairOr(built.audiences[0].body, home.audienceOneBody, home.audienceOneBodyAr),
+        heading: line(start.audiences[0].heading, home?.audienceOneHeading, home?.audienceOneHeadingAr),
+        body: line(start.audiences[0].body, home?.audienceOneBody, home?.audienceOneBodyAr),
       },
       {
-        heading:
-          home === null
-            ? built.audiences[1].heading
-            : pairOr(built.audiences[1].heading, home.audienceTwoHeading, home.audienceTwoHeadingAr),
-        body:
-          home === null
-            ? built.audiences[1].body
-            : pairOr(built.audiences[1].body, home.audienceTwoBody, home.audienceTwoBodyAr),
+        heading: line(start.audiences[1].heading, home?.audienceTwoHeading, home?.audienceTwoHeadingAr),
+        body: line(start.audiences[1].body, home?.audienceTwoBody, home?.audienceTwoBodyAr),
       },
     ],
-
     numbers: [
-      {
-        // The same rule, read as "has the owner set this one?". A figure
-        // the owner really did remove is saved as 0, not as NULL.
-        value: home?.numberOneValue ?? built.numbers[0].value,
-        suffix: home?.numberOneSuffix ?? built.numbers[0].suffix,
-        label:
-          home === null
-            ? built.numbers[0].label
-            : pairOr(built.numbers[0].label, home.numberOneLabel, home.numberOneLabelAr),
-      },
-      {
-        // The same rule, read as "has the owner set this one?". A figure
-        // the owner really did remove is saved as 0, not as NULL.
-        value: home?.numberTwoValue ?? built.numbers[1].value,
-        suffix: home?.numberTwoSuffix ?? built.numbers[1].suffix,
-        label:
-          home === null
-            ? built.numbers[1].label
-            : pairOr(built.numbers[1].label, home.numberTwoLabel, home.numberTwoLabelAr),
-      },
+      figure(
+        start.numbers[0],
+        home?.numberOneValue,
+        home?.numberOneSuffix,
+        home?.numberOneLabel,
+        home?.numberOneLabelAr,
+      ),
+      figure(
+        start.numbers[1],
+        home?.numberTwoValue,
+        home?.numberTwoSuffix,
+        home?.numberTwoLabel,
+        home?.numberTwoLabelAr,
+      ),
     ],
 
     // Nothing to play until it has been prepared; the still stands meanwhile.
@@ -227,7 +184,7 @@ export async function readSite(): Promise<SiteView> {
           })),
 
     questions:
-      questions.length === 0
+      neverSaved && questions.length === 0
         ? STARTING_QUESTIONS
         : questions.map((row) => ({
             id: row.id,

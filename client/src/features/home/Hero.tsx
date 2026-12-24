@@ -53,7 +53,6 @@ export function Trailer({ content }: { content: HomeContent }) {
   const box = useRef<HTMLDivElement>(null);
   const opened = useRef(0);
   const [playing, setPlaying] = useState(false);
-  const [waiting, setWaiting] = useState(false);
   const [moving, setMoving] = useState(false);
 
   useFrame(box, (height) => {
@@ -96,22 +95,15 @@ export function Trailer({ content }: { content: HomeContent }) {
           <button
             type="button"
             className="hm-play"
-            // Nothing to press on an empty box; the room is kept.
-            hidden={trailer.src === null && trailer.poster === null}
-            onClick={() => {
-              if (trailer.src === null) setWaiting(true);
-              else setPlaying(true);
-            }}
+            // Nothing to press until there is a film; the room is kept.
+            hidden={trailer.src === null}
+            onClick={() => setPlaying(true)}
           >
             <i aria-hidden="true">
               {moving ? <SoundGlyph /> : <PlayGlyph />}
             </i>
             <span>{moving ? trailer.sound : trailer.play}</span>
           </button>
-          {/* Until there is a film, pressing play says so. */}
-          <p role="status" className={`hm-pending ${waiting ? "is-on" : ""}`}>
-            {waiting ? trailer.pending : ""}
-          </p>
         </>
       )}
     </div>

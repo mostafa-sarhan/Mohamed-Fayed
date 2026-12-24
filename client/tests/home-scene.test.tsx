@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { homeContent } from "../src/features/home/default-content";
+import { homeContent } from "./helpers/home";
 import { Scene } from "../src/features/home/Scene";
 
 /** The three films under the trailer, which a phone turns over one at a time. */

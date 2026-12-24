@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Gallery } from "../src/features/home/Gallery";
 import { Scene } from "../src/features/home/Scene";
-import { homeContent } from "../src/features/home/default-content";
+import { homeContent } from "./helpers/home";
 import { WithLanguage } from "./helpers/i18n";
 
 /**

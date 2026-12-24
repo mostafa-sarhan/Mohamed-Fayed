@@ -78,6 +78,17 @@
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) meta.setAttribute("content", colour);
 
+        /* The site is drawn from this, so it is asked for before the code
+           that draws it has arrived. */
+        if (!isAdmin) {
+          var content = document.createElement("link");
+          content.rel = "preload";
+          content.as = "fetch";
+          content.href = "/api/site";
+          content.crossOrigin = "use-credentials";
+          document.head.appendChild(content);
+        }
+
         /* The Arabic face is a quarter of a megabyte and no English page ever
            draws a glyph from it, so it is fetched only where it is used — the
            site in Arabic, and now the dashboard in Arabic too. The @font-face

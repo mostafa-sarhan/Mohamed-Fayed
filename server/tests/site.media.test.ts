@@ -627,6 +627,28 @@ describe("the first save, from a page nobody has edited", () => {
     expect(await prisma.faqItem.count()).toBe(6);
   });
 
+  it("never brings back what the owner took away", async () => {
+    const sent = untouched(await read());
+    const [, second] = sent.home.numbers as { value: number | null }[];
+    const res = await saveHome({
+      ...sent,
+      home: {
+        ...sent.home,
+        questions: [],
+        logos: [],
+        heroSubtitle: { en: "", ar: "" },
+        numbers: [{ value: null, suffix: "", label: { en: "", ar: "" } }, second],
+      },
+    });
+    expect(res.status).toBe(200);
+
+    const { home } = (await request(app).get("/api/site").expect(200)).body as Site;
+    expect(home.questions).toEqual([]);
+    expect(home.logos).toEqual([]);
+    expect(home.heroSubtitle).toEqual({ en: "", ar: "" });
+    expect((home.numbers as unknown[])[0]).toEqual({ value: null, suffix: "", label: { en: "", ar: "" } });
+  });
+
   it("saves a page whose questions were written by a migration", async () => {
     // Those are named by the database, as UUIDs, rather than by this server.
     const id = "3f2b8c1e-5d47-4a90-9b6e-0c1d2e3f4a5b";

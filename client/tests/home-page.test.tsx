@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { OfferProvider } from "../src/features/offer/OfferProvider";
-import { homeContent } from "../src/features/home/default-content";
+import { homeContent, siteResponse } from "./helpers/home";
 import { HomePage } from "../src/pages/HomePage";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
@@ -40,7 +40,7 @@ function mockSession(user: typeof USER | null) {
     vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
 
-      // The price section reads the figure from the server now.
+      if (url.endsWith("/site")) return Promise.resolve(siteResponse());
       if (isOfferRequest(input)) return Promise.resolve(offerResponse());
 
       if (url.endsWith("/auth/me") && user) {
@@ -61,9 +61,9 @@ function mockSession(user: typeof USER | null) {
   );
 }
 
-function renderHome(lang: Lang = "en") {
-  return render(
-    <MemoryRouter initialEntries={[`/${lang}`]}>
+async function renderHome(lang: Lang = "en", hash = "") {
+  const page = render(
+    <MemoryRouter initialEntries={[`/${lang}${hash}`]}>
       <WithLanguage lang={lang}>
         <AuthProvider>
           {/* `SiteLayout` puts this around the page in the real application. */}
@@ -76,6 +76,9 @@ function renderHome(lang: Lang = "en") {
       </WithLanguage>
     </MemoryRouter>,
   );
+  // Nothing is drawn until the content has come.
+  await screen.findByRole("heading", { level: 1 });
+  return page;
 }
 
 beforeEach(() => {
@@ -89,45 +92,45 @@ afterEach(() => {
 });
 
 describe("what is on the page", () => {
-  it("opens with the promise, in the language of the page", () => {
-    renderHome("en");
+  it("opens with the promise, in the language of the page", async () => {
+    await renderHome("en");
     const heading = screen.getByRole("heading", { level: 1 });
     for (const line of homeContent("en").hero.headingLines) {
       expect(heading).toHaveTextContent(line);
     }
   });
 
-  it("is one heading, not three", () => {
+  it("is one heading, not three", async () => {
     // The lines rise one at a time, but they are one sentence and a screen
     // reader has to hear it as one.
-    renderHome("en");
+    await renderHome("en");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
-  it("opens with the Arabic promise on the Arabic page", () => {
-    renderHome("ar");
+  it("opens with the Arabic promise on the Arabic page", async () => {
+    await renderHome("ar");
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
       homeContent("ar").hero.headingLines[0]!,
     );
   });
 
-  it("states the four facts as a description list", () => {
-    renderHome("en");
+  it("states the four facts as a description list", async () => {
+    await renderHome("en");
     for (const fact of homeContent("en").facts) {
       expect(screen.getByText(fact.term)).toBeInTheDocument();
       expect(screen.getByText(fact.detail)).toBeInTheDocument();
     }
   });
 
-  it("carries every section the chrome links to", () => {
-    const { container } = renderHome("en");
+  it("carries every section the chrome links to", async () => {
+    const { container } = await renderHome("en");
     for (const id of ["work", "course", "mentor", "price", "faq"]) {
       expect(container.querySelector(`#${id}`)).not.toBeNull();
     }
   });
 
-  it("names every film in the gallery", () => {
-    renderHome("en");
+  it("names every film in the gallery", async () => {
+    await renderHome("en");
     const content = homeContent("en");
 
     // Several films share a caption — three of them are perfume ads — so
@@ -146,15 +149,15 @@ describe("what is on the page", () => {
     }
   });
 
-  it("lists what the price includes", () => {
-    renderHome("en");
+  it("lists what the price includes", async () => {
+    await renderHome("en");
     for (const line of homeContent("en").price.includes) {
       expect(screen.getByText(line)).toBeInTheDocument();
     }
   });
 
   it("announces the price as one figure, not as its digits", async () => {
-    renderHome("en");
+    await renderHome("en");
     // role="img" with the price as its label: "EGP 4,000" once, rather than
     // the 6 and the 5 the animation passes through.
     //
@@ -163,8 +166,8 @@ describe("what is on the page", () => {
     expect(await screen.findByRole("img", { name: "EGP 4,000" })).toBeInTheDocument();
   });
 
-  it("asks the questions as headings, so they can be found", () => {
-    renderHome("en");
+  it("asks the questions as headings, so they can be found", async () => {
+    await renderHome("en");
     for (const item of homeContent("en").faq.items) {
       expect(screen.getByRole("button", { name: item.question })).toBeInTheDocument();
     }
@@ -172,18 +175,17 @@ describe("what is on the page", () => {
 });
 
 describe("the parts that wait for something that does not exist yet", () => {
-  it("says the trailer is on its way when there is none to play", async () => {
-    const user = userEvent.setup();
-    renderHome("en");
-    const { play, pending } = homeContent("en").trailer;
-    expect(screen.queryByText(pending)).not.toBeInTheDocument();
-    // Not before the server has answered: the still may be about to change.
-    await user.click(await screen.findByRole("button", { name: play }));
-    expect(screen.getByText(pending)).toBeInTheDocument();
+  it("shows no picture and nothing to press until there is a trailer", async () => {
+    await renderHome("en");
+    const { play } = homeContent("en").trailer;
+    const box = document.querySelector(".hm-trailer");
+    expect(box).not.toBeNull();
+    expect(box?.querySelector("img, video")).toBeNull();
+    expect(screen.queryByRole("button", { name: play })).toBeNull();
   });
 
-  it("does not offer InstaPay or Contact with no number to reach", () => {
-    renderHome("en");
+  it("does not offer InstaPay or Contact with no number to reach", async () => {
+    await renderHome("en");
     const content = homeContent("en");
     expect(screen.queryByText(content.hero.instapay)).not.toBeInTheDocument();
     expect(screen.queryByText(content.faq.contact)).not.toBeInTheDocument();
@@ -203,7 +205,7 @@ describe("where Join the course goes", () => {
    * two cases went, and where they are tested.
    */
   it("sends a visitor to the join page", async () => {
-    renderHome("en");
+    await renderHome("en");
 
     const joins = await screen.findAllByRole("link", { name: "Join the course" });
     expect(joins).not.toHaveLength(0);
@@ -215,7 +217,7 @@ describe("where Join the course goes", () => {
   it("sends a signed-in account that has not bought it to the same place", async () => {
     vi.unstubAllGlobals();
     mockSession(USER);
-    renderHome("en");
+    await renderHome("en");
 
     await waitFor(() => {
       const [join] = screen.getAllByRole("link", { name: "Join the course" });
@@ -226,7 +228,7 @@ describe("where Join the course goes", () => {
   it("sends an unconfirmed address there too, and asks on the page", async () => {
     vi.unstubAllGlobals();
     mockSession({ ...USER, emailVerified: false });
-    renderHome("en");
+    await renderHome("en");
 
     await waitFor(() => {
       const [join] = screen.getAllByRole("link", { name: "Join the course" });
@@ -238,7 +240,7 @@ describe("where Join the course goes", () => {
 describe("the curriculum on the page", () => {
   it("opens one module at a time, and says which is open", async () => {
     const user = userEvent.setup();
-    renderHome("en");
+    await renderHome("en");
 
     const first = screen.getByRole("button", { name: /Introduction/ });
     const second = screen.getByRole("button", { name: /AI Fundamentals/ });
@@ -254,7 +256,7 @@ describe("the curriculum on the page", () => {
 
   it("shows what a module has in it", async () => {
     const user = userEvent.setup();
-    renderHome("en");
+    await renderHome("en");
 
     await user.click(screen.getByRole("button", { name: /AI Video Production/ }));
 
@@ -271,7 +273,7 @@ describe("the curriculum on the page", () => {
 describe("the questions", () => {
   it("open and close, and several may be open at once", async () => {
     const user = userEvent.setup();
-    renderHome("en");
+    await renderHome("en");
 
     const [first, second] = homeContent("en").faq.items;
     const one = screen.getByRole("button", { name: first!.question });
@@ -290,8 +292,8 @@ describe("the questions", () => {
 });
 
 describe("the gallery", () => {
-  it("is announced as a carousel, with arrows that are named", () => {
-    renderHome("en");
+  it("is announced as a carousel, with arrows that are named", async () => {
+    await renderHome("en");
     const slider = screen.getByRole("group", { name: "Gallery" });
     expect(slider).toHaveAttribute("aria-roledescription", "carousel");
 
@@ -299,14 +301,14 @@ describe("the gallery", () => {
     expect(within(slider).getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
 
-  it("can be reached and driven by the keyboard", () => {
-    renderHome("en");
+  it("can be reached and driven by the keyboard", async () => {
+    await renderHome("en");
     // Focusable, which is what makes the arrow keys reachable at all.
     expect(screen.getByRole("group", { name: "Gallery" })).toHaveAttribute("tabindex", "0");
   });
 
-  it("gives every film a caption and its place in the list", () => {
-    renderHome("en");
+  it("gives every film a caption and its place in the list", async () => {
+    await renderHome("en");
     const slider = screen.getByRole("group", { name: "Gallery" });
     expect(within(slider).getByText("Video 1")).toBeInTheDocument();
     expect(within(slider).getByText("Video 7")).toBeInTheDocument();
@@ -315,52 +317,19 @@ describe("the gallery", () => {
 
 describe("the way through WhatsApp", () => {
   it("appears once the owner has given a number", async () => {
-    const empty = { en: "", ar: "" };
-    const site = {
-      home: {
-        heroKicker: empty,
-        heroTitle: empty,
-        heroSubtitle: empty,
-        heroCtaLabel: empty,
-        mentorName: empty,
-        mentorRole: empty,
-        mentorBio: empty,
-        footerDescription: empty,
-        galleryLead: empty,
-        audiences: [
-          { heading: empty, body: empty },
-          { heading: empty, body: empty },
-        ],
-        numbers: [
-          { value: null, suffix: "", label: empty },
-          { value: null, suffix: "", label: empty },
-        ],
-        trailerSrc: null,
-        trailerPosterSrc: null,
-        mentorPhotoSrc: null,
-        films: [],
-        logos: [],
-        questions: [],
-      },
-      savedAt: null,
-    };
     vi.stubGlobal(
       "fetch",
       vi.fn((input: RequestInfo | URL) => {
         if (isOfferRequest(input)) return Promise.resolve(offerResponse());
         const url = input instanceof Request ? input.url : String(input);
-        const answer = url.endsWith("/site")
-          ? { ...site, settings: { whatsappNumber: "+201012345678", isInstapayOn: true, socials: [] } }
-          : { error: { code: "UNAUTHENTICATED", message: "no" } };
         return Promise.resolve(
-          new Response(JSON.stringify(answer), {
-            status: url.endsWith("/site") ? 200 : 401,
-            headers: { "Content-Type": "application/json" },
-          }),
+          url.endsWith("/site")
+            ? siteResponse({ whatsappNumber: "+201012345678", isInstapayOn: true })
+            : new Response("{}", { status: 401 }),
         );
       }),
     );
-    renderHome("en");
+    await renderHome("en");
 
     const contact = await screen.findByRole("link", { name: "Contact us" });
     expect(contact).toHaveAttribute("href", "https://wa.me/201012345678");
@@ -372,9 +341,44 @@ describe("the way through WhatsApp", () => {
   });
 });
 
+describe("while the content is on its way", () => {
+  it("follows a link to one section once the section is there", async () => {
+    const scrolled = vi.fn();
+    // jsdom has none of its own.
+    window.HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      scrolled(this.id);
+    };
+    await renderHome("en", "#faq");
+    expect(scrolled).toHaveBeenCalledWith("faq");
+  });
+
+  it("draws nothing that might not be the owner's, and offers another try", async () => {
+    const user = userEvent.setup();
+    let isUp = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        if (isOfferRequest(input)) return Promise.resolve(offerResponse());
+        const url = input instanceof Request ? input.url : String(input);
+        const answers = url.endsWith("/site") && isUp;
+        return Promise.resolve(answers ? siteResponse() : new Response("{}", { status: 500 }));
+      }),
+    );
+    const page = renderHome("en");
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+    expect(document.querySelector(".hm img, .hm video")).toBeNull();
+
+    isUp = true;
+    await user.click(again);
+    await page;
+    expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+  });
+});
+
 describe("the films themselves", () => {
-  it("are muted, inline, looping, and load nothing until they are near", () => {
-    const { container } = renderHome("en");
+  it("are muted, inline, looping, and load nothing until they are near", async () => {
+    const { container } = await renderHome("en");
 
     const films = [...container.querySelectorAll("video")];
     expect(films.length).toBeGreaterThan(0);
@@ -393,7 +397,7 @@ describe("the films themselves", () => {
 
 describe("what the page tells a search engine and a shared link", () => {
   it("sets the description and the preview tags in this language", async () => {
-    renderHome("ar");
+    await renderHome("ar");
 
     await waitFor(() => {
       const description = document.head.querySelector('meta[name="description"]');
@@ -422,7 +426,7 @@ describe("what the page tells a search engine and a shared link", () => {
       '<meta property="og:image" content="https://example.com/share-en.jpg">',
     );
 
-    renderHome("en");
+    await renderHome("en");
 
     await waitFor(() => {
       expect(document.head.querySelector('meta[name="description"]')).not.toBeNull();
@@ -434,7 +438,7 @@ describe("what the page tells a search engine and a shared link", () => {
   });
 
   it("claims its own address rather than being left with the build's", async () => {
-    renderHome("en");
+    await renderHome("en");
 
     await waitFor(() => {
       const canonical = document.head.querySelector('link[rel="canonical"]');
@@ -447,11 +451,11 @@ describe("what the page tells a search engine and a shared link", () => {
 });
 
 describe("pictures that hold their own space", () => {
-  it("gives every image a width and a height", () => {
+  it("gives every image a width and a height", async () => {
     // The whole of this page's layout-shift budget comes down to this: an
     // image with no dimensions is zero tall until it arrives and then pushes
     // everything below it down the page.
-    const { container } = renderHome("en");
+    const { container } = await renderHome("en");
 
     for (const image of container.querySelectorAll("img")) {
       expect(image).toHaveAttribute("width");

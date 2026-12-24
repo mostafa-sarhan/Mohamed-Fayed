@@ -19,9 +19,9 @@ export const publicSite: RequestHandler = async (req, res) => {
   const tag = etagFor(view);
 
   res.setHeader("ETag", tag);
-  // Short, with revalidation: the owner saves and expects the site to follow
-  // within a minute, not within a day.
-  res.setHeader("Cache-Control", "public, max-age=60, must-revalidate");
+  // Asked again every time, and usually answered with a 304: what the owner
+  // has just saved is what the next reload shows, never the page before it.
+  res.setHeader("Cache-Control", "public, no-cache");
 
   if (req.headers["if-none-match"] === tag) {
     res.status(304).end();

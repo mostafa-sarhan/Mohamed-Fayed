@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import { Audiences } from "../features/home/Audiences";
 import { Curriculum } from "../features/home/Curriculum";
 import { Faq } from "../features/home/Faq";
@@ -6,6 +8,7 @@ import { Facts, Hero, Trailer } from "../features/home/Hero";
 import { Mentor } from "../features/home/Mentor";
 import { Price } from "../features/home/Price";
 import { Scene } from "../features/home/Scene";
+import { pageWords } from "../features/home/page-words";
 import { usePreviewFrame } from "../features/home/preview-frame";
 import { useSiteContent } from "../features/home/use-site-content";
 import { useWhatsAppHref } from "../features/home/use-site-settings";
@@ -20,10 +23,7 @@ import "../features/home/home.css";
  * The home page: nine sections, in the order the design has them.
  *
  * **It is the only file that reads the content.** Every section below takes
- * what it says as a prop and knows nothing about where the words came from —
- * which is why the owner's editor turned out to be a change to this one
- * line: `homeContent(lang)` became `useSiteContent(lang)`, a fetch with the
- * built-in copy as its fallback, and not one section was touched.
+ * what it says as a prop and knows nothing about where the words came from.
  *
  * The same is true of where the buttons go. Every "Join the course" on the
  * page is handed a path worked out once, here, by the one function that
@@ -32,23 +32,30 @@ import "../features/home/home.css";
 export function HomePage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
-  /*
-   * The built-in page, with what the owner has saved laid over it — and,
-   * inside the dashboard's preview frame, with what they are typing laid
-   * over that. The sections below still take their words as props and still
-   * know nothing about where they came from, which is what stage C promised.
-   */
-  const content = useSiteContent(lang);
+  // What the owner saved and nothing else, so there is nothing older to see
+  // while it is on its way.
+  const { content, failed, retry } = useSiteContent(lang);
   usePreviewFrame();
+
+  // A link to one section is followed once there are sections: `SiteLayout`
+  // looked for it before the content had come.
+  const { hash } = useLocation();
+  const ready = content !== null;
+  useEffect(() => {
+    if (ready && hash !== "") document.getElementById(hash.slice(1))?.scrollIntoView();
+    // Only on arrival. After that the layout sees every change of the hash.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   /*
    * The title is the brand on its own — no "page — brand", because this is
    * the page the brand names — and the description is this language's.
    */
+  const { meta } = pageWords(lang);
   usePageMeta({
     title: t.common.brand,
-    shareTitle: content.meta.title,
-    description: content.meta.description,
+    shareTitle: meta.title,
+    description: meta.description,
     page: "home",
   });
 
@@ -58,6 +65,21 @@ export function HomePage() {
   const contactHref = useWhatsAppHref();
   const { instapay } = usePaySettings();
   const instapayHref = instapay && !isLearner(user) ? `${joinHref}?pay=instapay` : null;
+
+  if (content === null) {
+    return (
+      <div className="hm hm-wait" aria-busy={!failed}>
+        {failed ? (
+          <p role="alert">
+            {t.common.notLoaded}
+            <button type="button" className="hm-again" onClick={retry}>
+              {t.common.tryAgain}
+            </button>
+          </p>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="hm">

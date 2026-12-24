@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { MoveButtons } from "../../../components/admin/MoveButtons";
-import { homeContent } from "../../home/default-content";
+import { MENTOR_PHOTO } from "../../home/shipped-files";
 import { useI18n } from "../../../i18n/useI18n";
 import { newRowId, type EditNumber, type EditQuestion, type HomeSave } from "../site.api";
 import { moved } from "../useHomeEditor";
@@ -66,7 +66,7 @@ export function MentorForm({ home, lang, change, say }: FormProps) {
       <div>
         <div className="mb-3 flex items-center gap-4">
           <img
-            src={home.mentorPhotoSrc ?? homeContent(lang).mentor.photo}
+            src={home.mentorPhotoSrc ?? MENTOR_PHOTO}
             alt=""
             className="h-[84px] w-[84px] flex-none rounded-xl bg-chip object-cover"
           />

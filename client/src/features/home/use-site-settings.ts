@@ -109,9 +109,9 @@ function useSettings(): SavedSettings | null {
  * quietly does nothing.
  *
  * It is a second request for `/api/site` on the home page, which already
- * fetches it. The server sends `max-age=60`, so the browser answers the
- * second one from its own cache, and one shared provider for a request this
- * cheap would be more machinery than the problem deserves.
+ * fetches it. The second is answered with a 304 and no body, and one shared
+ * provider for a request this cheap would be more machinery than the problem
+ * deserves.
  */
 export function useSocialLinks(): ContactLink[] {
   const settings = useSettings();

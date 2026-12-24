@@ -5,7 +5,7 @@ import { formatNumber } from "../../lib/relative-time";
 import { useLinks } from "../../routes/use-links";
 import { TickGlyph } from "../course/glyphs";
 import type { Coupon } from "../course/use-coupon";
-import { homeContent } from "../home/default-content";
+import { pageWords } from "../home/page-words";
 import { useOffer } from "../offer/useOffer";
 import { REFUND_DAYS, REFUND_WATCHED_PERCENT } from "../policies/refund-rule";
 
@@ -54,7 +54,7 @@ export function Card({ coupon, selling }: { coupon: Coupon; selling: boolean }) 
       ) : null}
 
       <ul>
-        {homeContent(lang).price.includes.map((line) => (
+        {pageWords(lang).price.includes.map((line) => (
           <li key={line}>
             <TickGlyph />
             <span>{line}</span>

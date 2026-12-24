@@ -1,14 +1,15 @@
 /**
- * The built-in page, with what the owner saved laid over it.
+ * The page, from what the owner saved.
  *
- * The merge is where a careless change does the most damage: it decides what
+ * This is where a careless change does the most damage: it decides what
  * a visitor reads, and its failures are silent — a cleared box becoming an
  * empty headline, a reordered film announcing itself as the wrong number.
  */
 
 import { describe, expect, it } from "vitest";
-import { homeContent } from "../src/features/home/default-content";
-import { linesOf, mergeHomeContent } from "../src/features/home/merge-content";
+import { drawHome, linesOf } from "../src/features/home/draw-home";
+import { pageWords } from "../src/features/home/page-words";
+import { HOME } from "./helpers/home";
 import {
   whatIsMissing,
   assetIdOf,
@@ -54,40 +55,34 @@ const EMPTY: SavedHome = {
   questions: [],
 };
 
-describe("what the owner saved, over what the site ships with", () => {
-  it("keeps the built-in page when nothing has been saved", () => {
-    const built = homeContent("en");
-    const merged = mergeHomeContent(built, EMPTY, "en");
+const draw = (saved: SavedHome, lang: "en" | "ar" = "en") => drawHome(pageWords(lang), saved, lang);
 
-    expect(merged.hero.headingLines).toEqual(built.hero.headingLines);
-    expect(merged.works).toEqual(built.works);
-    expect(merged.faq.items).toEqual(built.faq.items);
-  });
-
-  it("gives the built-in line back when a box is cleared", () => {
-    // The kinder of the two behaviours, and the only one that cannot put an
-    // empty headline on a public page.
-    const built = homeContent("ar");
-    const merged = mergeHomeContent(built, { ...EMPTY, heroTitle: pair("Something", "") }, "ar");
-
-    expect(merged.hero.headingLines).toEqual(built.hero.headingLines);
+describe("what the owner saved is what is drawn", () => {
+  it("shows nothing of its own where he has nothing", () => {
+    // No older headline, film, mark, figure or question comes back.
+    const page = draw(EMPTY);
+    expect(page.hero.headingLines).toEqual([]);
+    expect(page.works).toEqual([]);
+    expect(page.logos).toEqual([]);
+    expect(page.mentor.numbers).toEqual([]);
+    expect(page.audiences.items).toEqual([]);
+    expect(page.faq.items).toEqual([]);
+    expect(page.trailer).toMatchObject({ src: null, poster: null });
   });
 
   it("takes each language's own words", () => {
     const saved = { ...EMPTY, heroTitle: pair("In English", "بالعربية") };
 
-    expect(mergeHomeContent(homeContent("en"), saved, "en").hero.headingLines).toEqual([
+    expect(draw(saved).hero.headingLines).toEqual([
       "In English",
     ]);
-    expect(mergeHomeContent(homeContent("ar"), saved, "ar").hero.headingLines).toEqual([
+    expect(draw(saved, "ar").hero.headingLines).toEqual([
       "بالعربية",
     ]);
   });
 
   it("breaks a headline where the owner broke it", () => {
-    const merged = mergeHomeContent(
-      homeContent("en"),
-      { ...EMPTY, heroTitle: pair("One line\nAnother line", "x") },
+    const merged = draw({ ...EMPTY, heroTitle: pair("One line\nAnother line", "ar") },
       "en",
     );
 
@@ -96,8 +91,7 @@ describe("what the owner saved, over what the site ships with", () => {
 
   it("ignores blank lines in a headline", () => {
     expect(linesOf("A\n\n  \nB")).toEqual(["A", "B"]);
-    expect(linesOf("   ")).toBeNull();
-    expect(linesOf(null)).toBeNull();
+    expect(linesOf("   ")).toEqual([]);
   });
 
   it("leaves out a film the owner hid", () => {
@@ -109,14 +103,13 @@ describe("what the owner saved, over what the site ships with", () => {
       ],
     };
 
-    const merged = mergeHomeContent(homeContent("en"), saved, "en");
+    const merged = draw(saved);
     expect(merged.works.map((w) => w.caption)).toEqual(["Kept"]);
   });
 
   it("renumbers the films it keeps, so none announces the wrong place", () => {
     // "Video 3" said out loud by a film that is now first would be worse
     // than saying nothing at all.
-    const built = homeContent("en");
     const saved: SavedHome = {
       ...EMPTY,
       films: ["a", "b"].map((id, at) => ({
@@ -129,9 +122,8 @@ describe("what the owner saved, over what the site ships with", () => {
       })),
     };
 
-    const merged = mergeHomeContent(built, saved, "en");
-    expect(merged.works[0]?.index).toBe(built.works[0]?.index);
-    expect(merged.works[1]?.index).toBe(built.works[1]?.index);
+    const merged = draw(saved);
+    expect(merged.works.map((work) => work.index)).toEqual(["Video 1", "Video 2"]);
   });
 
   it("always has three films for the scene, and only ones that can play", () => {
@@ -149,42 +141,13 @@ describe("what the owner saved, over what the site ships with", () => {
       films: [film("a", true), film("b", true, null), film("c", false), film("d", true)],
     };
 
-    const merged = mergeHomeContent(homeContent("en"), saved, "en");
+    const merged = draw(saved);
     expect(merged.works.map((work) => work.id)).toEqual(["a", "c", "d"]);
     expect(merged.scene.workIds).toEqual(["a", "d", "c"]);
   });
 
   it("keeps the site's own three as they were composed", () => {
-    const built = homeContent("en");
-    const saved: SavedHome = {
-      ...EMPTY,
-      films: built.works.map((work) => ({
-        id: `row-${work.id}`,
-        builtIn: work.id,
-        caption: pair(work.caption, "فيلم"),
-        isVisible: true,
-        isInScene: built.scene.workIds.includes(work.id),
-        src: work.src,
-        posterSrc: work.poster ?? null,
-      })),
-    };
-
-    const merged = mergeHomeContent(built, saved, "en");
-    expect(merged.scene.workIds).toEqual(built.scene.workIds.map((id) => `row-${id}`));
-    expect(merged.works.map((work) => work.startAt)).toEqual(built.works.map((w) => w.startAt));
-  });
-
-  it("lets a saved page have no marks at all", () => {
-    const films = ["a", "b", "c"].map((id) => ({
-      id,
-      caption: pair("A film", "فيلم"),
-      isVisible: true,
-      isInScene: true,
-      src: "/x",
-      posterSrc: null,
-    }));
-    expect(mergeHomeContent(homeContent("en"), { ...EMPTY, films }, "en").logos).toEqual([]);
-    expect(mergeHomeContent(homeContent("en"), EMPTY, "en").logos).not.toEqual([]);
+    expect(draw(HOME).scene.workIds).toEqual(["work-1", "work-6", "work-2"]);
   });
 
   it("uses the owner's three when there are exactly three", () => {
@@ -200,7 +163,7 @@ describe("what the owner saved, over what the site ships with", () => {
       })),
     };
 
-    expect(mergeHomeContent(homeContent("en"), saved, "en").scene.workIds).toEqual(["a", "b", "c"]);
+    expect(draw(saved).scene.workIds).toEqual(["a", "b", "c"]);
   });
 
   it("takes the questions the owner wrote, in their order", () => {
@@ -213,20 +176,17 @@ describe("what the owner saved, over what the site ships with", () => {
       ],
     };
 
-    const merged = mergeHomeContent(homeContent("en"), saved, "en");
+    const merged = draw(saved);
     expect(merged.faq.items.map((q) => q.question)).toEqual(["Second?", "First?"]);
   });
 
   it("keeps the parts of the page that are the product's, not the owner's", () => {
-    // The four facts, the curriculum and the price copy are not in the
-    // editor and must survive a save untouched.
-    const built = homeContent("en");
-    const merged = mergeHomeContent(built, { ...EMPTY, heroTitle: pair("New", "جديد") }, "en");
-
-    expect(merged.facts).toEqual(built.facts);
-    expect(merged.curriculum).toEqual(built.curriculum);
-    expect(merged.price.includes).toEqual(built.price.includes);
-    expect(merged.meta).toEqual(built.meta);
+    const words = pageWords("en");
+    const page = draw({ ...EMPTY, heroTitle: pair("New", "جديد") });
+    expect(page.facts).toEqual(words.facts);
+    expect(page.curriculum).toEqual(words.curriculum);
+    expect(page.price).toEqual(words.price);
+    expect(page.meta).toEqual(words.meta);
   });
 });
 

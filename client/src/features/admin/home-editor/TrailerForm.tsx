@@ -1,5 +1,4 @@
 import { useRef } from "react";
-import { homeContent } from "../../home/default-content";
 import { useI18n } from "../../../i18n/useI18n";
 import type { FileState, HomeSave } from "../site.api";
 import { Drop, FileInput, FilmState, FilmThumb, Problem, TextButton } from "./pieces";
@@ -26,7 +25,7 @@ export function TrailerForm({
   change: (make: (home: Home) => Home) => void;
   say: (text: string) => void;
 }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   const words = t.admin.home.opening;
   const input = useRef<HTMLInputElement>(null);
   const still = useUpload("poster", (result, file) => {
@@ -41,10 +40,7 @@ export function TrailerForm({
   const has = home.trailerAssetId !== null;
   const shown: FileState = {
     ...home.trailer,
-    posterSrc:
-      home.trailerPosterSrc ??
-      home.trailer.posterSrc ??
-      (has ? null : homeContent(lang).trailer.poster),
+    posterSrc: home.trailerPosterSrc ?? home.trailer.posterSrc,
   };
 
   return (

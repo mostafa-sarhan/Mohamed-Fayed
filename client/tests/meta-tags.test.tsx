@@ -165,11 +165,11 @@ describe("the picture a shared link shows", () => {
       description: "the refund policy",
       title: "Refunds",
       page: "refund",
-      image: "/home/trailer.jpg",
+      image: "/home/work-1.jpg",
     });
 
     expect(count('meta[property="og:image"]')).toBe(1);
-    expect(contentOf('meta[property="og:image"]')).toBe(`${HERE}/home/trailer.jpg`);
+    expect(contentOf('meta[property="og:image"]')).toBe(`${HERE}/home/work-1.jpg`);
   });
 });
 

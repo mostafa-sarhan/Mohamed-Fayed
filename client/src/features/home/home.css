@@ -116,13 +116,6 @@
 .hm-play:hover i { scale: 1.06; }
 .hm-play:active i { scale: 0.94; }
 .hm-play:focus-visible { outline: 3px solid #fff; outline-offset: -8px; }
-.hm-pending {
-  position: absolute; bottom: 28px; left: 50%; padding: 12px 20px !important;
-  border-radius: 12px; background: #111110; color: #f3f1eb; font-weight: 500;
-  opacity: 0; transform: translate(-50%, 20px); pointer-events: none;
-  transition: opacity 0.3s, transform 0.4s var(--ease);
-}
-.hm-pending.is-on { opacity: 1; transform: translate(-50%, 0); }
 
 .hm-facts {
   display: grid; grid-template-columns: 1fr 1fr 1.6fr 1.3fr; gap: 32px;
@@ -484,4 +477,12 @@
   .hm-audiences p span { opacity: 1; }
   .hm-logos ul { flex-wrap: wrap; justify-content: center; width: auto; padding-inline: var(--gutter); }
   .hm-logos [aria-hidden] { display: none; }
+}
+
+/* Before the page has its content: its own height, so the footer stays down. */
+.hm-wait { display: grid; place-items: center; min-height: 100vh; min-height: 100svh; }
+.hm-wait p { display: grid; justify-items: center; gap: 16px; }
+.hm-again {
+  height: 48px; padding-inline: 28px; border-radius: 999px;
+  background: var(--ink); color: var(--bg); font-weight: 600;
 }
