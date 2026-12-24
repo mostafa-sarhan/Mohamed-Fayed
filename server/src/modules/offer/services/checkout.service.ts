@@ -17,9 +17,13 @@ import { prisma } from "../../../config/prisma.js";
 import { writeAuditLog, type RequestOrigin } from "../../../lib/audit.js";
 import { afterResponse } from "../../../lib/after-response.js";
 import { sendTransferWaiting } from "../../../lib/payments/payment-mail.js";
-import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
+import {
+  CARD_MINIMUM_CENTS,
+  cardCanCharge,
+  isCardProviderReady,
+} from "../../../lib/payments/card-provider.js";
 import { cardHoldUntil, instapayHoldUntil } from "../../../lib/payments/holds.js";
-import { xpay, XpayError } from "../../../lib/payments/xpay/client.js";
+import { faultLine, xpay, XpayError } from "../../../lib/payments/xpay/client.js";
 import { AppError } from "../../../utils/app-error.js";
 import { couponUses, currentOffer, quoteFor } from "./offer.service.js";
 import { catchUp } from "./payment-status.service.js";
@@ -411,6 +415,25 @@ export async function startCardCheckout(
 
   const price = await agreePrice(buyer, code);
 
+  /*
+   * Below what XPay will charge.
+   *
+   * Refused here, before a row or a session exists, because XPay refuses it
+   * too — and its refusal arrives as a failed payment the student reads as
+   * "it did not go through", with no way for either of us to know that the
+   * amount was the reason. The transfer is still open to him, and the answer
+   * carries the figure so the page can say which and why rather than
+   * guessing. See CARD_MINIMUM_CENTS.
+   */
+  if (!cardCanCharge(price.payCents)) {
+    throw new AppError(
+      409,
+      "AMOUNT_BELOW_CARD_MINIMUM",
+      "That amount is below the least a card can be charged.",
+      { minimumCents: CARD_MINIMUM_CENTS, payCents: price.payCents },
+    );
+  }
+
   const standing = await standingAttempt(buyer, price);
   if (standing !== null) return standing;
 
@@ -448,7 +471,25 @@ export async function startCardCheckout(
       data: { status: PaymentStatus.FAILED, holdsUntil: null },
     });
 
-    if (error instanceof XpayError) throw providerUnreachable();
+    if (error instanceof XpayError) {
+      /*
+       * Why it was refused, written down once.
+       *
+       * The student is told the same calm thing either way, because none of
+       * XPay's vocabulary means anything to him. The owner needs the
+       * opposite: without this line a refusal left no trace at all, and
+       * "it did not go through" was the whole of what anybody could know.
+       *
+       * The order number is here so the line can be tied to the row, and
+       * `faultLine` is three fields wide by construction — no body, no
+       * message, no headers, no key.
+       */
+      console.warn(
+        `[xpay] session refused for order ${String(payment.orderNumber)}: ` +
+          `${faultLine(error.fault)}`,
+      );
+      throw providerUnreachable();
+    }
     throw error;
   }
 
@@ -539,6 +580,34 @@ export async function startInstapayCheckout(
     lang,
     replaces: waiting?.id,
   });
+
+  /*
+   * The request this one stands in for is let go of.
+   *
+   * It was left standing, and that was wrong three ways over. It went on
+   * holding a launch place and a coupon use for two days, so one student
+   * asking twice at two different prices took two of the places — the second
+   * of them from somebody else. It stayed in the owner's queue, so he was
+   * shown two transfers to approve for one student and could perfectly
+   * reasonably approve the stale one, at the old price. And the student had
+   * two order numbers for one transfer, only one of which the owner was
+   * looking for.
+   *
+   * Only a row that is still PENDING, and only this student's: a `where`
+   * rather than a read-then-write, so a transfer the owner approves in this
+   * same moment is not cancelled out from under him.
+   */
+  if (waiting !== null) {
+    await prisma.payment.updateMany({
+      where: {
+        id: waiting.id,
+        userId: buyer.id,
+        provider: PaymentProvider.INSTAPAY,
+        status: PaymentStatus.PENDING,
+      },
+      data: { status: PaymentStatus.CANCELLED, holdsUntil: null },
+    });
+  }
 
   await writeAuditLog({
     action: "payment.instapay_started",

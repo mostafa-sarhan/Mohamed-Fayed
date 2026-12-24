@@ -1060,3 +1060,80 @@ describe("refunds, made in XPay's dashboard", () => {
     expect(((await request(app).get("/api/offer")).body as OfferBody).seatsLeft).toBe(1);
   });
 });
+
+describe("a price below what a card can take", () => {
+  /*
+   * XPay refuses a session under EGP 50 outright, and a coupon can easily
+   * take a price under it. What the student used to see was the button, the
+   * press, and "it did not go through" — with nothing on the row, in a log or
+   * on the page to say that the amount was the reason.
+   */
+  const MINIMUM = 5_000;
+
+  /** A course and a coupon that together land under the floor. */
+  async function underTheFloor(payCents: number) {
+    await aCourse({ priceCents: 10_000 });
+    await aCoupon({ code: "DEEP", percentOff: 100 - payCents / 100 });
+    return aStudent();
+  }
+
+  it("refuses the card, naming the floor, and creates nothing", async () => {
+    const { cookies } = await underTheFloor(4_000);
+
+    const res = await request(app)
+      .post("/api/checkout/card")
+      .set("Cookie", cookies)
+      .send({ code: "DEEP", lang: "ar" });
+
+    expect(res.status).toBe(409);
+    expect((res.body as ErrorBody).error.code).toBe("AMOUNT_BELOW_CARD_MINIMUM");
+
+    // Refused before anything exists: no row, no session at XPay, no hold
+    // against the launch places.
+    expect(await prisma.payment.count()).toBe(0);
+    expect(fake.sessions).toHaveLength(0);
+    expect(await prisma.enrollment.count()).toBe(0);
+  });
+
+  it("takes a card at exactly the floor", async () => {
+    // The boundary itself is payable: fifty pounds is the least, not the
+    // first amount refused.
+    const { cookies } = await underTheFloor(MINIMUM);
+
+    const res = await request(app)
+      .post("/api/checkout/card")
+      .set("Cookie", cookies)
+      .send({ code: "DEEP", lang: "ar" });
+
+    expect(res.status).toBe(200);
+    expect(fake.requests[0]?.amountCents).toBe(MINIMUM);
+  });
+
+  it("still lets the same student pay by transfer", async () => {
+    // InstaPay has no floor. The card being unavailable must never read as
+    // the course being unbuyable.
+    const { cookies } = await underTheFloor(4_000);
+
+    const res = await request(app)
+      .post("/api/checkout/instapay")
+      .set("Cookie", cookies)
+      .send({ code: "DEEP", lang: "ar" });
+
+    expect(res.status).toBe(200);
+    expect((res.body as { amountCents: number }).amountCents).toBe(4_000);
+  });
+
+  it("tells the quote, so the page never draws a button that cannot work", async () => {
+    await aCourse({ priceCents: 10_000 });
+    await aCoupon({ code: "DEEP", percentOff: 60 });
+
+    const below = await request(app).post("/api/checkout/quote").send({ code: "DEEP" });
+    expect(below.status).toBe(200);
+    expect((below.body as { payCents: number }).payCents).toBe(4_000);
+    expect((below.body as { cardPayable: boolean }).cardPayable).toBe(false);
+    expect((below.body as { cardMinimumCents: number }).cardMinimumCents).toBe(MINIMUM);
+
+    const above = await request(app).post("/api/checkout/quote").send({ code: null });
+    expect((above.body as { cardPayable: boolean }).cardPayable).toBe(true);
+  });
+});

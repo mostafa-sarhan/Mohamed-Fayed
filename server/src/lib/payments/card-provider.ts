@@ -1,4 +1,33 @@
 import { env } from "../../config/env.js";
+import { PIASTRES_PER_POUND } from "../money/pricing.js";
+
+/**
+ * The least XPay will charge: fifty pounds.
+ *
+ * ═══════════════════════════════════════════════════════════════════════════
+ *   THE ONE PLACE THE FIFTY IS WRITTEN DOWN.
+ *
+ *   The checkout refuses a card below it, the quote tells the page about it
+ *   so the card button is never offered for an amount that cannot be
+ *   charged, and the dashboard warns the owner while he is still writing the
+ *   coupon. All three read this.
+ * ═══════════════════════════════════════════════════════════════════════════
+ *
+ * XPay refuses a session under EGP 50 outright. Before this existed, a coupon
+ * generous enough to go under it produced a price the page showed, a button
+ * the student pressed, and an error that said only that it had not gone
+ * through — with nothing anywhere to say why, for the student or the owner.
+ *
+ * **InstaPay has no such floor.** A transfer is a transfer, so a price below
+ * fifty is still payable that way, and the one method being unavailable must
+ * never read as the course being unbuyable.
+ */
+export const CARD_MINIMUM_CENTS = 50 * PIASTRES_PER_POUND;
+
+/** Whether an amount is one a card can actually be charged for. */
+export function cardCanCharge(amountCents: number): boolean {
+  return amountCents >= CARD_MINIMUM_CENTS;
+}
 
 /**
  * Whether the card provider is set up on this server.

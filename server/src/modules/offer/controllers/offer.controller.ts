@@ -7,6 +7,7 @@
 
 import type { RequestHandler } from "express";
 import { PIASTRES_PER_POUND } from "../../../lib/money/pricing.js";
+import { CARD_MINIMUM_CENTS, cardCanCharge } from "../../../lib/payments/card-provider.js";
 import type { QuoteInput } from "../schemas/offer.types.js";
 import { currentOffer, quoteFor } from "../services/offer.service.js";
 
@@ -53,5 +54,17 @@ export const quote: RequestHandler = async (req, res) => {
     couponApplied: answer.couponApplied,
     couponCode: answer.couponCode,
     pounds: answer.payCents / PIASTRES_PER_POUND,
+    /*
+     * Whether a card could take this amount, and the floor it is measured
+     * against.
+     *
+     * A coupon can take the price under what XPay will charge. The server
+     * refuses the card in that case, so the page has to know before it draws
+     * the button — otherwise the student presses it and is told only that it
+     * did not go through. The figure travels with the answer so the page can
+     * name it in either language without writing a fifty of its own.
+     */
+    cardPayable: answer.payable && cardCanCharge(answer.payCents),
+    cardMinimumCents: CARD_MINIMUM_CENTS,
   });
 };
