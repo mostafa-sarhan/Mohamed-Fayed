@@ -45,7 +45,7 @@ const show = () =>
       <WithLanguage lang="en">
         <ThemeProvider>
           <AuthProvider>
-            <Footer />
+            <Footer aboveBar={false} />
           </AuthProvider>
         </ThemeProvider>
       </WithLanguage>

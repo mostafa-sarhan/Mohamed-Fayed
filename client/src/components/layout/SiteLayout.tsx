@@ -17,7 +17,7 @@ export function SiteLayout() {
   const { user } = useAuth();
   const { lang } = useI18n();
 
-  /* Room for the buy bar, on the pages that have one: see `Navbar`. */
+  // The phone's buy bar, fixed to the bottom of the screen: see `Navbar`.
   const hasBar = !isLearner(user) && pathname !== pagePath(lang, "join");
 
   // React Router does not scroll to #hash targets on its own.
@@ -34,29 +34,15 @@ export function SiteLayout() {
   }, [pathname, hash]);
 
   return (
-    // The phone's buy bar is fixed to the bottom of the screen, so the page
-    // keeps its height out from under it. Nothing to reserve on a desktop,
-    // where the offer rides above the bar instead — and nothing for a student
-    // who has the course, for whom the bar is not drawn at all. Reserving
-    // space for a bar that is not there would leave 86px of nothing under
-    // every footer.
-    /*
-     * One fetch for the price, around the whole frame.
-     *
-     * The navbar, the launch strip and the home page's price section each
-     * name a figure, and they have to name the same one. Put here rather
-     * than in the page, because the bar and the strip are outside it.
-     */
+    // One fetch of the price for everything that names it: bar, strip and page.
     <OfferProvider>
-      <div className={`flex min-h-dvh flex-col nav:pb-0 ${hasBar ? "pb-[86px]" : ""}`}>
+      <div className="flex min-h-dvh flex-col">
         <Navbar />
-        {/* Directly under the bar, full width, and nothing at all unless the
-            signed-in account still has an address to confirm. */}
         <ConfirmEmailBar />
         <main className="flex-1">
           <Outlet />
         </main>
-        <Footer />
+        <Footer aboveBar={hasBar} />
         <WhatsAppButton aboveBar={hasBar} />
       </div>
     </OfferProvider>

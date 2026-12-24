@@ -93,7 +93,7 @@ function renderChrome(lang: Lang = "en", at = `/${lang}`) {
             */}
             <OfferProvider>
               <Navbar />
-              <Footer />
+              <Footer aboveBar={false} />
             </OfferProvider>
             <Routes>
               <Route path="/:lang" element={<p>home</p>} />
