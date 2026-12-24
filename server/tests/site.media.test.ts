@@ -14,7 +14,7 @@
  *    from a save that sends the whole page every time.
  */
 
-import { AssetStatus } from "@prisma/client";
+import { AssetKind, AssetStatus, VideoJobKind } from "@prisma/client";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
@@ -545,5 +545,171 @@ describe("the first save, from a page nobody has edited", () => {
     // And the English is the built-in sentence, not a blank.
     expect(lead.en).not.toBe("");
     expect(lead.en).not.toBe("سطر من عند المالك.");
+  });
+
+  type Row = {
+    id: string;
+    builtIn: string | null;
+    assetId: string | null;
+    isVisible: boolean;
+    isInScene: boolean;
+    caption: { en: string; ar: string };
+    name: { en: string; ar: string };
+    question: { en: string; ar: string };
+    answer: { en: string; ar: string };
+    src: string | null;
+  };
+  type Home = Record<string, unknown> & { films: Row[]; logos: Row[]; questions: Row[] };
+  type Site = { savedAt: string | null; home: Home };
+
+  const read = async (): Promise<Site> =>
+    (await request(app).get("/api/admin/site").set("Cookie", jar).expect(200)).body as Site;
+
+  /** What the editor sends for the page it was handed, with nothing touched. */
+  function untouched(site: Site, films: unknown[] = site.home.films.map(asSent)) {
+    const {
+      trailerSrc: _a,
+      trailerPosterSrc: _b,
+      mentorPhotoSrc: _c,
+      logos,
+      questions,
+      ...rest
+    } = site.home;
+    return {
+      savedAt: site.savedAt,
+      home: {
+        ...rest,
+        mentorPhotoAssetId: null,
+        films,
+        logos: logos.map((row) => ({ ...fileOf(row), name: row.name, isVisible: row.isVisible })),
+        questions: questions.map((row) => ({
+          id: row.id.startsWith("question-") ? null : row.id,
+          question: row.question,
+          answer: row.answer,
+          isVisible: row.isVisible,
+        })),
+      },
+    };
+  }
+  const fileOf = (row: Row) =>
+    row.builtIn === row.id
+      ? { id: null, assetId: null, builtIn: row.builtIn }
+      : { id: row.id, assetId: null, builtIn: null };
+  const asSent = (row: Row) => ({
+    ...fileOf(row),
+    caption: row.caption,
+    isVisible: row.isVisible,
+    isInScene: row.isInScene,
+  });
+
+  it("saves the films, marks and questions already on the page, and loses none", async () => {
+    const before = await read();
+    expect(before.home.films).toHaveLength(7);
+    expect(before.home.logos).toHaveLength(8);
+    expect(before.home.questions).toHaveLength(6);
+
+    const res = await saveHome(untouched(before));
+    expect(res.status).toBe(200);
+
+    const { home: after } = res.body as Site;
+    const said = (rows: Row[]) =>
+      rows.map((r) => [r.builtIn, r.src, r.caption, r.name, r.isInScene, r.question, r.answer]);
+    expect(said(after.films)).toEqual(said(before.home.films));
+    expect(said(after.logos)).toEqual(said(before.home.logos));
+    expect(said(after.questions)).toEqual(said(before.home.questions));
+    expect(after.heroSubtitle).toEqual(before.home.heroSubtitle);
+
+    // And again: the second save keeps the rows the first one made.
+    const again = await saveHome(untouched(res.body as Site));
+    expect(again.status).toBe(200);
+    expect(await prisma.showcaseItem.count()).toBe(7);
+    expect(await prisma.clientLogo.count()).toBe(8);
+    expect(await prisma.faqItem.count()).toBe(6);
+  });
+
+  it("replaces one of the site's own films with an upload, in its place", async () => {
+    const before = await read();
+    const picture = await upload("photo", "new.png", PNG);
+    const films = before.home.films.map(asSent);
+    const assetId = (picture.body as Uploaded).assetId;
+    films[1] = { ...films[1]!, builtIn: null, assetId } as unknown as (typeof films)[number];
+
+    const res = await saveHome(untouched(before, films));
+    expect(res.status).toBe(200);
+    const after = (res.body as Site).home.films;
+    expect(after[1]?.src).toBe(`/api/site/media/${assetId}`);
+    expect(after[1]?.builtIn).toBeNull();
+    expect(after.map((row) => row.builtIn)).toEqual([
+      "work-1", null, "work-3", "work-4", "work-5", "work-6", "work-7",
+    ]);
+  });
+
+  it("refuses a starting file the site does not have", async () => {
+    const before = await read();
+    for (const builtIn of ["work-99", "../../secret", "logo-1"]) {
+      const films = before.home.films.map(asSent);
+      films[0] = { ...films[0]!, builtIn } as (typeof films)[number];
+      expect((await saveHome(untouched(before, films))).status, builtIn).toBe(422);
+    }
+    expect(await prisma.showcaseItem.count()).toBe(0);
+  });
+
+  it("does not count a hidden film towards the scene's three", async () => {
+    const before = await read();
+    const films = before.home.films.map(asSent);
+    films[0]!.isVisible = false;
+    const res = await saveHome(untouched(before, films));
+    expect((res.body as Refusal).error.code).toBe("INCOMPLETE");
+  });
+
+  /** A film as it is a moment after it was sent: an original, and a job. */
+  const sent = (kind: VideoJobKind) =>
+    prisma.asset.create({
+      data: {
+        kind: AssetKind.VIDEO,
+        storageKey: `video-partials/${kind}`,
+        originalName: "trailer.mp4",
+        mimeType: "video/mp4",
+        sizeBytes: BigInt(4),
+        status: AssetStatus.PROCESSING,
+        uploadedById: owner.user.id,
+        videoJob: { create: { kind, progress: 40 } },
+      },
+    });
+
+  it("saves the page while the trailer is still being prepared, and keeps it", async () => {
+    const trailer = await sent(VideoJobKind.HOME_TRAILER);
+    const before = await read();
+    const body = untouched(before);
+    const res = await saveHome({ ...body, home: { ...body.home, trailerAssetId: trailer.id } });
+    expect(res.status).toBe(200);
+
+    // Nothing to play yet, and the editor can still see that one is coming.
+    const { home } = res.body as Site;
+    expect(home.trailerSrc).toBeNull();
+    expect(home.trailerAssetId).toBe(trailer.id);
+    // The owner's original is never what a visitor is handed.
+    await request(app).get(`/api/site/media/${trailer.id}`).expect(404);
+
+    const progress = await request(app)
+      .get(`/api/admin/site/media/${trailer.id}/progress`)
+      .set("Cookie", jar)
+      .expect(200);
+    expect(progress.body).toEqual({ status: "PROCESSING", percent: 40, hasPoster: false });
+
+    // A later save, of a page read before it was ready, does not lose it.
+    expect((await saveHome(untouched(res.body as Site))).status).toBe(200);
+    const row = await prisma.homeContent.findUniqueOrThrow({ where: { id: "home" } });
+    expect(row.heroMediaAssetId).toBe(trailer.id);
+
+    await prisma.asset.update({ where: { id: trailer.id }, data: { status: AssetStatus.READY } });
+    expect((await read()).home.trailerSrc).toBe(`/api/site/media/${trailer.id}`);
+  });
+
+  it("says nothing about a film to anybody but the owner", async () => {
+    const trailer = await sent(VideoJobKind.HOME_TRAILER);
+    for (const part of ["progress", "poster"]) {
+      await request(app).get(`/api/admin/site/media/${trailer.id}/${part}`).expect(401);
+    }
   });
 });

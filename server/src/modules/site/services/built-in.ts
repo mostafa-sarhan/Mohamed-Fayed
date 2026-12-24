@@ -14,7 +14,7 @@
  */
 
 import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
-import type { Pair, SiteHome, SiteSettingsView } from "./site.types.js";
+import type { Pair, SiteFilm, SiteHome, SiteLogo, SiteQuestion, SiteSettingsView } from "./site.types.js";
 
 export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
   films: never[];
@@ -77,7 +77,9 @@ export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
     },
   ],
   trailerSrc: null,
+  trailerAssetId: null,
   trailerPosterSrc: null,
+  trailerPosterAssetId: null,
   mentorPhotoSrc: null,
   films: [],
   logos: [],
@@ -149,3 +151,68 @@ export const BUILT_IN_QUESTIONS: { question: Pair; answer: Pair }[] = [
     },
   },
 ];
+
+/*
+ * The films, marks and questions a page nobody has edited is showing.
+ *
+ * Handed out as rows, so the editor opens on exactly what a visitor sees and
+ * each one can be renamed, hidden, moved or replaced from the first visit.
+ * The files sit beside the page, under /home/, with their key for a name.
+ */
+
+const FILMS: [key: string, en: string, ar: string, isInScene: boolean][] = [
+  ["work-1", "Perfume ad", "إعلان عطر", true],
+  ["work-2", "Watch ad", "إعلان ساعة", true],
+  ["work-3", "Jewellery ad", "إعلان مجوهرات", false],
+  ["work-4", "Perfume ad", "إعلان عطر", false],
+  ["work-5", "Eyewear ad", "إعلان نضارة", false],
+  ["work-6", "Perfume ad", "إعلان عطر", true],
+  ["work-7", "Watch ad", "إعلان ساعة", false],
+];
+
+const LOGOS: [key: string, name: string][] = [
+  ["logo-1", "General Entertainment Authority"],
+  ["logo-2", "Assaf"],
+  ["logo-3", "AMD Perfumes"],
+  ["logo-4", "Alsultan Coffee"],
+  ["logo-5", "Dar Al-Ritaj"],
+  ["logo-6", "Inhale"],
+  ["logo-7", "Dr. Elnazer"],
+  ["logo-8", "Izel"],
+];
+
+/** The only names a row may give for a file the site ships with. */
+export const BUILT_IN_FILM_KEYS: ReadonlySet<string> = new Set(FILMS.map(([key]) => key));
+export const BUILT_IN_LOGO_KEYS: ReadonlySet<string> = new Set(LOGOS.map(([key]) => key));
+
+export const builtInFilmSrc = (key: string): string => `/home/${key}.mp4`;
+export const builtInFilmPoster = (key: string): string => `/home/${key}.jpg`;
+export const builtInLogoSrc = (key: string): string => `/home/${key}.png`;
+
+export const STARTING_FILMS: SiteFilm[] = FILMS.map(([key, en, ar, isInScene]) => ({
+  id: key,
+  builtIn: key,
+  assetId: null,
+  caption: { en, ar },
+  isVisible: true,
+  isInScene,
+  src: builtInFilmSrc(key),
+  posterSrc: builtInFilmPoster(key),
+}));
+
+export const STARTING_LOGOS: SiteLogo[] = LOGOS.map(([key, name]) => ({
+  id: key,
+  builtIn: key,
+  assetId: null,
+  name: { en: name, ar: name },
+  isVisible: true,
+  src: builtInLogoSrc(key),
+}));
+
+/** `question-1`: a name no saved row can have, so the editor sends it as new. */
+export const STARTING_QUESTIONS: SiteQuestion[] = BUILT_IN_QUESTIONS.map((row, at) => ({
+  id: `question-${String(at + 1)}`,
+  question: row.question,
+  answer: row.answer,
+  isVisible: true,
+}));

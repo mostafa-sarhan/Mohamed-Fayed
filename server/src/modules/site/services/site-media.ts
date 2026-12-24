@@ -21,7 +21,7 @@
  * right about one prefix.
  */
 
-import { AssetStatus } from "@prisma/client";
+import { AssetStatus, VideoJobKind } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
 import { AppError } from "../../../utils/app-error.js";
@@ -55,10 +55,26 @@ export async function assetsNotOurs(
 
   const found = await tx.asset.findMany({
     where: { id: { in: wanted } },
-    select: { id: true, storageKey: true },
+    select: { id: true, storageKey: true, videoJob: { select: { kind: true } } },
   });
 
-  const ours = new Set(found.filter((row) => isSiteMediaKey(row.storageKey)).map((r) => r.id));
+  /*
+   * A film the owner has just sent is still an original waiting to be
+   * prepared, so it has no `site-media` key yet. What it has is a job of one
+   * of the two home kinds, which only the home page's own upload route
+   * writes and a lesson's film can never have. Without this, saving the page
+   * would be refused until every film on it had finished.
+   */
+  const ours = new Set(
+    found
+      .filter(
+        (row) =>
+          isSiteMediaKey(row.storageKey) ||
+          row.videoJob?.kind === VideoJobKind.HOME_FILM ||
+          row.videoJob?.kind === VideoJobKind.HOME_TRAILER,
+      )
+      .map((row) => row.id),
+  );
   return wanted.filter((id) => !ours.has(id));
 }
 

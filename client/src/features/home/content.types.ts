@@ -25,7 +25,7 @@ export type Work = {
   /** Under /home/: "work-1.mp4". */
   src: string;
   /** The still shown before it plays, and instead of it when motion is off. */
-  poster: string;
+  poster?: string | undefined;
   /** "Perfume ad" — what it is, never whose it is. */
   caption: string;
   /** "Video 1" — its place in the gallery, said out loud for a screen reader. */
@@ -44,8 +44,9 @@ export type ClientLogo = {
   src: string;
   /** The organisation's name: this one *is* a name, and has to be. */
   alt: string;
-  width: number;
-  height: number;
+  /** An upload has no fixed size: it is drawn at its own, within the row. */
+  width?: number | undefined;
+  height?: number | undefined;
 };
 
 export type Fact = { id: string; term: string; detail: string };
@@ -64,11 +65,13 @@ export type HomeContent = {
   trailer: {
     poster: string;
     /**
-     * Null until there is a film. The design's play button is not drawn
-     * without one — a button that starts nothing is worse than no button.
+     * Null until there is a film. Once there is one it plays by itself,
+     * silently, and a press starts it over with its sound.
      */
     src: string | null;
     play: string;
+    /** On the film while it plays by itself, silently. */
+    sound: string;
     /** What the still shows, for anyone who cannot see it. */
     alt: string;
     /** Shown in place of the film while there is none. */
@@ -80,8 +83,8 @@ export type HomeContent = {
   scene: {
     /** Two lines, over the three films that light up in turn. */
     headingLines: string[];
-    /** Exactly three, chosen from `works`. */
-    workIds: [string, string, string];
+    /** Three, chosen from `works`. */
+    workIds: string[];
   };
 
   gallery: {

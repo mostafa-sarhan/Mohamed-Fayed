@@ -13,7 +13,16 @@ export type Pair = { en: string; ar: string };
 /** A pair that may be empty on both sides, for a line that is optional. */
 export type OptionalPair = { en: string; ar: string };
 
-export type SiteFilm = {
+/**
+ * Where a row's file comes from, which is one of two places.
+ *
+ * `builtIn` names a file the site ships with ("work-3"); `assetId` is an
+ * upload of the owner's. While nothing has been saved, a starting row's `id`
+ * is its own `builtIn` key, which is how the editor knows it has no row yet.
+ */
+type FileOf = { builtIn: string | null; assetId: string | null };
+
+export type SiteFilm = FileOf & {
   id: string;
   caption: Pair;
   isVisible: boolean;
@@ -24,7 +33,7 @@ export type SiteFilm = {
   posterSrc: string | null;
 };
 
-export type SiteLogo = {
+export type SiteLogo = FileOf & {
   id: string;
   name: Pair;
   isVisible: boolean;
@@ -71,7 +80,15 @@ export type SiteHome = {
   numbers: [SiteNumber, SiteNumber];
   /** The trailer, and the still shown before it plays. */
   trailerSrc: string | null;
+  /**
+   * The trailer's file even while it is still being prepared, when there is
+   * no address to play it from yet. Without it the editor could not tell "no
+   * trailer" from "not ready", and the next save would take it away.
+   */
+  trailerAssetId: string | null;
   trailerPosterSrc: string | null;
+  /** The still the owner chose himself, as against one taken from the film. */
+  trailerPosterAssetId: string | null;
   mentorPhotoSrc: string | null;
   films: SiteFilm[];
   logos: SiteLogo[];

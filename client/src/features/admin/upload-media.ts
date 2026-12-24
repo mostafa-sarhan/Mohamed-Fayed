@@ -13,6 +13,8 @@
  * the owner's files are very often named in Arabic.
  */
 
+import { getSiteForEditing } from "./site.api";
+
 export type UploadSlot = "film" | "trailer" | "poster" | "photo" | "logo";
 
 export type UploadResult = {
@@ -54,6 +56,7 @@ export function uploadMedia(
   onProgress: (fraction: number) => void,
 ): UploadHandle {
   const request = new XMLHttpRequest();
+  let stopped = false;
 
   const done = new Promise<UploadResult>((resolve, reject) => {
     request.open("POST", `/api/admin/site/media/${slot}`);
@@ -104,12 +107,23 @@ export function uploadMedia(
       reject(new UploadFailed("", 0, true));
     });
 
-    request.send(file);
+    /*
+     * A small request first, through the client that renews a sign-in that
+     * has run out. This one cannot do that itself, and an owner who left the
+     * page open over lunch would otherwise have his film refused.
+     */
+    void getSiteForEditing()
+      .catch(() => undefined)
+      .then(() => {
+        if (stopped) reject(new UploadFailed("", 0, true));
+        else request.send(file);
+      });
   });
 
   return {
     done,
     cancel: () => {
+      stopped = true;
       request.abort();
     },
   };

@@ -62,9 +62,10 @@ const en: HomeContent = {
 
   trailer: {
     poster: "/home/trailer.jpg",
-    // No trailer yet. The play button is not drawn until there is one.
+    // No trailer yet.
     src: null,
     play: "Watch the trailer",
+    sound: "Watch with sound",
     alt: "A perfume bottle lit on a table at sunset.",
     pending: "The trailer goes here once it is filmed",
   },
@@ -211,6 +212,7 @@ const ar: HomeContent = {
     poster: "/home/trailer.jpg",
     src: null,
     play: "شوف الفيديو التعريفي",
+    sound: "شغّل الصوت",
     alt: "زجاجة عطر على ترابيزة في ضوء الغروب.",
     pending: "الفيديو التعريفي هيتحط هنا بعد تصويره",
   },

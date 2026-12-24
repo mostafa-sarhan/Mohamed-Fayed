@@ -897,7 +897,10 @@ model ShowcaseItem {
   id        String  @id @default(cuid())
   title     String
   caption   String?
-  assetId   String
+  /// The upload it is of. Empty only when `builtIn` names a file the site
+  /// ships with; the database refuses a row with both or with neither.
+  assetId   String?
+  builtIn   String?
   position  Int
   isVisible Boolean @default(true)
 
@@ -916,7 +919,7 @@ model ShowcaseItem {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  asset Asset? @relation(fields: [assetId], references: [id], onDelete: Restrict)
 
   @@index([position])
   @@index([assetId])
@@ -934,13 +937,16 @@ model ClientLogo {
   /// What the mark is of. Shown to screen readers, never drawn.
   name      String
   nameAr    String?
-  assetId   String
+  /// The upload it is of. Empty only when `builtIn` names a file the site
+  /// ships with; the database refuses a row with both or with neither.
+  assetId   String?
+  builtIn   String?
   position  Int
   isVisible Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  asset Asset @relation("ClientLogoAsset", fields: [assetId], references: [id], onDelete: Restrict)
+  asset Asset? @relation("ClientLogoAsset", fields: [assetId], references: [id], onDelete: Restrict)
 
   @@index([position])
   @@index([assetId])

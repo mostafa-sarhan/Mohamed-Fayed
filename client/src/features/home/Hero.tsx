@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { Fact, HomeContent } from "./content.types";
 import { JoinButtons, RisingLines } from "./parts";
+import { useFilm } from "./use-film";
 import { clamp, setVar, useFrame, useSeen } from "./use-scroll";
 
 /** The opening: the promise, the paragraph and the two ways in. */
@@ -40,7 +41,12 @@ export function Hero({
  * into. The box keeps its size throughout and only its clip changes, so
  * nothing below it moves.
  *
- * The play button stays where it is: it does not follow the mouse.
+ * Once there is a film it starts by itself, silently — the only way a browser
+ * lets one start — and a press anywhere on it plays it from the beginning
+ * with its sound. Where movement is not wanted, or the browser holds it back,
+ * the still stands and the button is an ordinary play button.
+ *
+ * The button stays where it is: it does not follow the mouse.
  */
 export function Trailer({ content }: { content: HomeContent }) {
   const { trailer } = content;
@@ -48,6 +54,7 @@ export function Trailer({ content }: { content: HomeContent }) {
   const opened = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   useFrame(box, (height) => {
     const element = box.current;
@@ -60,21 +67,30 @@ export function Trailer({ content }: { content: HomeContent }) {
   });
 
   return (
-    <div ref={box} className={`hm-trailer ${playing ? "is-playing" : ""}`}>
+    <div ref={box} className={`hm-trailer ${playing ? "is-playing" : moving ? "is-moving" : ""}`}>
       {playing && trailer.src !== null ? (
         <video src={trailer.src} poster={trailer.poster} controls autoPlay playsInline />
       ) : (
         <>
-          <img
-            src={trailer.poster}
-            alt={trailer.alt}
-            width={1600}
-            height={900}
-            // The largest thing above the fold. Lowercase and spread because
-            // React 18 warns about the camelCase name.
-            {...{ fetchpriority: "high" }}
-            decoding="async"
-          />
+          {trailer.src === null ? (
+            <img
+              src={trailer.poster}
+              alt={trailer.alt}
+              width={1600}
+              height={900}
+              // The largest thing above the fold. Lowercase and spread because
+              // React 18 warns about the camelCase name.
+              {...{ fetchpriority: "high" }}
+              decoding="async"
+            />
+          ) : (
+            <SilentTrailer
+              key={trailer.src}
+              src={trailer.src}
+              poster={trailer.poster}
+              onMoving={() => setMoving(true)}
+            />
+          )}
           <button
             type="button"
             className="hm-play"
@@ -84,11 +100,9 @@ export function Trailer({ content }: { content: HomeContent }) {
             }}
           >
             <i aria-hidden="true">
-              <svg width="30" height="30" viewBox="0 0 20 20">
-                <path d="M5 3v14l12-7z" fill="currentColor" />
-              </svg>
+              {moving ? <SoundGlyph /> : <PlayGlyph />}
             </i>
-            <span>{trailer.play}</span>
+            <span>{moving ? trailer.sound : trailer.play}</span>
           </button>
           {/* Until there is a film, pressing play says so. */}
           <p role="status" className={`hm-pending ${waiting ? "is-on" : ""}`}>
@@ -97,6 +111,57 @@ export function Trailer({ content }: { content: HomeContent }) {
         </>
       )}
     </div>
+  );
+}
+
+/** The film itself, on whenever it is on the screen. The button over it speaks for it. */
+function SilentTrailer({
+  src,
+  poster,
+  onMoving,
+}: {
+  src: string;
+  poster: string;
+  onMoving: () => void;
+}) {
+  const film = useFilm({ wanted: true });
+
+  return (
+    <video
+      ref={film.ref}
+      className="hm-silent"
+      src={src}
+      poster={poster}
+      muted
+      loop
+      playsInline
+      preload={film.preload}
+      onPlaying={onMoving}
+      aria-hidden="true"
+      tabIndex={-1}
+    />
+  );
+}
+
+function PlayGlyph() {
+  return (
+    <svg width="30" height="30" viewBox="0 0 20 20">
+      <path d="M5 3v14l12-7z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function SoundGlyph() {
+  return (
+    <svg width="30" height="30" viewBox="0 0 20 20" fill="none">
+      <path d="M3 7.5v5h3l4 3.5V4L6 7.5z" fill="currentColor" />
+      <path
+        d="M13 7.4a3.6 3.6 0 0 1 0 5.2M15.2 5a7 7 0 0 1 0 10"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 

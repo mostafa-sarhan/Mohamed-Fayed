@@ -5,104 +5,122 @@
  *
  * A note on the two languages in play here. The dashboard is read in one of
  * them, and the page being edited is written in both — so "English" and
- * "العربية" on the language tabs name the *content's* language and are not
+ * "العربي" on the language tabs name the *content's* language and are not
  * translated: each one is written in the language it stands for, as it is on
  * the public site's own switch.
  */
+import { counterFor } from "../../plural";
+
+const count = counterFor("en");
+
 export const home = {
   title: "Home page",
-  subtitle: "What visitors see before they sign up. Both languages, side by side with the page.",
+  subtitle: "Edit here and watch it change beside you. Visitors see it once you save.",
   notSaved: "Not saved",
   loading: "Loading\u2026",
-  preview: "The page, as it would be",
   languageTabs: "Language",
-  nothingHere: "Nothing here yet.",
-  nothingInOther: "Nothing in the other language yet.",
+  somethingEmpty: "Something in it is empty",
 
-  /** "3 films", for the sentence about the dark scene. */
-  filmCount: (n: number) => `${new Intl.NumberFormat("en-GB").format(n)} film${n === 1 ? "" : "s"}`,
-  sceneMarked: (marked: string, total: string) =>
-    `${marked} of ${total} marked for the dark scene.`,
-  sceneMustBe: (total: string) => ` The page cannot be saved until it is exactly ${total}.`,
+  preview: {
+    title: "The page",
+    inArabic: "The Arabic page",
+    inEnglish: "The English page",
+    computer: "Computer",
+    phone: "Phone",
+    width: "Preview width",
+  },
 
-  /** The cards, in the order the page has them. */
+  shown: (n: number) => count(n, { one: "{n} showing", other: "{n} showing" }),
+  move: (name: string) => `Move ${name}. Use the up and down arrow keys.`,
+  moved: (name: string, place: string) => `${name} is now number ${place}.`,
+
   opening: {
-    title: "The opening",
-    kicker: "Line above the headline",
+    title: "Top of the page",
+    note: "Trailer and headline",
+    trailer: "The trailer",
+    trailerNone: "A picture for now. Upload the video and it starts by itself.",
+    trailerOn: "Starts by itself, silently. A press turns the sound on.",
+    upload: "Upload the trailer",
+    replace: "Change the trailer",
+    remove: "Remove it",
+    still: "Change its picture",
     headline: "Headline",
-    headlineHint:
-      "One line per line. Where it breaks is a decision, not an accident of width.",
-    under: "Line under it (optional)",
+    headlineHint: "One line per line",
+    under: "The text beside it",
     joinButton: "The join button",
   },
 
   work: {
-    title: "The work",
-    note: (films: string) => `The dark scene lights up ${films}. Drag to reorder.`,
-    untitled: "Untitled film",
-    caption: "Caption",
-    showOnPage: "Show on the page",
-    inScene: "In the dark scene",
-    lead: "Line above the films",
-    add: "Add a film",
-    preparing: "Preparing this film\u2026",
-    delete: "Remove this film",
+    title: "Work videos",
+    hint: "The star puts a video in the big scene; three have one. Drag to reorder, and press a video\u2019s picture to change it.",
+    add: "Upload a new video",
+    untitled: "Untitled video",
+    caption: "Video name",
+    change: (name: string) => `Change the video: ${name}`,
+    star: (name: string) => `${name}: in the big scene`,
+    starred: "Put the star on another video and it takes this one\u2019s place.",
+    hide: (name: string) => `${name}: showing. Press to hide it.`,
+    show: (name: string) => `${name}: hidden. Press to show it.`,
+    hideStarred: "This one is in the big scene. Put the star on another first.",
+    atLeast: "At least three videos have to stay on the page.",
+    delete: (name: string) => `Delete ${name}`,
+    deleteTitle: "Delete this video?",
+    deleteBody: "It leaves the page once you save.",
+    added: "Your video is first in the list. Give it a name in both languages.",
+    lead: "The text above the videos",
+  },
+
+  audiences: {
+    title: "Who it\u2019s for",
+    note: "Two short texts",
+    firstHeading: "First heading",
+    firstBody: "First text",
+    secondHeading: "Second heading",
+    secondBody: "Second text",
   },
 
   mentor: {
-    title: "The mentor",
+    title: "About you",
+    note: "Photo, text and numbers",
+    photo: "Your photo",
+    photoHint: "A dark background looks best",
+    changePhoto: "Change the photo",
     name: "Name",
-    nameHint: "One line per line, as the design breaks it.",
-    role: "What they do (optional)",
-    about: "About them (optional)",
+    about: "About you",
+    firstNumber: "First number",
+    secondNumber: "Second number",
+    counts: "What it counts",
   },
 
   marks: {
-    title: "Client marks",
-    note: "Drag to reorder.",
-    untitled: "Untitled",
-    whose: "Whose mark it is",
-    showOnPage: "Show on the page",
-    add: "Add a mark",
-    delete: "Remove this mark",
-  },
-
-  /** The two panels under the films. */
-  audiences: {
-    title: "Who it is for",
-    note: "Two panels, side by side on the page.",
-    heading: "Heading",
-    body: "What it says",
-    first: "First panel",
-    second: "Second panel",
-  },
-
-  /** The two figures beside the mentor. */
-  numbers: {
-    title: "The two figures",
-    note: "Shown beside the mentor. Leave the number empty to drop one.",
-    value: "The number",
-    suffix: "After it",
-    suffixHint: "A plus sign, usually. Left as it is in both languages.",
-    label: "What it counts",
-    first: "First figure",
-    second: "Second figure",
+    title: "Client logos",
+    hint: "Press a logo to hide or show it. White on a clear background looks best.",
+    add: "Add a logo",
+    press: (name: string) => `Show ${name} on the page`,
+    untitled: "Untitled logo",
+    delete: (name: string) => `Delete ${name}`,
+    deleteTitle: "Delete this logo?",
+    deleteBody: "It leaves the page once you save.",
   },
 
   questions: {
     title: "Questions",
-    note: "Drag to reorder.",
-    add: "Add a question",
-    delete: "Remove this question",
-    untitled: "Untitled question",
+    count: (n: number) => count(n, { one: "{n} question", other: "{n} questions" }),
+    number: (n: string) => `Question ${n}`,
     question: "Question",
     answer: "Answer",
-    showOnPage: "Show on the page",
+    add: "New question",
+    delete: (name: string) => `Delete ${name}`,
+    deleteTitle: "Delete this question?",
+    deleteBody: "It goes from both languages.",
   },
 
-  footer: {
-    title: "The footer",
-    description: "What the site is, in a sentence",
+  /** Where the parts that are not here are edited. */
+  elsewhere: {
+    before: "Module names come from ",
+    course: "Course",
+    between: ", and the price from ",
+    settings: "Settings",
   },
 
   /** What stops the page being saved. */
@@ -110,39 +128,47 @@ export const home = {
     kicker: "the opening line",
     headline: "the headline",
     joinButton: "the join button",
-    mentorName: "the mentor\u2019s name",
+    mentorName: "your name",
     footerDescription: "the footer description",
     emptyBoth: (what: string) => `${what} is empty in both languages.`,
     emptyEnglish: (what: string) => `${what} is empty in English.`,
     emptyArabic: (what: string) => `${what} is empty in Arabic.`,
-    filmCaption: "A film has no caption in one of the languages.",
-    filmNeedsFile: "A film has been added with no video chosen.",
-    logoNeedsFile: "A client mark has been added with no picture chosen.",
+    boxInEnglish: "There\u2019s an empty box in English. Fill it in, then save.",
+    boxInArabic: "There\u2019s an empty box in Arabic. Fill it in, then save.",
+    filmCaption: "A video has no name in one of the languages.",
+    filmNeedsFile: "A video has been added with no file chosen.",
+    filmFailed: "One of the videos couldn\u2019t be read. Change it or delete it, then save.",
+    logoNeedsFile: "A logo has been added with no picture chosen.",
     questionWording: "A question is missing its wording in one of the languages.",
     sceneCount: (wanted: string, marked: string) =>
-      `The dark scene lights up exactly ${wanted} films; ${marked} are marked.`,
+      `The big scene takes exactly ${wanted} videos; ${marked} have a star.`,
   },
 
   /** Choosing, sending and failing to send a file. */
   upload: {
-    choose: "Choose a file",
-    drop: "or drop one here",
-    sending: (percent: string) => `Sending\u2026 ${percent}`,
-    cancel: "Stop sending",
+    sending: (percent: string) => `Uploading ${percent}`,
+    cancel: "Cancel",
     retry: "Try again",
-    replace: "Replace",
-    remove: "Remove",
-    film: "Film",
-    trailer: "The trailer",
-    poster: "The still over the trailer",
-    photo: "The mentor\u2019s photo",
-    logo: "A client\u2019s mark",
-    pictureHint: "PNG, JPEG or WebP, up to 10 MB.",
-    filmHint: "MP4, MOV, M4V, WebM or MKV.",
-    failed: "That didn\u2019t send.",
+    preparing: (percent: string) => `Getting it ready ${percent}. You can save now.`,
+    unreadable: "This video couldn\u2019t be read. Try an MP4.",
+    wrongFilm: "Choose a video: MP4, MOV, M4V, WebM or MKV.",
+    wrongPicture: "Choose a picture: PNG, JPEG or WebP.",
+    pictureTooLarge: "That picture is over 10 MB. Choose a smaller one.",
+    filmTooLarge: "That video is over 2 GB. Choose a smaller one.",
+    noTools: "Videos can\u2019t be prepared on this server yet.",
+    failed: "That didn\u2019t upload.",
     stopped: "Stopped.",
+    done: "Uploaded. Save so visitors see it.",
   },
 
+  leave: {
+    title: "Leave without saving?",
+    body: "The home page has changes you haven\u2019t saved. Leaving now loses them.",
+    stay: "Stay here",
+    go: "Leave",
+  },
+
+  saved: "Saved. Visitors see it now.",
   savedElsewhere: "This page was saved somewhere else while you had it open. Reload to see it.",
   notSavedTryAgain: "That didn\u2019t save. Try again.",
 };

@@ -15,6 +15,7 @@ import {
   SCENE_FILMS,
   type EditAudience,
   type EditNumber,
+  type FileState,
 } from "../src/features/admin/site.api";
 import { en } from "../src/i18n/en";
 import { localeOf } from "../src/i18n/lang";
@@ -133,28 +134,57 @@ describe("what the owner saved, over what the site ships with", () => {
     expect(merged.works[1]?.index).toBe(built.works[1]?.index);
   });
 
-  it("lights the dark scene only when exactly three films are marked", () => {
+  it("always has three films for the scene, and only ones that can play", () => {
+    const film = (id: string, isInScene: boolean, src: string | null = "/x") => ({
+      id,
+      caption: pair("A film", "فيلم"),
+      isVisible: true,
+      isInScene,
+      src,
+      posterSrc: null,
+    });
+    // One of the three was swapped a moment ago and is still being prepared.
+    const saved: SavedHome = {
+      ...EMPTY,
+      films: [film("a", true), film("b", true, null), film("c", false), film("d", true)],
+    };
+
+    const merged = mergeHomeContent(homeContent("en"), saved, "en");
+    expect(merged.works.map((work) => work.id)).toEqual(["a", "c", "d"]);
+    expect(merged.scene.workIds).toEqual(["a", "d", "c"]);
+  });
+
+  it("keeps the site's own three as they were composed", () => {
     const built = homeContent("en");
+    const saved: SavedHome = {
+      ...EMPTY,
+      films: built.works.map((work) => ({
+        id: `row-${work.id}`,
+        builtIn: work.id,
+        caption: pair(work.caption, "فيلم"),
+        isVisible: true,
+        isInScene: built.scene.workIds.includes(work.id),
+        src: work.src,
+        posterSrc: work.poster ?? null,
+      })),
+    };
 
-    for (const marked of [0, 1, 2, 4]) {
-      const saved: SavedHome = {
-        ...EMPTY,
-        films: Array.from({ length: 5 }, (_, at) => ({
-          id: `f${String(at)}`,
-          caption: pair("A film", "فيلم"),
-          isVisible: true,
-          isInScene: at < marked,
-          src: "/x",
-          posterSrc: null,
-        })),
-      };
+    const merged = mergeHomeContent(built, saved, "en");
+    expect(merged.scene.workIds).toEqual(built.scene.workIds.map((id) => `row-${id}`));
+    expect(merged.works.map((work) => work.startAt)).toEqual(built.works.map((w) => w.startAt));
+  });
 
-      // Anything but three keeps the built-in trio rather than lighting up
-      // two panels and a hole.
-      expect(mergeHomeContent(built, saved, "en").scene.workIds, `${String(marked)} marked`).toEqual(
-        built.scene.workIds,
-      );
-    }
+  it("lets a saved page have no marks at all", () => {
+    const films = ["a", "b", "c"].map((id) => ({
+      id,
+      caption: pair("A film", "فيلم"),
+      isVisible: true,
+      isInScene: true,
+      src: "/x",
+      posterSrc: null,
+    }));
+    expect(mergeHomeContent(homeContent("en"), { ...EMPTY, films }, "en").logos).toEqual([]);
+    expect(mergeHomeContent(homeContent("en"), EMPTY, "en").logos).not.toEqual([]);
   });
 
   it("uses the owner's three when there are exactly three", () => {
@@ -200,6 +230,8 @@ describe("what the owner saved, over what the site ships with", () => {
   });
 });
 
+const READY: FileState = { fileId: null, src: "/x", posterSrc: null, state: "ready", percent: 100 };
+
 describe("what stops a page being saved", () => {
   const complete = {
     heroKicker: pair("A course", "كورس"),
@@ -220,12 +252,18 @@ describe("what stops a page being saved", () => {
       { value: 320, suffix: "+", label: pair("Projects", "مشروع") },
     ] as [EditNumber, EditNumber],
     trailerAssetId: null,
+    trailer: READY,
     trailerPosterAssetId: null,
+    trailerPosterSrc: null,
     mentorPhotoAssetId: null,
+    mentorPhotoSrc: null,
     films: ["a", "b", "c"].map((id) => ({
       rowId: id,
       id,
       assetId: null,
+      builtIn: null,
+      startsAs: null,
+      film: READY,
       caption: pair("A film", "فيلم"),
       isVisible: true,
       isInScene: true,
@@ -262,7 +300,7 @@ describe("what stops a page being saved", () => {
         films: complete.films.map((film, at) => ({ ...film, isInScene: at < marked })),
       });
       expect(problems.join(" "), `${String(marked)} marked`).toMatch(
-        new RegExp(`exactly ${String(SCENE_FILMS)} films`, "i"),
+        new RegExp(`exactly ${String(SCENE_FILMS)} videos`, "i"),
       );
     }
   });
@@ -274,7 +312,7 @@ describe("what stops a page being saved", () => {
         at === 0 ? { ...film, caption: pair("Only English", "") } : film,
       ),
     });
-    expect(problems.join(" ")).toMatch(/film/i);
+    expect(problems.join(" ")).toMatch(/video has no name/i);
   });
 });
 

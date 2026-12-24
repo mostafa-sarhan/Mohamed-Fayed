@@ -10,7 +10,14 @@ import { apiRequest } from "../../lib/api";
 
 export type Pair = { en: string; ar: string };
 
-export type SavedFilm = {
+/**
+ * Where a row's file comes from: `builtIn` names one the site ships with,
+ * `assetId` an upload of the owner's. A visitor's page needs neither; the
+ * dashboard's editor does.
+ */
+type FileOf = { builtIn?: string | null; assetId?: string | null };
+
+export type SavedFilm = FileOf & {
   id: string;
   caption: Pair;
   isVisible: boolean;
@@ -19,7 +26,7 @@ export type SavedFilm = {
   posterSrc: string | null;
 };
 
-export type SavedLogo = { id: string; name: Pair; isVisible: boolean; src: string | null };
+export type SavedLogo = FileOf & { id: string; name: Pair; isVisible: boolean; src: string | null };
 
 export type SavedQuestion = {
   id: string;
@@ -50,7 +57,11 @@ export type SavedHome = {
   /** Exactly two figures, as the design has. */
   numbers: [SavedNumber, SavedNumber];
   trailerSrc: string | null;
+  /** The trailer's upload, even while there is no address to play it from. */
+  trailerAssetId?: string | null;
   trailerPosterSrc: string | null;
+  /** The still the owner chose himself, if he did. */
+  trailerPosterAssetId?: string | null;
   mentorPhotoSrc: string | null;
   films: SavedFilm[];
   logos: SavedLogo[];

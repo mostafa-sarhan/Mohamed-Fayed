@@ -8,8 +8,18 @@
  */
 
 import { z } from "zod";
+import { BUILT_IN_FILM_KEYS, BUILT_IN_LOGO_KEYS } from "../services/built-in.js";
 
 const ID = z.string().regex(/^[a-z0-9]+$/iu).max(64);
+
+/** A file the site ships with. Its name goes into an address, so it is looked up, never trusted. */
+const startingFile = (known: ReadonlySet<string>) =>
+  z
+    .string()
+    .max(20)
+    .refine((key) => known.has(key), { message: "The site has no such file." })
+    .nullable()
+    .default(null);
 
 /** One line, in both languages. Trimmed, because trailing spaces are noise. */
 const pair = (max: number) =>
@@ -48,15 +58,18 @@ const NUMBER = z
  * row with both would leave the service choosing between two meanings — so
  * both are refused here rather than being resolved by precedence further
  * in, where the rule would be invisible.
+ *
+ * A third kind names a file the site ships with, by its key. It is how the
+ * films already on the page become rows the first time it is saved.
  */
 function mustIdentifyItself(
-  rows: { id: string | null; assetId: string | null }[],
+  rows: { id: string | null; assetId: string | null; builtIn: string | null }[],
   ctx: z.RefinementCtx,
 ): void {
   for (const [index, row] of rows.entries()) {
     const hasId = row.id !== null;
-    const hasAsset = row.assetId !== null;
-    if (hasId === hasAsset) {
+    const said = [row.id, row.assetId, row.builtIn].filter((value) => value !== null).length;
+    if (said !== 1) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: [index],
@@ -74,7 +87,7 @@ export const saveSiteSchema = z
       .object({
         heroKicker: LINE,
         heroTitle: LINE,
-        heroSubtitle: LINE,
+        heroSubtitle: PARAGRAPH,
         heroCtaLabel: pair(80),
         mentorName: pair(120),
         mentorRole: LINE,
@@ -91,6 +104,7 @@ export const saveSiteSchema = z
             z.object({
               id: ID.nullable(),
               assetId: ID.nullable(),
+              builtIn: startingFile(BUILT_IN_FILM_KEYS),
               caption: LINE,
               isVisible: z.boolean(),
               isInScene: z.boolean(),
@@ -103,6 +117,7 @@ export const saveSiteSchema = z
             z.object({
               id: ID.nullable(),
               assetId: ID.nullable(),
+              builtIn: startingFile(BUILT_IN_LOGO_KEYS),
               name: pair(120),
               isVisible: z.boolean(),
             }),

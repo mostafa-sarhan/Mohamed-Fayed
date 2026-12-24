@@ -1,6 +1,7 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { readFigure } from "../src/features/admin/home-editor/rows";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { dropped, moved } from "../src/features/admin/useHomeEditor";
@@ -39,11 +40,11 @@ const SITE = {
   home: {
     heroKicker: pair("A recorded course", "كورس مسجّل"),
     heroTitle: pair("Make commercials with AI.", "اعمل إعلانات."),
-    heroSubtitle: pair("", ""),
+    heroSubtitle: pair("All of it.", "كله."),
     heroCtaLabel: pair("Join the course", "اشترك"),
     mentorName: pair("Mohamed Fayed", "محمد فايد"),
     mentorRole: pair("", ""),
-    mentorBio: pair("", ""),
+    mentorBio: pair("A director.", "مخرج."),
     footerDescription: pair("From your first prompt.", "من أول برومبت."),
     galleryLead: pair("Real work, every lesson.", "شغل حقيقي في كل درس."),
     audiences: [
@@ -107,14 +108,14 @@ function serve(handler?: Handler) {
 }
 
 function renderAdmin(entry = "/admin/home-page") {
+  // A data router, because leaving with unsaved changes is asked about.
+  const router = createMemoryRouter([{ path: "/admin/*", element: <AdminApp /> }], {
+    initialEntries: [entry],
+  });
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <ThemeProvider>
-        <Routes>
-          <Route path="/admin/*" element={<AdminApp />} />
-        </Routes>
-      </ThemeProvider>
-    </MemoryRouter>,
+    <ThemeProvider>
+      <RouterProvider router={router} />
+    </ThemeProvider>,
   );
 }
 
@@ -137,21 +138,12 @@ describe("the editor", () => {
     expect(screen.getByDisplayValue("Join the course")).toBeInTheDocument();
   });
 
-  it("shows the other language beside the one being edited", async () => {
-    // Translating without the original in view is how two languages drift.
-    serve();
-    renderAdmin();
-
-    await screen.findByDisplayValue("Make commercials with AI.");
-    expect(screen.getByText("اعمل إعلانات.")).toBeInTheDocument();
-  });
-
   it("switches which language the boxes hold", async () => {
     serve();
     renderAdmin();
 
     await screen.findByDisplayValue("Make commercials with AI.");
-    await userEvent.click(screen.getByRole("tab", { name: "العربية" }));
+    await userEvent.click(screen.getByRole("button", { name: "العربي" }));
 
     expect(screen.getByDisplayValue("اعمل إعلانات.")).toBeInTheDocument();
   });
@@ -185,23 +177,28 @@ describe("the editor", () => {
     await userEvent.clear(headline);
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/headline is empty in English/i);
+    expect(await screen.findByText(/empty box in English/i)).toBeInTheDocument();
+    // The box itself, not only a sentence about it.
+    await waitFor(() => expect(headline).toHaveFocus());
     // And nothing was sent: the owner is told before the round trip.
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 
-  it("refuses to save when the dark scene is not three films", async () => {
-    serve();
+  it("opens the other language when that is the one with a gap", async () => {
+    const calls = serve();
     renderAdmin();
 
     await screen.findByDisplayValue("Make commercials with AI.");
-    const marks = screen.getAllByRole("checkbox", { name: "In the dark scene" });
-    await userEvent.click(marks[0]!);
-
-    expect(await screen.findByText(/2 of 3 marked/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "العربي" }));
+    await userEvent.clear(screen.getByDisplayValue("اعمل إعلانات."));
+    await userEvent.click(screen.getByRole("button", { name: "English" }));
+    // Marked before anybody presses Save.
+    expect(screen.getByRole("button", { name: /العربي.*empty/i })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/exactly 3 films/i);
+    expect(await screen.findByText(/empty box in Arabic/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /العربي.*empty/i })).toHaveAttribute("aria-pressed", "true");
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
   });
 
   it("sends the whole page when it is complete", async () => {
@@ -225,6 +222,11 @@ describe("the editor", () => {
       // The stamp it was shown, so a save made under somebody else's is
       // refused rather than silently winning.
       expect(body.savedAt).toBe(SITE.savedAt);
+      // Nothing that is only for drawing: the server refuses a field it does
+      // not know, and would refuse the whole page with it.
+      for (const field of ["trailer", "trailerPosterSrc", "mentorPhotoSrc"]) {
+        expect(body.home).not.toHaveProperty(field);
+      }
     });
   });
 
@@ -238,7 +240,7 @@ describe("the editor", () => {
     );
     renderAdmin();
 
-    await screen.findByDisplayValue("Make commercials with AI.");
+    await userEvent.type(await screen.findByDisplayValue("Make commercials with AI."), "!");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/saved somewhere else/i);
@@ -341,26 +343,106 @@ describe("putting things in order", () => {
   });
 });
 
-describe("reordering in the editor", () => {
-  it("moves a film with the buttons", async () => {
-    serve();
+/** The films' names, in the order the list has them. */
+const filmNames = () =>
+  screen.getAllByLabelText("Video name").map((box) => (box as HTMLInputElement).value);
+
+describe("the films", () => {
+  const SEVEN = {
+    ...SITE,
+    home: {
+      ...SITE.home,
+      films: Array.from({ length: 5 }, (_, at) => ({
+        id: `work-${String(at + 1)}`,
+        builtIn: `work-${String(at + 1)}`,
+        assetId: null,
+        caption: pair(`Film ${String(at + 1)}`, `فيلم ${String(at + 1)}`),
+        isVisible: true,
+        isInScene: at < 3,
+        src: `/home/work-${String(at + 1)}.mp4`,
+        posterSrc: `/home/work-${String(at + 1)}.jpg`,
+      })),
+    },
+  };
+
+  /** The page as it is before anybody has saved it. */
+  async function open() {
+    const calls = serve((url, init) =>
+      url.includes("/admin/site") ? json(200, SEVEN) : void init,
+    );
     renderAdmin();
+    await screen.findByDisplayValue("Make commercials with AI.");
+    await userEvent.click(screen.getByRole("button", { name: /^Work videos/ }));
+    return calls;
+  }
+  const put = async (calls: Awaited<ReturnType<typeof open>>) => {
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    return (calls.find((c) => c.method === "PUT")?.body as { home: { films: Row[] } }).home.films;
+  };
+  type Row = { id: string | null; builtIn: string | null; assetId: string | null; isInScene: boolean };
 
-    await screen.findByDisplayValue("Film 1");
-    await userEvent.click(screen.getByRole("button", { name: "Move Film 3 up" }));
-
-    // The list is the order: the third film's caption box is now second.
-    const captions = screen
-      .getAllByLabelText("Caption")
-      .map((box) => (box as HTMLInputElement).value);
-    expect(captions).toEqual(["Film 1", "Film 3", "Film 2"]);
+  it("sends the site's own films by name the first time", async () => {
+    const calls = await open();
+    await userEvent.type(screen.getByDisplayValue("Film 1"), "!");
+    const films = await put(calls);
+    expect(films.map((film) => [film.id, film.builtIn])).toEqual(
+      [1, 2, 3, 4, 5].map((n) => [null, `work-${String(n)}`]),
+    );
   });
 
-  it("will not move the first one up", async () => {
-    serve();
-    renderAdmin();
+  it("moves one with the arrow keys", async () => {
+    await open();
+    screen.getByRole("button", { name: /^Move Film 3/ }).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    expect(filmNames()).toEqual(["Film 1", "Film 3", "Film 2", "Film 4", "Film 5"]);
+  });
 
-    await screen.findByDisplayValue("Film 1");
-    expect(screen.getByRole("button", { name: "Move Film 1 up" })).toBeDisabled();
+  it("keeps the scene at three when a fourth star is pressed", async () => {
+    const calls = await open();
+    await userEvent.click(screen.getByRole("button", { name: "Film 5: in the big scene" }));
+    const films = await put(calls);
+    expect(films.map((film) => film.isInScene)).toEqual([false, true, true, false, true]);
+  });
+
+  it("will not hide or delete one that is in the scene", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Delete Film 1" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText(/in the big scene\. Put the star/)).toBeInTheDocument();
+  });
+
+  it("asks before deleting, and keeps at least three", async () => {
+    await open();
+    for (const name of ["Film 4", "Film 5"]) {
+      await userEvent.click(screen.getByRole("button", { name: `Delete ${name}` }));
+      await userEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
+      );
+    }
+    expect(filmNames()).toEqual(["Film 1", "Film 2", "Film 3"]);
+  });
+
+  it("asks before leaving with changes that were not saved", async () => {
+    await open();
+    await userEvent.type(screen.getByDisplayValue("Film 1"), "!");
+    await userEvent.click(screen.getAllByRole("link", { name: "Coupons" })[0]!);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Leave without saving?");
+  });
+
+  it("refuses a file that is not a video before sending any of it", async () => {
+    await open();
+    const input = document.querySelector<HTMLInputElement>("#part-work input[type=file]");
+    fireEvent.change(input!, { target: { files: [new File(["x"], "page.html")] } });
+    expect(await screen.findByText(/^Choose a video/)).toBeInTheDocument();
+  });
+});
+
+describe("a figure written the way it is read", () => {
+  it("is a number and what follows it", () => {
+    expect(readFigure("150+")).toEqual({ value: 150, suffix: "+" });
+    expect(readFigure("1,200 %")).toEqual({ value: 1200, suffix: "%" });
+    expect(readFigure("+")).toBeNull();
+    expect(readFigure("")).toBeNull();
   });
 });

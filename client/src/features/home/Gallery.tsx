@@ -203,7 +203,7 @@ function Card({
   onPress: () => void;
 }) {
   const far = Math.abs(offset) > 1;
-  const film = useFilm({ wanted: playing && !far && !held, startAt: work.startAt });
+  const film = useFilm({ wanted: playing && !far && !held, startAt: work.startAt, src: work.src });
 
   /* A card going from one end of the ring to the other jumps there unseen
      instead of flying across the front. */

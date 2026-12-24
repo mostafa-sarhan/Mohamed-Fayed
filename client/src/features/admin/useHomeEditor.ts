@@ -69,6 +69,18 @@ export function useHomeEditor() {
     setProblem(null);
   }, []);
 
+  /**
+   * Something the server did, rather than something the owner did: a film
+   * finished being prepared. Applied to what Undo goes back to as well, and
+   * never counted as an unsaved change.
+   */
+  const settle = useCallback((make: (current: HomeSave["home"]) => HomeSave["home"]) => {
+    if (settled.current !== null) {
+      settled.current = { ...settled.current, home: make(settled.current.home) };
+    }
+    setDraft((current) => (current === null ? null : { ...current, home: make(current.home) }));
+  }, []);
+
   /** Back to the last thing that was loaded or saved. */
   const undo = useCallback(() => {
     if (settled.current === null) return;
@@ -89,7 +101,7 @@ export function useHomeEditor() {
     setSaving(true);
     try {
       const site = await putHome(draft);
-      const fresh = toSave(site);
+      const fresh = toSave(site, draft);
       settled.current = fresh;
       setDraft(fresh);
       setDirty(false);
@@ -111,27 +123,6 @@ export function useHomeEditor() {
     }
   }, [draft, locale, t.admin.errors, words]);
 
-  /*
-   * A warning before the tab closes on unsaved work.
-   *
-   * The browser decides the wording — it has for years, because a page that
-   * could write its own was a page that could hold somebody hostage. All this
-   * does is say that there is something to lose.
-   */
-  useEffect(() => {
-    if (!dirty) return;
-
-    function ask(event: BeforeUnloadEvent): void {
-      event.preventDefault();
-      event.returnValue = "";
-    }
-
-    window.addEventListener("beforeunload", ask);
-    return () => {
-      window.removeEventListener("beforeunload", ask);
-    };
-  }, [dirty]);
-
   return {
     draft,
     dirty,
@@ -139,6 +130,7 @@ export function useHomeEditor() {
     problem,
     missing: draft === null ? [] : whatIsMissing(draft.home, words.missing, locale),
     change,
+    settle,
     undo,
     save,
     reload: load,

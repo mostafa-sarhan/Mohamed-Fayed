@@ -1,6 +1,6 @@
 import type { HomeContent, Question, Work } from "./content.types";
 import type { Lang } from "../../i18n/lang";
-import type { Pair, SavedHome } from "./site.api";
+import type { Pair, SavedFilm, SavedHome } from "./site.api";
 
 /**
  * The built-in page, with whatever the owner has saved laid over it.
@@ -23,7 +23,9 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
     return value === "" ? null : value;
   };
 
-  const films = saved.films.filter((film) => film.isVisible);
+  // A film still being prepared has no address yet. It joins the page when
+  // it has one, rather than standing there as a black card.
+  const films = saved.films.filter((film) => film.isVisible && film.src !== null);
 
   /*
    * The saved films become the gallery, if there are any.
@@ -38,15 +40,13 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
       : films.map((film, at) => ({
           id: film.id,
           src: film.src ?? "",
-          poster: film.posterSrc ?? built.works[0]?.poster ?? "",
+          poster: film.posterSrc ?? undefined,
           caption: pick(film.caption) ?? "",
           index: videoLabel(built, at),
           // The built-in films each start where they are most themselves;
           // an uploaded one has no such mark, so it starts at the beginning.
-          startAt: 0,
+          startAt: built.works.find((work) => work.id === film.builtIn)?.startAt ?? 0,
         }));
-
-  const scene = films.filter((film) => film.isInScene).map((film) => film.id);
 
   // A question is shown only in a language that has both halves of it: the
   // other page would otherwise carry a blank line that opens onto nothing.
@@ -59,6 +59,9 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
     }));
 
   const logos = saved.logos.filter((row) => row.isVisible && row.src !== null);
+  // A saved page always has films, so with none this one was never saved and
+  // its marks are the built-in ones. After that, no marks means no marks.
+  const neverSaved = saved.films.length === 0;
 
   /**
    * One of the two figures, kept only when it is whole.
@@ -120,11 +123,7 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
 
     scene: {
       ...built.scene,
-      // Only when the owner has marked exactly the three the scene needs.
-      // Anything else keeps the built-in trio rather than lighting up two
-      // panels and a hole.
-      workIds:
-        scene.length === 3 ? ([scene[0], scene[1], scene[2]] as [string, string, string]) : built.scene.workIds,
+      workIds: films.length === 0 ? built.scene.workIds : sceneOf(films, built.scene.workIds),
     },
 
     mentor: {
@@ -136,24 +135,47 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
     },
 
     logos:
-      logos.length === 0
+      neverSaved && logos.length === 0
         ? built.logos
-        : logos.map((row, at) => ({
-            id: row.id,
-            src: row.src ?? "",
-            alt: pick(row.name) ?? "",
-            // The built-in logos carry their own size; an uploaded one is
-            // given the first built-in's, so the strip keeps its rhythm and
-            // the page does not shift when the picture lands.
-            width: built.logos[at % Math.max(1, built.logos.length)]?.width ?? 120,
-            height: built.logos[at % Math.max(1, built.logos.length)]?.height ?? 40,
-          })),
+        : logos.map((row) => {
+            const own = built.logos.find((logo) => logo.id === row.builtIn);
+            return {
+              id: row.id,
+              src: row.src ?? "",
+              alt: pick(row.name) ?? "",
+              // Only the ones that came with the site have a size of their
+              // own; anybody else's would squash an uploaded one.
+              width: own?.width,
+              height: own?.height,
+            };
+          }),
 
     faq: {
       ...built.faq,
       items: questions.length === 0 ? built.faq.items : questions,
     },
   };
+}
+
+/** How many films stand in the scene. */
+const SCENE_FILMS = 3;
+
+/**
+ * The three for the scene: the owner's, made up to three from the rest.
+ *
+ * Short of three only while one of them is being prepared, and then the next
+ * film stands in for it rather than leaving a hole. The site's own three keep
+ * the order they were composed in, so a first save moves nothing.
+ */
+function sceneOf(films: SavedFilm[], composed: string[]): string[] {
+  const marked = films.filter((film) => film.isInScene);
+  const place = (film: SavedFilm): number => composed.indexOf(film.builtIn ?? "");
+  if (marked.length === SCENE_FILMS && marked.every((film) => place(film) !== -1)) {
+    marked.sort((a, b) => place(a) - place(b));
+  }
+
+  const rest = films.filter((film) => !film.isInScene);
+  return [...marked, ...rest].slice(0, SCENE_FILMS).map((film) => film.id);
 }
 
 /**

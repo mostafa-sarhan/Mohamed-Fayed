@@ -204,3 +204,47 @@ describe("who may redraw the page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("The saved headline");
   });
 });
+
+describe("the trailer", () => {
+  it("starts by itself, silently, and a press plays it with its sound", async () => {
+    mockServer({
+      home: { ...SAVED, trailerSrc: "/api/site/media/abc" },
+      settings: {},
+      savedAt: null,
+    });
+    const { container } = renderHome("en");
+
+    const film = await waitFor(() => {
+      const found = container.querySelector<HTMLVideoElement>(".hm-trailer video");
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(film.muted).toBe(true);
+    expect(film.loop).toBe(true);
+    expect(film.controls).toBe(false);
+
+    act(() => container.querySelector<HTMLButtonElement>(".hm-play")!.click());
+    const loud = container.querySelector<HTMLVideoElement>(".hm-trailer video")!;
+    expect(loud.muted).toBe(false);
+    expect(loud.controls).toBe(true);
+  });
+});
+
+describe("pressing things on the page", () => {
+  it("is left alone when nobody framed it", () => {
+    // Only our own editor may turn the page into something to point at.
+    const { container } = renderHome("en");
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: "home-preview/show/1", part: "opening" },
+          origin: window.location.origin,
+          source: window,
+        }),
+      );
+    });
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    act(() => void container.querySelector(".hm-faq h2")!.dispatchEvent(click));
+    expect(click.defaultPrevented).toBe(false);
+  });
+});

@@ -11,7 +11,11 @@ import { requestOrigin, writeAuditLog } from "../../../lib/audit.js";
 import { getAdmin } from "../../../types/request-admin.js";
 import type { SaveSettingsInput, SaveSiteInput } from "../../site/schemas/site.input.js";
 import { readSite, saveSettings, saveSite } from "../../site/services/site.service.js";
-import { serveMediaToOwner } from "../../site/services/public-media.js";
+import {
+  filmProgress,
+  serveMediaToOwner,
+  servePosterToOwner,
+} from "../../site/services/public-media.js";
 import type { MediaSlotParams } from "../../site/schemas/site-media.schema.js";
 import {
   describeMedia,
@@ -133,6 +137,17 @@ export const uploadMedia: RequestHandler = async (req, res) => {
 export const previewMedia: RequestHandler = async (req, res) => {
   const { assetId } = req.params as { assetId: string };
   await serveMediaToOwner(assetId, res, req.headers.range);
+};
+
+/** A film's still, on the same terms. */
+export const previewPoster: RequestHandler = async (req, res) => {
+  await servePosterToOwner((req.params as { assetId: string }).assetId, res);
+};
+
+/** How far along a film the owner has just sent is. */
+export const mediaProgress: RequestHandler = async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json(await filmProgress((req.params as { assetId: string }).assetId));
 };
 
 /** `Content-Length`, when it is a number. */

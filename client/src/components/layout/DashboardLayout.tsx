@@ -96,7 +96,7 @@ export function DashboardLayout() {
       </aside>
 
       {/* -- the panel ---------------------------------------------------- */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-canvas nav:rounded-[18px] nav:bg-surface nav:shadow-[inset_0_0_0_1px_var(--line)]">
+      <div className="flex min-w-0 flex-1 flex-col overflow-clip bg-canvas nav:rounded-[18px] nav:bg-surface nav:shadow-[inset_0_0_0_1px_var(--line)]">
         <header className="flex h-[60px] flex-none items-center justify-between gap-3 border-b border-line px-4 nav:h-16 nav:px-7">
           <div className="flex min-w-0 items-center gap-1.5">
             <button
@@ -142,7 +142,7 @@ export function DashboardLayout() {
           </div>
         </header>
 
-        <main ref={main} className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-1 nav:px-7 nav:pb-8 nav:pt-0">
+        <main ref={main} className="min-h-0 flex-1 px-4 pb-10 nav:overflow-y-auto pt-1 nav:px-7 nav:pb-8 nav:pt-0">
           <RecoveryNotice />
           <Outlet />
         </main>

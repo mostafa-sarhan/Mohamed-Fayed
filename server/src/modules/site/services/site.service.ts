@@ -13,7 +13,16 @@ import { AssetStatus, Prisma, ReplyTime } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
 import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
 import { AppError } from "../../../utils/app-error.js";
-import { BUILT_IN_HOME, BUILT_IN_SETTINGS } from "./built-in.js";
+import {
+  BUILT_IN_HOME,
+  BUILT_IN_SETTINGS,
+  builtInFilmPoster,
+  builtInFilmSrc,
+  builtInLogoSrc,
+  STARTING_FILMS,
+  STARTING_LOGOS,
+  STARTING_QUESTIONS,
+} from "./built-in.js";
 import { refuseForeignAssets } from "./site-media.js";
 import type { Pair, SiteHome, SiteSettingsView, SiteView } from "./site.types.js";
 
@@ -52,6 +61,27 @@ function pairOr(built: Pair, en: string | null, ar: string | null): Pair {
   };
 }
 
+/**
+ * Where a film and its still are fetched from.
+ *
+ * The still is its own file and so its own address: a browser given an MP4
+ * for a `poster` draws nothing at all. And a film still being prepared has
+ * no address, rather than one that would answer 404.
+ */
+function filesOf(row: {
+  builtIn: string | null;
+  asset: { id: string; status: AssetStatus; posterKey: string | null } | null;
+}): { src: string | null; posterSrc: string | null } {
+  if (row.builtIn !== null) {
+    return { src: builtInFilmSrc(row.builtIn), posterSrc: builtInFilmPoster(row.builtIn) };
+  }
+  if (row.asset === null) return { src: null, posterSrc: null };
+  return {
+    src: row.asset.status === AssetStatus.READY ? publicAssetUrl(row.asset.id) : null,
+    posterSrc: row.asset.posterKey === null ? null : publicPosterUrl(row.asset.id),
+  };
+}
+
 /* -- reading --------------------------------------------------------------- */
 
 /**
@@ -64,7 +94,10 @@ function pairOr(built: Pair, en: string | null, ar: string | null): Pair {
  */
 export async function readSite(): Promise<SiteView> {
   const [home, films, logos, questions, settings, socials] = await Promise.all([
-    prisma.homeContent.findUnique({ where: { id: "home" } }),
+    prisma.homeContent.findUnique({
+      where: { id: "home" },
+      include: { heroMedia: { select: { id: true, status: true, posterKey: true } } },
+    }),
     prisma.showcaseItem.findMany({
       orderBy: { position: "asc" },
       include: { asset: { select: { id: true, status: true, posterKey: true } } },
@@ -76,21 +109,30 @@ export async function readSite(): Promise<SiteView> {
   ]);
 
   const built = BUILT_IN_HOME;
+  const trailer = home?.heroMedia ?? null;
+
+  /*
+   * Until the owner's first save there are no film rows at all, and the page
+   * is showing the films and the marks it came with. A saved page always has
+   * at least three films, so "no films" can only mean "never saved" — and
+   * from then on an empty row of marks is the owner's decision, not a gap.
+   */
+  const neverSaved = films.length === 0;
 
   const theHome: SiteHome = {
-    heroKicker: home === null ? built.heroKicker : pair(home.heroKicker, home.heroKickerAr),
-    heroTitle: home === null ? built.heroTitle : pair(home.heroTitle, home.heroTitleAr),
+    heroKicker: home === null ? built.heroKicker : pairOr(built.heroKicker, home.heroKicker, home.heroKickerAr),
+    heroTitle: home === null ? built.heroTitle : pairOr(built.heroTitle, home.heroTitle, home.heroTitleAr),
     heroSubtitle:
-      home === null ? built.heroSubtitle : pair(home.heroSubtitle, home.heroSubtitleAr),
+      home === null ? built.heroSubtitle : pairOr(built.heroSubtitle, home.heroSubtitle, home.heroSubtitleAr),
     heroCtaLabel:
-      home === null ? built.heroCtaLabel : pair(home.heroCtaLabel, home.heroCtaLabelAr),
-    mentorName: home === null ? built.mentorName : pair(home.mentorName, home.mentorNameAr),
+      home === null ? built.heroCtaLabel : pairOr(built.heroCtaLabel, home.heroCtaLabel, home.heroCtaLabelAr),
+    mentorName: home === null ? built.mentorName : pairOr(built.mentorName, home.mentorName, home.mentorNameAr),
     mentorRole: home === null ? built.mentorRole : pair(home.mentorRole, home.mentorRoleAr),
-    mentorBio: home === null ? built.mentorBio : pair(home.mentorBio, home.mentorBioAr),
+    mentorBio: home === null ? built.mentorBio : pairOr(built.mentorBio, home.mentorBio, home.mentorBioAr),
     footerDescription:
       home === null
         ? built.footerDescription
-        : pair(home.footerDescription, home.footerDescriptionAr),
+        : pairOr(built.footerDescription, home.footerDescription, home.footerDescriptionAr),
 
     galleryLead:
       home === null
@@ -150,44 +192,49 @@ export async function readSite(): Promise<SiteView> {
       },
     ],
 
-    trailerSrc: publicAssetUrl(home?.heroMediaAssetId),
-    trailerPosterSrc: publicAssetUrl(home?.trailerPosterAssetId),
+    // Nothing to play until it has been prepared; the still stands meanwhile.
+    trailerSrc: trailer?.status === AssetStatus.READY ? publicAssetUrl(trailer.id) : null,
+    trailerAssetId: trailer?.id ?? null,
+    // The owner's own still, or else the one taken from the film itself.
+    trailerPosterSrc:
+      publicAssetUrl(home?.trailerPosterAssetId) ??
+      (trailer === null || trailer.posterKey === null ? null : publicPosterUrl(trailer.id)),
+    trailerPosterAssetId: home?.trailerPosterAssetId ?? null,
     mentorPhotoSrc: publicAssetUrl(home?.mentorPhotoAssetId),
 
-    films: films.map((row) => ({
-      id: row.id,
-      caption: pair(row.caption ?? row.title, row.captionAr ?? row.titleAr),
-      isVisible: row.isVisible,
-      isInScene: row.isInScene,
-      // A film still being encoded has nothing to serve yet. Null rather than
-      // a URL that would 404: the page can draw its poster and wait.
-      src: row.asset.status === AssetStatus.READY ? publicAssetUrl(row.assetId) : null,
-      /*
-       * The still, which is its own file and so its own URL.
-       *
-       * This used to hand back `publicAssetUrl(row.assetId)` — the film's
-       * own address — so every `<video poster>` on the page pointed at the
-       * MP4 rather than at a picture of it. A browser asked to draw a
-       * poster from an MP4 draws nothing, and the page showed a black
-       * rectangle until the first frame arrived, which is precisely what
-       * a poster exists to prevent.
-       */
-      posterSrc: row.asset.posterKey === null ? null : publicPosterUrl(row.assetId),
-    })),
+    films: neverSaved
+      ? STARTING_FILMS
+      : films.map((row) => ({
+          id: row.id,
+          builtIn: row.builtIn,
+          assetId: row.assetId,
+          caption: pair(row.caption ?? row.title, row.captionAr ?? row.titleAr),
+          isVisible: row.isVisible,
+          isInScene: row.isInScene,
+          ...filesOf(row),
+        })),
 
-    logos: logos.map((row) => ({
-      id: row.id,
-      name: pair(row.name, row.nameAr),
-      isVisible: row.isVisible,
-      src: publicAssetUrl(row.assetId),
-    })),
+    logos:
+      neverSaved && logos.length === 0
+        ? STARTING_LOGOS
+        : logos.map((row) => ({
+            id: row.id,
+            builtIn: row.builtIn,
+            assetId: row.assetId,
+            name: pair(row.name, row.nameAr),
+            isVisible: row.isVisible,
+            src: row.builtIn === null ? publicAssetUrl(row.assetId) : builtInLogoSrc(row.builtIn),
+          })),
 
-    questions: questions.map((row) => ({
-      id: row.id,
-      question: pair(row.question, row.questionAr),
-      answer: pair(row.answer, row.answerAr),
-      isVisible: row.isVisible,
-    })),
+    questions:
+      questions.length === 0
+        ? STARTING_QUESTIONS
+        : questions.map((row) => ({
+            id: row.id,
+            question: pair(row.question, row.questionAr),
+            answer: pair(row.answer, row.answerAr),
+            isVisible: row.isVisible,
+          })),
   };
 
   const theSettings: SiteSettingsView =
@@ -268,10 +315,11 @@ export type SaveInput = {
 export type SaveAudience = { heading: Pair; body: Pair };
 export type SaveNumber = { value: number | null; suffix: string; label: Pair };
 
-/** An existing row carries its id; a new one carries the asset it is of. */
+/** An existing row carries its id; a new one the upload, or the starting file, it is of. */
 export type SaveFilm = {
   id: string | null;
   assetId: string | null;
+  builtIn: string | null;
   caption: Pair;
   isVisible: boolean;
   isInScene: boolean;
@@ -279,6 +327,7 @@ export type SaveFilm = {
 export type SaveLogo = {
   id: string | null;
   assetId: string | null;
+  builtIn: string | null;
   name: Pair;
   isVisible: boolean;
 };
@@ -411,10 +460,7 @@ export async function saveSite(input: SaveInput, byUserId: string): Promise<Site
             ...data,
             title: film.caption.en,
             titleAr: film.caption.ar,
-            // The schema guarantees exactly one of id/assetId, so this is
-            // never null here; the throw says so rather than writing a row
-            // that would fail on a foreign key with a worse message.
-            assetId: mustHaveAsset(film.assetId),
+            ...fileOf(film),
           },
         });
       } else {
@@ -432,7 +478,7 @@ export async function saveSite(input: SaveInput, byUserId: string): Promise<Site
 
       if (logo.id === null) {
         await tx.clientLogo.create({
-          data: { ...data, assetId: mustHaveAsset(logo.assetId) },
+          data: { ...data, ...fileOf(logo) },
         });
       } else {
         await tx.clientLogo.update({ where: { id: logo.id }, data });
@@ -501,7 +547,7 @@ export function whatIsMissing(input: SaveInput): string[] {
     }
   }
 
-  const inScene = input.home.films.filter((film) => film.isInScene).length;
+  const inScene = input.home.films.filter((film) => film.isInScene && film.isVisible).length;
   if (inScene !== SCENE_FILMS) {
     problems.push(
       `The dark scene lights up exactly ${String(SCENE_FILMS)} films; ${String(inScene)} are marked.`,
@@ -511,6 +557,13 @@ export function whatIsMissing(input: SaveInput): string[] {
   return problems;
 }
 
+/** The one file a new row is of. The schema has already refused none or two. */
+function fileOf(row: { assetId: string | null; builtIn: string | null }) {
+  if (row.builtIn !== null) return { builtIn: row.builtIn };
+  if (row.assetId !== null) return { assetId: row.assetId };
+  throw new AppError(422, "INCOMPLETE", "A new row needs its file.");
+}
+
 /**
  * The ids in this list that already exist. Everything else goes.
  *
@@ -518,11 +571,6 @@ export function whatIsMissing(input: SaveInput): string[] {
  * keep — and `notIn: []` is `true` for every row, which is exactly right
  * when the owner has deleted them all.
  */
-function mustHaveAsset(assetId: string | null): string {
-  if (assetId === null) throw new AppError(422, "INCOMPLETE", "A new row needs its file.");
-  return assetId;
-}
-
 function keptIds(rows: { id: string | null }[]): string[] {
   return rows.flatMap((row) => (row.id === null ? [] : [row.id]));
 }

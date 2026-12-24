@@ -1,5 +1,6 @@
 import { adminRequest } from "./admin.api";
 import type { SavedHome, SavedSettings, SavedSite } from "../home/site.api";
+import type { PreviewPart } from "../home/preview-frame";
 import type { Dictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
@@ -34,8 +35,12 @@ export type HomeSave = {
     audiences: [EditAudience, EditAudience];
     numbers: [EditNumber, EditNumber];
     trailerAssetId: string | null;
+    /** What to draw for each, and how the trailer is getting on. Never sent. */
+    trailer: FileState;
     trailerPosterAssetId: string | null;
+    trailerPosterSrc: string | null;
     mentorPhotoAssetId: string | null;
+    mentorPhotoSrc: string | null;
     films: EditFilm[];
     logos: EditLogo[];
     questions: EditQuestion[];
@@ -54,17 +59,31 @@ export type EditNumber = {
 };
 
 /**
+ * How a film stands, for drawing it. Never sent back.
+ *
+ * A film just chosen plays from the owner's own computer (`src` is then a
+ * `blob:` address) while the server prepares its copy, so he sees it on the
+ * page at once rather than after a wait.
+ */
+export type FileState = {
+  /** The upload this is, or null for one that came with the site. */
+  fileId: string | null;
+  src: string | null;
+  posterSrc: string | null;
+  state: "ready" | "preparing" | "failed";
+  /** 0 to 100, while it is being prepared. */
+  percent: number;
+};
+
+/**
  * A row in one of the three lists.
  *
  * `id` is null for a row the owner has just added and that the server has
  * never seen; `assetId` is the file it was made from, and is null for a row
- * that already exists. Exactly one of the two, which is what the server's
- * schema insists on — a row claiming both leaves it choosing between two
- * meanings of the same request.
- *
- * `src` and `status` are not sent back. They are what the server last said
- * about the file, kept so the editor can draw the picture and show a film
- * still being prepared.
+ * that already exists; `builtIn` names a film the site came with, on a page
+ * that has never been saved. Exactly one of the three, which is what the
+ * server's schema insists on — a row claiming two leaves it choosing between
+ * two meanings of the same request.
  */
 export type EditFilm = {
   /**
@@ -79,22 +98,26 @@ export type EditFilm = {
   rowId: string;
   id: string | null;
   assetId: string | null;
+  builtIn: string | null;
+  /** The site's own film this is of, saved or not. Never sent. */
+  startsAs: string | null;
   caption: { en: string; ar: string };
   isVisible: boolean;
   isInScene: boolean;
-  src?: string | null;
-  posterSrc?: string | null;
-  /** True while the server is still turning the upload into a loop. */
-  preparing?: boolean;
+  film: FileState;
 };
 
 export type EditLogo = {
   rowId: string;
   id: string | null;
   assetId: string | null;
+  builtIn: string | null;
+  /** As for a film. Never sent. */
+  startsAs: string | null;
   name: { en: string; ar: string };
   isVisible: boolean;
-  src?: string | null;
+  /** Never sent. */
+  src: string | null;
 };
 
 export type EditQuestion = {
@@ -106,8 +129,63 @@ export type EditQuestion = {
 };
 
 export function putHome(save: HomeSave): Promise<SavedSite> {
-  return adminRequest<SavedSite>("/site/home", { method: "PUT", body: save });
+  // What is only for drawing stays here; the server refuses a field it does
+  // not know.
+  const home: Partial<HomeSave["home"]> & Pick<HomeSave["home"], "films" | "logos" | "questions"> =
+    { ...save.home };
+  delete home.trailer;
+  delete home.trailerPosterSrc;
+  delete home.mentorPhotoSrc;
+
+  return adminRequest<SavedSite>("/site/home", {
+    method: "PUT",
+    body: {
+      savedAt: save.savedAt,
+      home: {
+        ...home,
+        films: home.films.map(({ id, assetId, builtIn, caption, isVisible, isInScene }) => ({
+          id,
+          assetId,
+          builtIn,
+          caption,
+          isVisible,
+          isInScene,
+        })),
+        logos: home.logos.map(({ id, assetId, builtIn, name, isVisible }) => ({
+          id,
+          assetId,
+          builtIn,
+          name,
+          isVisible,
+        })),
+        questions: home.questions.map(({ id, question, answer, isVisible }) => ({
+          id,
+          question,
+          answer,
+          isVisible,
+        })),
+      },
+    },
+  });
 }
+
+/** How the server is getting on with a film that was just sent. */
+export function getFilmProgress(
+  assetId: string,
+): Promise<{ status: string; percent: number; hasPoster: boolean }> {
+  return adminRequest(`/site/media/${assetId}/progress`);
+}
+
+/*
+ * Where the editor fetches a file it is showing.
+ *
+ * The owner's route, not the public one. The public route answers only for a
+ * file the *saved* page points at, so a picture uploaded a moment ago — which
+ * is exactly the one the owner wants to look at — would come back 404 until
+ * the page were saved.
+ */
+export const ownerSrc = (assetId: string): string => `/api/admin/site/media/${assetId}`;
+export const ownerPoster = (assetId: string): string => `${ownerSrc(assetId)}/poster`;
 
 export type SettingsSave = {
   whatsappNumber: string | null;
@@ -174,10 +252,14 @@ export function whatIsMissing(
    * wait for a round trip to learn that the empty card they added three
    * minutes ago is the thing stopping the save.
    */
-  if (home.films.some((f) => f.id === null && f.assetId === null)) {
+  if (home.films.some((f) => f.id === null && f.assetId === null && f.builtIn === null)) {
     problems.push(words.filmNeedsFile);
   }
-  if (home.logos.some((l) => l.id === null && l.assetId === null)) {
+  // One the server could not read. Saved, it would be a gap on the page.
+  if (home.trailer.state === "failed" || home.films.some((f) => f.film.state === "failed")) {
+    problems.push(words.filmFailed);
+  }
+  if (home.logos.some((l) => l.id === null && l.assetId === null && l.builtIn === null)) {
     problems.push(words.logoNeedsFile);
   }
 
@@ -193,7 +275,7 @@ export function whatIsMissing(
     problems.push(words.questionWording);
   }
 
-  const inScene = home.films.filter((f) => f.isInScene).length;
+  const inScene = home.films.filter((f) => f.isInScene && f.isVisible).length;
   if (inScene !== SCENE_FILMS) {
     const numbers = new Intl.NumberFormat(locale);
     problems.push(words.sceneCount(numbers.format(SCENE_FILMS), numbers.format(inScene)));
@@ -203,8 +285,29 @@ export function whatIsMissing(
 }
 
 /** The saved shape, turned into what a save sends. */
-export function toSave(site: SavedSite): HomeSave {
+export function toSave(site: SavedSite, before?: HomeSave | null): HomeSave {
   const home = site.home;
+
+  /*
+   * A film saved while it was still being prepared comes back with nothing to
+   * draw. The editor was drawing it a moment ago, so it goes on doing that.
+   */
+  const drawn = new Map<string, FileState>();
+  for (const film of before ? [before.home.trailer, ...before.home.films.map((f) => f.film)] : []) {
+    if (film.fileId !== null) drawn.set(film.fileId, film);
+  }
+  const stateOf = (
+    fileId: string | null,
+    src: string | null,
+    posterSrc: string | null,
+  ): FileState => {
+    if (fileId === null || src !== null) {
+      return { fileId, src, posterSrc, state: "ready", percent: 100 };
+    }
+    return (
+      drawn.get(fileId) ?? { fileId, src: null, posterSrc, state: "preparing", percent: 0 }
+    );
+  };
 
   return {
     savedAt: site.savedAt,
@@ -220,41 +323,54 @@ export function toSave(site: SavedSite): HomeSave {
       galleryLead: home.galleryLead,
       audiences: home.audiences,
       numbers: home.numbers,
-      // Read back out of the public URL the server handed over: the editor
-      // never sees a storage key, and does not need one.
-      trailerAssetId: assetIdOf(home.trailerSrc),
-      trailerPosterAssetId: assetIdOf(home.trailerPosterSrc),
+      trailerAssetId: home.trailerAssetId ?? assetIdOf(home.trailerSrc),
+      trailer: stateOf(
+        home.trailerAssetId ?? assetIdOf(home.trailerSrc),
+        home.trailerSrc,
+        home.trailerPosterSrc,
+      ),
+      trailerPosterAssetId: home.trailerPosterAssetId ?? null,
+      // One taken from the film goes with the film; only his own stays on.
+      trailerPosterSrc: home.trailerPosterAssetId == null ? null : home.trailerPosterSrc,
       mentorPhotoAssetId: assetIdOf(home.mentorPhotoSrc),
+      mentorPhotoSrc: home.mentorPhotoSrc,
       films: home.films.map((film) => ({
         rowId: film.id,
-        id: film.id,
-        // It exists already, so it brings no new file.
-        assetId: null,
+        ...rowOf(film),
         caption: film.caption,
         isVisible: film.isVisible,
         isInScene: film.isInScene,
-        src: film.src,
-        posterSrc: film.posterSrc,
-        // No film yet means the server is still preparing it.
-        preparing: film.src === null,
+        film: stateOf(film.assetId ?? null, film.src, film.posterSrc),
       })),
       logos: home.logos.map((logo) => ({
         rowId: logo.id,
-        id: logo.id,
-        assetId: null,
+        ...rowOf(logo),
         name: logo.name,
         isVisible: logo.isVisible,
         src: logo.src,
       })),
       questions: home.questions.map((question) => ({
         rowId: question.id,
-        id: question.id,
+        // One of the questions the site came with has no row to its name yet.
+        id: question.id.startsWith("question-") ? null : question.id,
         question: question.question,
         answer: question.answer,
         isVisible: question.isVisible,
       })),
     },
   };
+}
+
+/**
+ * What names a row in a save. It exists already and so brings no file —
+ * unless its name is its own file's, which is how the server hands over the
+ * films and marks of a page that has never been saved.
+ */
+function rowOf(row: { id: string; builtIn?: string | null }) {
+  const startsAs = row.builtIn ?? null;
+  return startsAs === row.id
+    ? { id: null, assetId: null, builtIn: startsAs, startsAs }
+    : { id: row.id, assetId: null, builtIn: null, startsAs };
 }
 
 /** `/api/site/media/<id>` back to `<id>`. Null stays null. */
@@ -281,4 +397,49 @@ export function newRowId(): string {
   }
   minted += 1;
   return `row-${String(minted)}`;
+}
+
+/* -- what is still empty ---------------------------------------------------- */
+
+/**
+ * The boxes with nothing in them in one language, in the page's order.
+ *
+ * Every box the editor shows is one a visitor reads, so an empty one is
+ * marked on its language's tab and opened when the owner presses Save, rather
+ * than being described to him in a sentence he has to go looking with.
+ */
+export function emptyBoxes(
+  home: HomeSave["home"],
+  lang: "en" | "ar",
+): { part: PreviewPart; box: string }[] {
+  const boxes: [PreviewPart, string, { en: string; ar: string }][] = [
+    ["opening", "hero-title", home.heroTitle],
+    ["opening", "hero-sub", home.heroSubtitle],
+    ["opening", "hero-cta", home.heroCtaLabel],
+    ...home.films.map((f): [PreviewPart, string, typeof f.caption] => [
+      "work",
+      `film-${f.rowId}`,
+      f.caption,
+    ]),
+    ["work", "gallery-lead", home.galleryLead],
+    ...home.audiences.flatMap((a, at): [PreviewPart, string, typeof a.body][] => [
+      ["audiences", `audience-${String(at)}-heading`, a.heading],
+      ["audiences", `audience-${String(at)}-body`, a.body],
+    ]),
+    ["mentor", "mentor-name", home.mentorName],
+    ["mentor", "mentor-bio", home.mentorBio],
+    ...home.numbers.map((n, at): [PreviewPart, string, typeof n.label] => [
+      "mentor",
+      `number-${String(at)}-label`,
+      n.label,
+    ]),
+    ...home.questions.flatMap((q): [PreviewPart, string, typeof q.answer][] => [
+      ["questions", `q-${q.rowId}`, q.question],
+      ["questions", `a-${q.rowId}`, q.answer],
+    ]),
+  ];
+
+  return boxes
+    .filter(([, , words]) => words[lang].trim() === "")
+    .map(([part, box]) => ({ part, box }));
 }

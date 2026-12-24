@@ -53,7 +53,7 @@ export function Scene({ content }: { content: HomeContent }) {
 }
 
 function Panel({ work }: { work: Work }) {
-  const film = useFilm({ wanted: true, startAt: work.startAt });
+  const film = useFilm({ wanted: true, startAt: work.startAt, src: work.src });
 
   return (
     <div className="hm-panel">

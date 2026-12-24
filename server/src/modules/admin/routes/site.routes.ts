@@ -28,3 +28,5 @@ adminSiteRoutes.post("/media/:slot", validate({ params: mediaSlotParams }), site
  * one takes a slot ("logo"), this one takes an asset id.
  */
 adminSiteRoutes.get("/media/:assetId", site.previewMedia);
+adminSiteRoutes.get("/media/:assetId/poster", site.previewPoster);
+adminSiteRoutes.get("/media/:assetId/progress", site.mediaProgress);

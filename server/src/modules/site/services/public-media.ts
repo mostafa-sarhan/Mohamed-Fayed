@@ -14,7 +14,9 @@
  * this route refuses it without being touched.
  */
 
+import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { AssetStatus, VideoJobKind } from "@prisma/client";
 import type { Response } from "express";
 import { prisma } from "../../../config/prisma.js";
 import { storage } from "../../../lib/storage/storage.js";
@@ -74,8 +76,8 @@ export async function assetsOnTheHomePage(): Promise<Set<string>> {
   ]) {
     if (id !== null && id !== undefined) ids.add(id);
   }
-  for (const row of films) ids.add(row.assetId);
-  for (const row of logos) ids.add(row.assetId);
+  // A row of one of the site's own starting files has no upload to serve.
+  for (const row of [...films, ...logos]) if (row.assetId !== null) ids.add(row.assetId);
 
   return ids;
 }
@@ -125,6 +127,53 @@ export async function serveMediaToOwner(
 }
 
 /**
+ * How a film the owner has just sent is getting on.
+ *
+ * Asked every couple of seconds while the editor is open, so the bar moves
+ * and the film takes its place on its own once it is ready. Answers only for
+ * the home page's own films, as `serveMediaToOwner` does.
+ */
+export async function filmProgress(assetId: string): Promise<{
+  status: AssetStatus;
+  /** 0 to 100. */
+  percent: number;
+  /** Whether there is a still to show. */
+  hasPoster: boolean;
+}> {
+  const asset = await prisma.asset.findUnique({
+    where: { id: assetId },
+    select: {
+      status: true,
+      posterKey: true,
+      videoJob: { select: { kind: true, progress: true } },
+    },
+  });
+
+  const kind = asset?.videoJob?.kind;
+  if (asset == null || (kind !== VideoJobKind.HOME_FILM && kind !== VideoJobKind.HOME_TRAILER)) {
+    throw new AppError(404, "NOT_FOUND", "No such film.");
+  }
+
+  return {
+    status: asset.status,
+    percent: asset.status === AssetStatus.READY ? 100 : (asset.videoJob?.progress ?? 0),
+    hasPoster: asset.posterKey !== null,
+  };
+}
+
+/** A film's still, for the owner, before the page points at the film. */
+export async function servePosterToOwner(assetId: string, res: Response): Promise<void> {
+  const asset = await prisma.asset.findUnique({
+    where: { id: assetId },
+    select: { posterKey: true },
+  });
+  if (asset?.posterKey == null || !isSiteMediaKey(asset.posterKey)) {
+    throw new AppError(404, "NOT_FOUND", "No such picture.");
+  }
+  await sendFile({ storageKey: asset.posterKey, mimeType: "image/jpeg" }, res, undefined, "no-store");
+}
+
+/**
  * The still that belongs to a film.
  *
  * Needed because `storageKey` is the film and `posterKey` is the picture
@@ -152,7 +201,7 @@ export async function servePublicPoster(assetId: string, res: Response): Promise
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
   res.setHeader("Content-Length", String(size));
-  await pipeline(storage.read(asset.posterKey), res);
+  await deliver(storage.read(asset.posterKey), res);
 }
 
 export async function servePublicAsset(assetId: string, res: Response, range?: string) {
@@ -177,9 +226,10 @@ export async function servePublicAsset(assetId: string, res: Response, range?: s
 
   const asset = await prisma.asset.findUnique({
     where: { id: assetId },
-    select: { storageKey: true, mimeType: true },
+    select: { storageKey: true, mimeType: true, status: true },
   });
-  if (asset === null) throw new AppError(404, "NOT_FOUND", "No such picture.");
+  // Not until it is prepared: before that the file is the owner's original.
+  if (asset === null || asset.status !== AssetStatus.READY) throw new AppError(404, "NOT_FOUND", "No such picture.");
 
   // A year, immutable: the id in the URL changes when the file does.
   await sendFile(asset, res, range, "public, max-age=31536000, immutable");
@@ -220,7 +270,7 @@ async function sendFile(
 
   if (asked === null) {
     res.setHeader("Content-Length", String(size));
-    await pipeline(storage.read(asset.storageKey), res);
+    await deliver(storage.read(asset.storageKey), res);
     return;
   }
 
@@ -237,7 +287,22 @@ async function sendFile(
     `bytes ${String(asked.start)}-${String(asked.end)}/${String(size)}`,
   );
   res.setHeader("Content-Length", String(asked.end - asked.start + 1));
-  await pipeline(storage.readRange(asset.storageKey, asked.start, asked.end), res);
+  await deliver(storage.readRange(asset.storageKey, asked.start, asked.end), res);
+}
+
+/**
+ * A browser that leaves part-way through is not a fault.
+ *
+ * It is how films are watched: the page plays them by itself, and a visitor
+ * who scrolls past, seeks or closes the tab hangs up on the rest. Anything
+ * else that goes wrong still does.
+ */
+async function deliver(file: Readable, res: Response): Promise<void> {
+  try {
+    await pipeline(file, res);
+  } catch (failure) {
+    if ((failure as NodeJS.ErrnoException).code !== "ERR_STREAM_PREMATURE_CLOSE") throw failure;
+  }
 }
 
 /**

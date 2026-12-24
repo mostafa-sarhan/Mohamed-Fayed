@@ -4,6 +4,7 @@ import { homeContent } from "./default-content";
 import { mergeHomeContent } from "./merge-content";
 import { getSite, type SavedHome } from "./site.api";
 import type { Lang } from "../../i18n/lang";
+import { fromOurEditor } from "./preview-frame";
 
 /**
  * The message the editor sends its preview frame.
@@ -84,8 +85,7 @@ export function useSiteContent(lang: Lang): HomeContent {
      *   has to do.
      */
     function listen(event: MessageEvent): void {
-      if (event.origin !== window.location.origin) return;
-      if (event.source !== window.parent || window.parent === window) return;
+      if (!fromOurEditor(event)) return;
 
       const data: unknown = event.data;
       if (

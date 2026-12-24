@@ -6,6 +6,7 @@ import { Facts, Hero, Trailer } from "../features/home/Hero";
 import { Mentor } from "../features/home/Mentor";
 import { Price } from "../features/home/Price";
 import { Scene } from "../features/home/Scene";
+import { usePreviewFrame } from "../features/home/preview-frame";
 import { useSiteContent } from "../features/home/use-site-content";
 import { useWhatsAppHref } from "../features/home/use-site-settings";
 import { joinCourse } from "../features/auth/destinations";
@@ -37,6 +38,7 @@ export function HomePage() {
    * know nothing about where they came from, which is what stage C promised.
    */
   const content = useSiteContent(lang);
+  usePreviewFrame();
 
   /*
    * The title is the brand on its own — no "page — brand", because this is

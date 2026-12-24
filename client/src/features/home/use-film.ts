@@ -77,10 +77,13 @@ export type FilmState = {
 export function useFilm({
   wanted,
   startAt = 0,
+  src,
 }: {
   wanted: boolean;
   /** Where the film is most itself; playback starts here rather than at 0. */
   startAt?: number;
+  /** Given where the file itself may change, so the new one starts too. */
+  src?: string;
 }): FilmState {
   const ref = useRef<HTMLVideoElement>(null);
   const [near, setNear] = useState(false);
@@ -160,7 +163,7 @@ export function useFilm({
       element.pause();
       release(element);
     };
-  }, [wanted, startAt, still]);
+  }, [wanted, startAt, still, src]);
 
   return {
     ref,

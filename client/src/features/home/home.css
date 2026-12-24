@@ -77,6 +77,11 @@
   transform: scale(calc(1.16 - 0.16 * var(--open, 0)));
 }
 .hm-trailer video { width: 100%; height: 100%; object-fit: contain; }
+/* Playing by itself, it stands where the still stood. */
+.hm-trailer .hm-silent {
+  object-fit: cover; object-position: 50% 30%;
+  transform: scale(calc(1.16 - 0.16 * var(--open, 0)));
+}
 .hm-trailer.is-playing { clip-path: none; }
 /* The whole picture can be pressed; the disc is where it says so. */
 .hm-play {
@@ -94,6 +99,18 @@
 .hm-play > span {
   position: absolute; top: 34%; inset-inline-start: calc(var(--gutter) + 166px);
   transform: translateY(-50%);
+}
+/* The film is already on: the button steps aside and offers the sound. */
+.hm-trailer.is-moving .hm-play i,
+.hm-trailer.is-moving .hm-play > span { top: auto; bottom: 34px; }
+.hm-trailer.is-moving .hm-play { font-size: 16px; }
+.hm-trailer.is-moving .hm-play i {
+  inset-inline-start: calc(var(--gutter) + 28px); width: 56px; height: 56px; margin: 0;
+  box-shadow: 0 0 0 6px #ffffff2e;
+}
+.hm-trailer.is-moving .hm-play i svg { width: 22px; height: 22px; margin: 0; }
+.hm-trailer.is-moving .hm-play > span {
+  inset-inline-start: calc(var(--gutter) + 100px); bottom: 62px; transform: translateY(50%);
 }
 .hm-play:hover i { scale: 1.06; }
 .hm-play:active i { scale: 0.94; }
@@ -314,7 +331,9 @@
 }
 .hm-logos:hover ul { animation-play-state: paused; }
 .hm-logos li { flex: none; }
-.hm-logos img { max-width: none; height: auto; max-height: 76px; object-fit: contain; opacity: 0.86; }
+.hm-logos img:not([width]) { height: 62px; max-width: 200px; }
+.hm-logos img[width] { max-width: none; height: auto; max-height: 76px; }
+.hm-logos img { object-fit: contain; opacity: 0.86; }
 @keyframes hm-logos { to { transform: translateX(-50%); } }
 
 /* -- the price ------------------------------------------------------------- */

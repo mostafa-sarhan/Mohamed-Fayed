@@ -12,9 +12,11 @@
  *
  * - **No audio track at all** (`-an`). Seven films autoplaying is seven
  *   sounds, and a browser will refuse to autoplay anything audible anyway.
- * - **720p at most**, never upscaled. These are shown a few hundred pixels
- *   wide; a 4K source would otherwise be downloaded in full to be drawn
- *   small.
+ * - **720 pixels on the shorter side at most**, never upscaled. These are
+ *   shown a few hundred pixels wide; a 4K source would otherwise be
+ *   downloaded in full to be drawn small. The shorter side, because nearly
+ *   every one is a tall film: measured by its height, a phone's film would
+ *   come out 405 pixels wide. The trailer fills the screen, so it gets 1080.
  * - **`-movflags +faststart`**, so the index is at the front and the film
  *   can start before it has all arrived. Without it a loop on a slow
  *   connection shows nothing until the last byte.
@@ -28,8 +30,9 @@ import { safeInputArgs, runTool } from "../../lib/video/video-tools.js";
 import { probeVideo } from "../../lib/video/video-probe.js";
 import { TranscodeFailed } from "./transcode.js";
 
-/** The longest edge a home film is given. */
-export const HOME_FILM_HEIGHT = 720;
+/** The shorter side a home film is given, and the one the trailer is. */
+export const HOME_FILM_SHORT_SIDE = 720;
+export const HOME_TRAILER_SHORT_SIDE = 1080;
 
 /**
  * How long a home film may be. Longer sources are cut, not refused.
@@ -45,13 +48,13 @@ export const HOME_TRAILER_MAX_SECONDS = 5 * 60;
 /**
  * Ceilings for what comes **out** of the encode, not for what goes in.
  *
- * `storage.write` wants a limit and these are honest ones: a 30-second
- * 720p loop capped at 2 Mbit cannot reach 40 MB, and a 720p JPEG at
+ * `storage.write` wants a limit and these are honest ones: a five-minute
+ * trailer capped at 5 Mbit cannot reach 256 MB, and a 1080p JPEG at
  * quality 4 cannot reach 8 MB. They are a guard against this file's own
  * settings being changed carelessly, not against the owner's upload —
  * that is checked at the door, before anything is written.
  */
-export const MAX_HOME_FILM_BYTES = 40 * 1024 * 1024;
+export const MAX_HOME_FILM_BYTES = 256 * 1024 * 1024;
 export const MAX_HOME_POSTER_BYTES = 8 * 1024 * 1024;
 
 export const HOME_FILM_NAME = "loop.mp4";
@@ -102,7 +105,9 @@ export async function encodeHomeFilm(options: HomeFilmOptions): Promise<HomeFilm
 
   // Never upscale: a 480p source stays 480p rather than being blown up into
   // a bigger file that carries no more detail.
-  const height = Math.min(facts.height, HOME_FILM_HEIGHT);
+  const shortSide = keepsAudio ? HOME_TRAILER_SHORT_SIDE : HOME_FILM_SHORT_SIDE;
+  const ratio = Math.min(1, shortSide / Math.max(1, Math.min(facts.width, facts.height)));
+  const scale = scaleTo(shortSide);
 
   const run = await runTool(
     env.FFMPEG_PATH,
@@ -123,22 +128,23 @@ export async function encodeHomeFilm(options: HomeFilmOptions): Promise<HomeFilm
           ["-c:a", "aac", "-b:a", "128k"]
         : ["-an"]),
       "-vf",
-      `scale=-2:${String(height)}`,
+      scale,
       "-c:v",
       "libx264",
       "-profile:v",
       "main",
       "-preset",
-      "slow",
+      // A trailer is minutes rather than seconds; the owner is waiting.
+      keepsAudio ? "fast" : "slow",
       // Quality-targeted rather than bitrate-targeted: these films differ
       // enormously in how much motion they carry, and a fixed bitrate would
       // starve the busy ones and waste bytes on the still ones.
       "-crf",
-      "26",
+      keepsAudio ? "23" : "26",
       "-maxrate",
-      "2M",
+      keepsAudio ? "5M" : "3M",
       "-bufsize",
-      "4M",
+      keepsAudio ? "10M" : "6M",
       "-pix_fmt",
       "yuv420p",
       "-movflags",
@@ -164,12 +170,12 @@ export async function encodeHomeFilm(options: HomeFilmOptions): Promise<HomeFilm
     );
   }
 
-  const posterName = await writeHomePoster({ sourcePath, demuxer, workDir, seconds, signal });
+  const posterName = await writeHomePoster({ sourcePath, demuxer, workDir, seconds, scale, signal });
 
   return {
     durationSec: Math.round(seconds),
-    width: Math.round((facts.width * height) / Math.max(1, facts.height)),
-    height,
+    width: Math.round(facts.width * ratio),
+    height: Math.round(facts.height * ratio),
     posterName,
   };
 }
@@ -186,9 +192,10 @@ async function writeHomePoster(options: {
   demuxer: string;
   workDir: string;
   seconds: number;
+  scale: string;
   signal: AbortSignal;
 }): Promise<string> {
-  const { sourcePath, demuxer, workDir, seconds, signal } = options;
+  const { sourcePath, demuxer, workDir, seconds, scale, signal } = options;
   const at = Math.min(Math.max(0.5, seconds * 0.1), Math.max(0, seconds - 0.5));
 
   const run = await runTool(
@@ -206,7 +213,7 @@ async function writeHomePoster(options: {
       "-frames:v",
       "1",
       "-vf",
-      `scale=-2:${String(HOME_FILM_HEIGHT)}`,
+      scale,
       "-q:v",
       "4",
       "-y",
@@ -218,6 +225,18 @@ async function writeHomePoster(options: {
   // A missing still is a cosmetic loss, not a failed film: the loop still
   // plays. Refusing the whole upload over a thumbnail would be silly.
   return run.code === 0 ? HOME_POSTER_NAME : "";
+}
+
+/**
+ * "This many pixels on the shorter side, and the other to match."
+ *
+ * Decided by ffmpeg from the picture itself rather than here from the probe:
+ * a phone's film is stored lying down with a note to turn it, and by the time
+ * it reaches this filter it has been turned.
+ */
+function scaleTo(shortSide: number): string {
+  const side = String(shortSide);
+  return `scale='if(gt(iw,ih),-2,trunc(min(${side},iw)/2)*2)':'if(gt(iw,ih),trunc(min(${side},ih)/2)*2,-2)'`;
 }
 
 /** `out_time_ms=1234567` from ffmpeg's `-progress` stream, in seconds. */
