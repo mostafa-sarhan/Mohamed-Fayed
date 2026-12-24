@@ -167,6 +167,63 @@ describe("asking to pay by transfer", () => {
     expect(await prisma.payment.count({ where: { userId: user.id } })).toBe(2);
   });
 
+  it("lets go of the request the new one stands in for", async () => {
+    /*
+     * The superseded row used to be left PENDING, which was wrong three ways:
+     * it went on holding a launch place and a coupon use for two days, it sat
+     * in the owner's queue as a second transfer to approve for one student —
+     * at the old price — and the student had two order numbers for one
+     * transfer, only one of which the owner was looking for.
+     */
+    const course = await aCourse({ priceCents: 250_000 });
+    const { user, cookies } = await aStudent();
+
+    const first = await ask(cookies, { code: null });
+    await prisma.course.update({ where: { id: course.id }, data: { priceCents: 300_000 } });
+    await ask(cookies, { code: null });
+
+    const pending = await prisma.payment.findMany({
+      where: {
+        userId: user.id,
+        provider: PaymentProvider.INSTAPAY,
+        status: PaymentStatus.PENDING,
+      },
+      select: { amountCents: true, orderNumber: true },
+    });
+
+    // Exactly one transfer waits on the owner, and it is the current price.
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.amountCents).toBe(300_000);
+    expect(pending[0]?.orderNumber).not.toBe((first.body as InstapayBody).orderNumber);
+
+    // The old row is kept, so the order number the student may already have
+    // quoted still resolves to something — it simply holds nothing.
+    const old = await prisma.payment.findFirstOrThrow({
+      where: { userId: user.id, orderNumber: (first.body as InstapayBody).orderNumber },
+      select: { status: true, holdsUntil: true },
+    });
+    expect(old.status).toBe(PaymentStatus.CANCELLED);
+    expect(old.holdsUntil).toBeNull();
+  });
+
+  it("gives the launch place back, so one student cannot hold two", async () => {
+    const course = await aCourse({ seats: 2 });
+    const { cookies } = await aStudent();
+
+    await ask(cookies, { code: null });
+    // The owner moves the offer's price, so this student's quote moves with it.
+    await prisma.course.update({
+      where: { id: course.id },
+      data: { offerPriceCents: 160_000 },
+    });
+    await ask(cookies, { code: null });
+
+    // One student, one place. The second place is still there for somebody
+    // else — before this, asking twice took both of them.
+    const offer = (await request(app).get("/api/offer")).body as OfferBody;
+    expect(offer.seatsLeft).toBe(1);
+  });
+
   it("holds a launch place while the owner has not looked", async () => {
     await aCourse({ seats: 1 });
     const { cookies } = await aStudent();
