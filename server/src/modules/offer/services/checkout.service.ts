@@ -315,13 +315,16 @@ export async function startCardCheckout(
     // Either the money changed or XPay's session is gone. Expire it there
     // before releasing it here: the other order leaves a session that is
     // free of our books and can still be paid.
-    await xpay()
-      .expireSession(open.sessionId)
-      .catch(() => {
-        // Already expired, or XPay is unreachable. Releasing our hold is
-        // still right: an expired session cannot be paid, and a session we
-        // cannot reach must not keep a place from somebody who can pay.
-      });
+    try {
+      await xpay().expireSession(open.sessionId);
+    } catch {
+      // Already expired, or XPay is unreachable. Releasing our hold is
+      // still right: an expired session cannot be paid, and a session we
+      // cannot reach must not keep a place from somebody who can pay.
+      //
+      // `try` rather than `.catch()` on the promise: a client that threw
+      // synchronously would escape the latter entirely.
+    }
     await prisma.payment.update({
       where: { id: open.id },
       data: { status: PaymentStatus.CANCELLED, holdsUntil: null },

@@ -11,6 +11,7 @@ import { prepareStorage, sweepTempFiles } from "./lib/storage/storage.js";
 import { sweepVideoKeys, sweepVideoWork } from "./lib/video/video-storage.js";
 import { checkVideoTools, reportVideoTools } from "./lib/video/video-tools.js";
 import { sweepExpiredUploads } from "./modules/admin/services/video/index.js";
+import { sweepPendingPayments } from "./lib/payments/sweep.js";
 import { startVideoWorker, stopVideoWorker } from "./modules/video/worker.js";
 
 // The directory has to exist before the first upload, and an upload that was
@@ -59,6 +60,33 @@ await sweepVideoWork().catch((failure: unknown) => {
 });
 
 startVideoWorker();
+
+/*
+ * The payment net: once at start, then hourly.
+ *
+ * At start because the window this exists for is exactly a server that was
+ * down — a delivery refused while it was restarting is the commonest way a
+ * paid course stays shut. Hourly after that because nothing it does is
+ * urgent: the places come back on their own, and a payment it rescues was
+ * already rescued by the return page if the student was still looking.
+ *
+ * `unref` so the timer never holds the process open during a shutdown; the
+ * interval is cleared in `finishShutdown` as well, which is what stops a
+ * sweep starting while the database is being disconnected.
+ */
+void sweepPendingPayments().catch((failure: unknown) => {
+  console.error("Could not sweep pending payments:", failure);
+});
+
+const paymentSweep = setInterval(
+  () => {
+    void sweepPendingPayments().catch((failure: unknown) => {
+      console.error("Could not sweep pending payments:", failure);
+    });
+  },
+  60 * 60 * 1000,
+);
+paymentSweep.unref();
 
 const server = app.listen(env.PORT, () => {
   console.log(`API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
@@ -115,6 +143,10 @@ function shutdown(signal: string): void {
  * goes back in the queue in the meantime, without spending an attempt.
  */
 async function finishShutdown(): Promise<void> {
+  // Before anything is closed, so no sweep starts against a database that is
+  // about to be let go of.
+  clearInterval(paymentSweep);
+
   await Promise.all([
     stopVideoWorker(),
     new Promise<void>((resolve) => {

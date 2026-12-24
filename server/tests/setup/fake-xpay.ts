@@ -41,16 +41,27 @@ export function useFakeXpay(): FakeXpay {
   let failures = 0;
   let counter = 0;
 
-  function maybeFail(): void {
+  /**
+   * The next call fails, as an unreachable provider would.
+   *
+   * Returns a rejected promise rather than throwing, because that is what the
+   * real client does and the difference matters: a `.catch()` on the returned
+   * value never sees a synchronous throw. A fake that threw would let a
+   * caller which only guards against rejection pass here and fall over in
+   * production.
+   */
+  function failure(): Promise<never> | null {
     if (failures > 0) {
       failures -= 1;
-      throw new XpayError("Could not reach XPay.", 502);
+      return Promise.reject(new XpayError("Could not reach XPay.", 502));
     }
+    return null;
   }
 
   const client: XpayClient = {
     createSession(request) {
-      maybeFail();
+      const failed = failure();
+      if (failed !== null) return failed;
       requests.push(request);
       idempotencyKeys.push(request.idempotencyKey);
 
@@ -87,16 +98,22 @@ export function useFakeXpay(): FakeXpay {
     },
 
     getSession(id) {
-      maybeFail();
+      const failed = failure();
+      if (failed !== null) return failed;
       const session = sessions.get(id);
-      if (session === undefined) throw new XpayError("XPay refused the request (404).", 502);
+      if (session === undefined) {
+        return Promise.reject(new XpayError("XPay refused the request (404).", 502));
+      }
       return Promise.resolve(session);
     },
 
     expireSession(id) {
-      maybeFail();
+      const failed = failure();
+      if (failed !== null) return failed;
       const session = sessions.get(id);
-      if (session === undefined) throw new XpayError("XPay refused the request (404).", 502);
+      if (session === undefined) {
+        return Promise.reject(new XpayError("XPay refused the request (404).", 502));
+      }
       sessions.set(id, { ...session, status: "expired", isExpired: true });
       return Promise.resolve();
     },

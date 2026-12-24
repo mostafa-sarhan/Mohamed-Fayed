@@ -36,14 +36,17 @@ import { Readable } from "node:stream";
 import { AssetKind, AssetStatus, Role, UserStatus } from "@prisma/client";
 import { SignJWT } from "jose";
 import request from "supertest";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
 import { seal } from "../src/lib/secret-box.js";
 import { storage } from "../src/lib/storage/storage.js";
 import { videoStorage } from "../src/lib/video/video-storage.js";
+import { signBody } from "../src/lib/payments/xpay/signature.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
+import { refuseTransfer } from "../src/modules/admin/services/overview/payment-review.js";
+import { useFakeXpay, type FakeXpay } from "./setup/fake-xpay.js";
 import {
   cookieHeader,
   cookieValue,
@@ -844,6 +847,309 @@ describe("the control: a student who paid opens everything", () => {
   it("but still cannot reach another course's lesson", async () => {
     for (const path of filmRoutes(other.lesson.id)) {
       refused(await request(app).get(path).set("Cookie", student), `a payer at ${path}`);
+    }
+  }, 60_000);
+});
+
+/* ========================================================================== */
+
+/**
+ * The payment stage, asked the only question this file asks.
+ *
+ * Not "does paying work" — `payment.card.test.ts` and `payment.instapay.test.ts`
+ * ask that at length. The question here is the one this file exists for: after
+ * each way a payment can be *refused*, are the paid lessons still shut?
+ *
+ * Every case below ends with the same two assertions, against the same routes
+ * as everything above: no live enrolment, and every film route refusing. A
+ * payment bug that opened a course would show up here as a lesson that plays,
+ * which is the form anybody reading this file would recognise.
+ */
+describe("what a refused payment leaves behind", () => {
+  let fake: FakeXpay;
+  /** Somebody signed in who has paid for nothing. */
+  let hopeful: { id: string; email: string };
+  let hopefulCookies: string;
+
+  beforeEach(async () => {
+    fake = useFakeXpay();
+
+    await prisma.course.update({
+      where: { id: course.id },
+      data: { priceCents: 250_000, isEnrollmentOpen: true },
+    });
+
+    hopeful = await createUser({ email: "hopeful@example.com", emailVerified: true });
+    hopefulCookies = await signInStudent(hopeful);
+  });
+
+  afterEach(() => {
+    fake.restore();
+  });
+
+  /** The whole point: nothing was sold, and nothing plays. */
+  async function stillShut(where: string): Promise<void> {
+    const live = await prisma.enrollment.count({
+      where: { userId: hopeful.id, revokedAt: null },
+    });
+    expect(live, `${where}: an enrolment appeared`).toBe(0);
+
+    const paidRows = await prisma.payment.count({
+      where: { userId: hopeful.id, status: "PAID" },
+    });
+    expect(paidRows, `${where}: a payment was marked paid`).toBe(0);
+
+    for (const path of filmRoutes(paid.lesson.id)) {
+      refused(
+        await request(app).get(path).set("Cookie", hopefulCookies),
+        `${where} at ${path}`,
+      );
+    }
+  }
+
+  /** A started card attempt, with its session id. */
+  async function anAttempt(): Promise<{ paymentId: string; sessionId: string }> {
+    const res = await request(app)
+      .post("/api/checkout/card")
+      .set("Cookie", hopefulCookies)
+      .send({ code: null });
+    expect(res.status).toBe(200);
+
+    const payment = await prisma.payment.findFirstOrThrow({
+      where: { userId: hopeful.id },
+      select: { id: true, sessionId: true },
+    });
+    return { paymentId: payment.id, sessionId: payment.sessionId ?? "" };
+  }
+
+  /** A delivery signed with whatever secret is given. */
+  function deliver(body: unknown, options: { secret?: string; atMs?: number } = {}) {
+    const raw = Buffer.from(JSON.stringify(body));
+    const secret = options.secret ?? env.XPAY_WEBHOOK_SECRET ?? "whsec_missing";
+    return request(app)
+      .post("/api/webhooks/xpay")
+      .set("XPay-Signature", signBody(raw, secret, options.atMs ?? Date.now()))
+      .set("Content-Type", "application/json")
+      // A string, not a Buffer: superagent JSON-encodes a Buffer, which would
+      // change the bytes the signature covers.
+      .send(raw.toString("utf8"));
+  }
+
+  function paidEvent(
+    sessionId: string,
+    paymentId: string,
+    overrides: Record<string, unknown> = {},
+  ) {
+    return {
+      id: `evt_test_${Math.random().toString(36).slice(2, 10)}`,
+      object: "event",
+      type: "checkout.session.completed",
+      livemode: false,
+      data: {
+        object: {
+          id: sessionId,
+          object: "checkout.session",
+          status: "complete",
+          paymentStatus: "paid",
+          isExpired: false,
+          amountTotal: 250_000,
+          currency: "EGP",
+          metadata: { paymentId },
+          paymentIntentId: "pi_test_0001",
+          ...overrides,
+        },
+      },
+    };
+  }
+
+  it("leaves them shut after a forged signature", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await deliver(paidEvent(sessionId, paymentId), {
+      secret: "whsec_not_ours_at_all",
+    });
+    expect(res.status).toBe(400);
+
+    await stillShut("a forged signature");
+  });
+
+  it("leaves them shut after a missing signature", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await request(app)
+      .post("/api/webhooks/xpay")
+      .set("Content-Type", "application/json")
+      .send(JSON.stringify(paidEvent(sessionId, paymentId)));
+    expect(res.status).toBe(400);
+
+    await stillShut("a missing signature");
+  });
+
+  it("leaves them shut after a signature that is too old", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await deliver(paidEvent(sessionId, paymentId), {
+      atMs: Date.now() - 10 * 60 * 1000,
+    });
+    expect(res.status).toBe(400);
+
+    await stillShut("an old signature");
+  });
+
+  it("leaves them shut when the body was altered after signing", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const event = paidEvent(sessionId, paymentId);
+    const raw = Buffer.from(JSON.stringify(event));
+    const signature = signBody(raw, env.XPAY_WEBHOOK_SECRET ?? "whsec_missing");
+
+    const res = await request(app)
+      .post("/api/webhooks/xpay")
+      .set("XPay-Signature", signature)
+      .set("Content-Type", "application/json")
+      .send(JSON.stringify({ ...event, type: "charge.refunded" }));
+    expect(res.status).toBe(400);
+
+    await stillShut("an altered body");
+  });
+
+  it("leaves them shut when the amount does not match", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await deliver(paidEvent(sessionId, paymentId, { amountTotal: 100 }));
+    expect(res.status).toBe(200);
+
+    await stillShut("a wrong amount");
+  });
+
+  it("leaves them shut when the currency does not match", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await deliver(paidEvent(sessionId, paymentId, { currency: "USD" }));
+    expect(res.status).toBe(200);
+
+    await stillShut("a wrong currency");
+  });
+
+  it("leaves them shut when the metadata names another payment", async () => {
+    const { sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await deliver(paidEvent(sessionId, "some-other-payment-id"));
+    expect(res.status).toBe(200);
+
+    await stillShut("metadata naming another payment");
+  });
+
+  it("leaves them shut for a live event on a test server", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+
+    const res = await deliver({ ...paidEvent(sessionId, paymentId), livemode: true });
+    expect(res.status).toBe(200);
+
+    await stillShut("a live event in test mode");
+  });
+
+  it("leaves them shut when the session completed without being paid", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+
+    const res = await deliver(paidEvent(sessionId, paymentId, { paymentStatus: "unpaid" }));
+    expect(res.status).toBe(200);
+
+    await stillShut("completed but unpaid");
+  });
+
+  it("leaves them shut when a browser sends an amount, a price or “paid”", async () => {
+    for (const body of [
+      { payCents: 1 },
+      { code: null, amountCents: 1 },
+      { code: null, priceCents: 1 },
+      { code: null, status: "PAID" },
+      { code: null, paid: true },
+    ]) {
+      for (const route of ["/api/checkout/card", "/api/checkout/instapay"]) {
+        const res = await request(app).post(route).set("Cookie", hopefulCookies).send(body);
+        expect(res.status, `${route} ${JSON.stringify(body)}`).toBe(422);
+      }
+    }
+
+    await stillShut("a browser sending its own figures");
+  });
+
+  it("leaves them shut while a transfer is only waiting", async () => {
+    const res = await request(app)
+      .post("/api/checkout/instapay")
+      .set("Cookie", hopefulCookies)
+      .send({ code: null });
+    expect(res.status).toBe(200);
+
+    // Saying "I have paid" is not paying.
+    await stillShut("a transfer waiting for review");
+  });
+
+  it("leaves them shut after the owner says the transfer did not arrive", async () => {
+    await request(app)
+      .post("/api/checkout/instapay")
+      .set("Cookie", hopefulCookies)
+      .send({ code: null });
+
+    const payment = await prisma.payment.findFirstOrThrow({ where: { userId: hopeful.id } });
+    await refuseTransfer(payment.id, "No transfer under that name", {
+      actorId: owner.id,
+      origin: {},
+    });
+
+    await stillShut("a refused transfer");
+  });
+
+  it("shuts them again after a full refund", async () => {
+    const { paymentId, sessionId } = await anAttempt();
+    fake.pay(sessionId);
+    await deliver(paidEvent(sessionId, paymentId));
+
+    // It really did open first — otherwise this test would pass against a
+    // server that never opened anything.
+    expect(
+      await prisma.enrollment.count({ where: { userId: hopeful.id, revokedAt: null } }),
+    ).toBe(1);
+    expect(
+      (await request(app).get(`/api/learn/lessons/${paid.lesson.id}`).set("Cookie", hopefulCookies))
+        .status,
+    ).toBe(200);
+
+    await deliver({
+      id: `evt_test_${Math.random().toString(36).slice(2, 10)}`,
+      object: "event",
+      type: "charge.refunded",
+      livemode: false,
+      data: {
+        object: {
+          id: "ch_test_1",
+          object: "charge",
+          amount: 250_000,
+          amountRefunded: 250_000,
+          paymentIntentId: "pi_test_0001",
+        },
+      },
+    });
+
+    const live = await prisma.enrollment.count({
+      where: { userId: hopeful.id, revokedAt: null },
+    });
+    expect(live).toBe(0);
+
+    for (const path of filmRoutes(paid.lesson.id)) {
+      refused(
+        await request(app).get(path).set("Cookie", hopefulCookies),
+        `a refunded student at ${path}`,
+      );
     }
   }, 60_000);
 });

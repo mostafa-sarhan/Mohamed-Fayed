@@ -58,9 +58,23 @@ async function whatsappUrl(lang: MailLang): Promise<string> {
  */
 export async function sendPaymentMail(outcome: SettleOutcome): Promise<void> {
   if (outcome.kind !== "opened") return;
+  await sendReceipt(outcome.paymentId);
+}
 
+/**
+ * The receipt for one payment, by id.
+ *
+ * Separate from `sendPaymentMail` for the sweep's sake: that job settles a
+ * payment through `catchUp`, which does not hand back a `SettleOutcome`, and
+ * inventing one to pass in here would mean writing a `userId` the caller does
+ * not have. It reads what it needs from the row instead.
+ *
+ * Safe to call about a payment that is not paid: it reads `paidAt` and sends
+ * nothing when there is none.
+ */
+export async function sendReceipt(paymentId: string): Promise<void> {
   const payment = await prisma.payment.findUnique({
-    where: { id: outcome.paymentId },
+    where: { id: paymentId },
     select: {
       amountCents: true,
       orderNumber: true,
