@@ -88,7 +88,14 @@ const paymentSweep = setInterval(
 );
 paymentSweep.unref();
 
-const server = app.listen(env.PORT, () => {
+const server = app.listen(env.PORT, (error) => {
+  /* Express hands a failed listen to this same callback. Without this line a
+     second server on a taken port said it was listening, and the first one,
+     with yesterday's settings, went on answering. */
+  if (error) {
+    console.error(`Could not listen on port ${env.PORT}: ${error.message}`);
+    process.exit(1);
+  }
   console.log(`API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
 });
 
