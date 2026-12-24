@@ -178,7 +178,38 @@ export const HTTPS_URL = z
   .refine((value) => value.toLowerCase().startsWith("https://"), {
     message: "A social link has to start with https://.",
   })
-  .refine((value) => value.length <= 500, { message: "That address is too long." });
+  .refine((value) => value.length <= 500, { message: "That address is too long." })
+  .refine(namesAnAccount, {
+    message: "That address is the site's own home page, not an account on it.",
+  });
+
+/**
+ * Whether a social address points at somebody rather than at a platform.
+ *
+ * `https://youtube.com` is a perfectly good web address and a useless social
+ * link: it draws a YouTube icon in the footer that sends a visitor to
+ * YouTube's own front page. Four of the six saved on the live site were
+ * exactly that, so this is not a hypothetical.
+ *
+ * The test is deliberately the weakest one that catches it — there has to be
+ * something after the host. Writing a pattern per platform would mean
+ * guessing every shape each of them has ever used (`/@name`, `/c/name`,
+ * `/channel/UC…`, `/in/name`, `/company/name`, `/profile.php?id=…`) and
+ * refusing the owner's real account the day one of them changes. A bare host
+ * is the failure that was actually happening, and it is unambiguous.
+ */
+export function namesAnAccount(value: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    // Not a URL at all; the rule above says so, and saying it twice would
+    // show the owner two complaints about one mistake.
+    return true;
+  }
+  const path = parsed.pathname.split("/").filter((part) => part !== "");
+  return path.length > 0;
+}
 
 export const PLATFORMS = [
   "INSTAGRAM",

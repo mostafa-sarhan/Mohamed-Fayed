@@ -394,6 +394,49 @@ describe("the settings", () => {
     }
   });
 
+  it("refuses a social link that is the platform's own home page", async () => {
+    /*
+     * Four of the six saved on the live site were exactly this: a bare
+     * `https://youtube.com` draws a YouTube icon in the footer and sends the
+     * visitor to YouTube's front page. A link to nobody is worse than no
+     * link, because it looks like the owner has an account and does not.
+     */
+    for (const url of [
+      "https://youtube.com",
+      "https://youtube.com/",
+      "https://facebook.com",
+      "https://www.facebook.com/",
+      "https://x.com",
+      "https://linkedin.com",
+    ]) {
+      const res = await asOwner.saveSettings({
+        ...GOOD,
+        socials: [{ platform: "YOUTUBE", url }],
+      });
+      expect(res.status, url).toBe(422);
+    }
+  });
+
+  it("takes a real account, whatever shape the platform uses for it", async () => {
+    // The rule is deliberately the weakest one that catches a bare host:
+    // guessing a pattern per platform would refuse the owner's real account
+    // the day any of them changes shape.
+    for (const [platform, url] of [
+      ["YOUTUBE", "https://youtube.com/@mohamedfayed"],
+      ["YOUTUBE", "https://www.youtube.com/channel/UCabcdef123"],
+      ["FACEBOOK", "https://facebook.com/profile.php?id=100000000"],
+      ["LINKEDIN", "https://www.linkedin.com/in/mohamed-fayed"],
+      ["INSTAGRAM", "https://www.instagram.com/mohamedfayed.one?utm_source=qr#"],
+      ["TIKTOK", "https://www.tiktok.com/@mohamedfayed.one?_r=1"],
+    ] as const) {
+      const res = await asOwner.saveSettings({
+        ...GOOD,
+        socials: [{ platform, url }],
+      });
+      expect(res.status, url).toBe(200);
+    }
+  });
+
   it("refuses an address that is not an email", async () => {
     expect((await asOwner.saveSettings({ ...GOOD, supportEmail: "not an email" })).status).toBe(422);
   });
