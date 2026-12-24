@@ -59,6 +59,15 @@ export type Storage = {
   write(source: Readable, options: { prefix: string; maxBytes: number }): Promise<StoredFile>;
   /** A readable stream of a stored file, for the download endpoint. */
   read(key: string): Readable;
+  /**
+   * Part of a stored file, both ends included, for a `Range` request.
+   *
+   * Here rather than in the caller so nothing outside this module needs a
+   * path on disk. A route that could turn a key into a path could be talked
+   * into turning something else into a path, and the whole point of this
+   * interface is that only one file knows where the bytes live.
+   */
+  readRange(key: string, start: number, end: number): Readable;
   /** Removes stored bytes. Resolves quietly when the key is already gone. */
   remove(key: string): Promise<void>;
   /** The size on disk, or null when the key is unknown. */
@@ -137,6 +146,10 @@ export function localStorage(root: string): Storage {
 
     read(key) {
       return createReadStream(pathFor(base, key));
+    },
+
+    readRange(key, start, end) {
+      return createReadStream(pathFor(base, key), { start, end });
     },
 
     async remove(key) {

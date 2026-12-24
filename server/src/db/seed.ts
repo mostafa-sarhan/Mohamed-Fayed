@@ -107,7 +107,16 @@ async function seedSocialLinks(): Promise<void> {
       kept(`SocialLink ${platform}`);
       continue;
     }
-    await prisma.socialLink.create({ data: { platform, url: "#", position } });
+    /*
+     * The row exists so the order is already decided; the address does not,
+     * because there is no address yet.
+     *
+     * It used to be "#". That is a link, as far as anything reading this
+     * table can tell, so the footer drew four circles that went nowhere and
+     * the owner's first visit to Settings was four boxes to clear. An empty
+     * string is not an address, and everything that draws these checks.
+     */
+    await prisma.socialLink.create({ data: { platform, url: "", position } });
     created(`SocialLink ${platform}`);
   }
 }

@@ -1,10 +1,654 @@
-import { PlaceholderPage } from "./PlaceholderPage";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DragHandle } from "../../components/admin/DragHandle";
+import { MoveButtons } from "../../components/admin/MoveButtons";
+import { dropped, moved, useHomeEditor } from "../../features/admin/useHomeEditor";
+import { SCENE_FILMS, type HomeSave } from "../../features/admin/site.api";
+import { PREVIEW_MESSAGE, PREVIEW_READY } from "../../features/home/use-site-content";
 
+type Home = HomeSave["home"];
+type Lang = "en" | "ar";
+
+/**
+ * The owner editing the home page, with the page beside them.
+ *
+ * The frame on the right is the real site, not a rendering of it: the same
+ * components, the same stylesheet, the same breakpoints. Every keystroke is
+ * posted into it, so what the owner is looking at is what a visitor will see
+ * — and when it is not, that is a bug in the site rather than a difference
+ * between the editor and reality, which is the whole reason for doing it this
+ * way instead of drawing a picture of a page.
+ */
 export function HomePagePage() {
+  const editor = useHomeEditor();
+  const [lang, setLang] = useState<Lang>("en");
+  const frame = useRef<HTMLIFrameElement>(null);
+
+  /*
+   * Post the draft to the frame whenever it changes.
+   *
+   * Addressed to our own origin and nowhere else. `postMessage` with "*" is
+   * the standard way this goes wrong: the frame is ours today and a redirect
+   * away from ours tomorrow, and the message carries the whole unpublished
+   * page.
+   */
+  const draftRef = useRef(editor.draft);
+  draftRef.current = editor.draft;
+
+  const send = useCallback(() => {
+    const draft = draftRef.current;
+    if (draft === null) return;
+    frame.current?.contentWindow?.postMessage(
+      { type: PREVIEW_MESSAGE, home: previewShape(draft.home) },
+      window.location.origin,
+    );
+  }, []);
+
+  useEffect(send, [editor.draft, send]);
+
+  /*
+   * And send it again the moment the frame says it is listening.
+   *
+   * `onLoad` is not enough on its own: it fires before the framed app has
+   * mounted, so a draft posted then arrives at a window with no listener and
+   * vanishes. The frame tells us when it is ready; we answer.
+   */
+  useEffect(() => {
+    function ready(event: MessageEvent): void {
+      if (event.origin !== window.location.origin) return;
+      if (event.source !== frame.current?.contentWindow) return;
+      if ((event.data as { type?: unknown } | null)?.type === PREVIEW_READY) send();
+    }
+
+    window.addEventListener("message", ready);
+    return () => {
+      window.removeEventListener("message", ready);
+    };
+  }, [send]);
+
+  const draft = editor.draft;
+
   return (
-    <PlaceholderPage title="Home page">
-      What visitors see before they sign up: the words, the pictures and the
-      order they come in.
-    </PlaceholderPage>
+    <div className="pt-4 nav:pt-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1
+            tabIndex={-1}
+            className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+          >
+            Home page
+          </h1>
+          <p className="mt-2 min-h-5 max-w-[62ch] text-[14px] text-muted">
+            What visitors see before they sign up. Both languages, side by side with the page.
+          </p>
+        </div>
+
+        <div className="flex flex-none items-center gap-2">
+          {/* Announced, not only coloured: the owner may be looking at the frame. */}
+          <p role="status" className="m-0 text-[13px] text-muted">
+            {editor.saving ? "Saving…" : editor.dirty ? "Not saved" : "\u00A0"}
+          </p>
+
+          <button
+            type="button"
+            onClick={editor.undo}
+            disabled={!editor.dirty || editor.saving}
+            className="inline-flex h-11 items-center rounded-full bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            onClick={() => void editor.save()}
+            disabled={draft === null || editor.saving}
+            className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[13px] font-semibold text-bg transition-opacity duration-200 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
+          >
+            Save
+          </button>
+        </div>
+      </div>
+
+      {editor.problem === null ? null : (
+        <p role="alert" className="mt-4 max-w-[80ch] text-[14px] text-danger">
+          {editor.problem}
+        </p>
+      )}
+
+      {draft === null ? (
+        <p className="mt-6 text-[14px] text-muted">Loading…</p>
+      ) : (
+        <div className="mt-5 grid gap-5 nav:mt-6 nav:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] nav:items-start">
+          {/*
+            `min-w-0`, or this column is as wide as its widest child wants to
+            be. A grid item's default minimum is its content, so one long
+            unbroken caption pushes the whole column past the screen — and
+            because an ancestor clips rather than scrolls, the right-hand
+            edge of every box simply disappears with nothing to scroll to.
+          */}
+          <div className="grid min-w-0 grid-cols-1 gap-4">
+            <LanguageTabs lang={lang} onChange={setLang} />
+
+            <Card title="The opening">
+              <Line
+                id="hero-kicker"
+                label="Line above the headline"
+                lang={lang}
+                value={draft.home.heroKicker}
+                onChange={(next) => editor.change((home) => ({ ...home, heroKicker: next }))}
+              />
+              <Block
+                id="hero-title"
+                label="Headline"
+                hint="One line per line. Where it breaks is a decision, not an accident of width."
+                lang={lang}
+                value={draft.home.heroTitle}
+                onChange={(next) => editor.change((home) => ({ ...home, heroTitle: next }))}
+              />
+              <Line
+                id="hero-sub"
+                label="Line under it (optional)"
+                lang={lang}
+                value={draft.home.heroSubtitle}
+                onChange={(next) => editor.change((home) => ({ ...home, heroSubtitle: next }))}
+              />
+              <Line
+                id="hero-cta"
+                label="The join button"
+                lang={lang}
+                value={draft.home.heroCtaLabel}
+                onChange={(next) => editor.change((home) => ({ ...home, heroCtaLabel: next }))}
+              />
+            </Card>
+
+            <Card
+              title="The work"
+              note={`Drag to reorder. Exactly ${String(SCENE_FILMS)} films light up in the dark scene.`}
+            >
+              <Reorderable
+                rows={draft.home.films}
+                nameOf={(film) => film.caption[lang] || "Untitled film"}
+                onReorder={(next) => editor.change((home) => ({ ...home, films: next }))}
+                renderRow={(film, at) => (
+                  <>
+                    <Line
+                      id={`film-${film.id}`}
+                      label="Caption"
+                      lang={lang}
+                      value={film.caption}
+                      onChange={(next) =>
+                        editor.change((home) => ({
+                          ...home,
+                          films: home.films.map((row, index) =>
+                            index === at ? { ...row, caption: next } : row,
+                          ),
+                        }))
+                      }
+                    />
+                    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-4">
+                      <Check
+                        label="Show on the page"
+                        checked={film.isVisible}
+                        onChange={(isVisible) =>
+                          editor.change((home) => ({
+                            ...home,
+                            films: home.films.map((row, index) =>
+                              index === at ? { ...row, isVisible } : row,
+                            ),
+                          }))
+                        }
+                      />
+                      <Check
+                        label="In the dark scene"
+                        checked={film.isInScene}
+                        onChange={(isInScene) =>
+                          editor.change((home) => ({
+                            ...home,
+                            films: home.films.map((row, index) =>
+                              index === at ? { ...row, isInScene } : row,
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              />
+              <SceneCount films={draft.home.films} />
+            </Card>
+
+            <Card title="The mentor">
+              <Block
+                id="mentor-name"
+                label="Name"
+                hint="One line per line, as the design breaks it."
+                lang={lang}
+                value={draft.home.mentorName}
+                onChange={(next) => editor.change((home) => ({ ...home, mentorName: next }))}
+              />
+              <Line
+                id="mentor-role"
+                label="What they do (optional)"
+                lang={lang}
+                value={draft.home.mentorRole}
+                onChange={(next) => editor.change((home) => ({ ...home, mentorRole: next }))}
+              />
+              <Block
+                id="mentor-bio"
+                label="About them (optional)"
+                lang={lang}
+                value={draft.home.mentorBio}
+                onChange={(next) => editor.change((home) => ({ ...home, mentorBio: next }))}
+              />
+            </Card>
+
+            <Card title="Client marks" note="Drag to reorder.">
+              <Reorderable
+                rows={draft.home.logos}
+                nameOf={(logo) => logo.name[lang] || "Untitled"}
+                onReorder={(next) => editor.change((home) => ({ ...home, logos: next }))}
+                renderRow={(logo, at) => (
+                  <>
+                    <Line
+                      id={`logo-${logo.id}`}
+                      label="Whose mark it is"
+                      lang={lang}
+                      value={logo.name}
+                      onChange={(next) =>
+                        editor.change((home) => ({
+                          ...home,
+                          logos: home.logos.map((row, index) =>
+                            index === at ? { ...row, name: next } : row,
+                          ),
+                        }))
+                      }
+                    />
+                    <div className="mt-2 min-w-0">
+                      <Check
+                        label="Show on the page"
+                        checked={logo.isVisible}
+                        onChange={(isVisible) =>
+                          editor.change((home) => ({
+                            ...home,
+                            logos: home.logos.map((row, index) =>
+                              index === at ? { ...row, isVisible } : row,
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              />
+            </Card>
+
+            <Card title="Questions" note="Drag to reorder.">
+              <Reorderable
+                rows={draft.home.questions}
+                nameOf={(q) => q.question[lang] || "Untitled question"}
+                onReorder={(next) => editor.change((home) => ({ ...home, questions: next }))}
+                renderRow={(question, at) => (
+                  <>
+                    <Line
+                      id={`q-${question.id}`}
+                      label="Question"
+                      lang={lang}
+                      value={question.question}
+                      onChange={(next) =>
+                        editor.change((home) => ({
+                          ...home,
+                          questions: home.questions.map((row, index) =>
+                            index === at ? { ...row, question: next } : row,
+                          ),
+                        }))
+                      }
+                    />
+                    <Block
+                      id={`a-${question.id}`}
+                      label="Answer"
+                      lang={lang}
+                      value={question.answer}
+                      onChange={(next) =>
+                        editor.change((home) => ({
+                          ...home,
+                          questions: home.questions.map((row, index) =>
+                            index === at ? { ...row, answer: next } : row,
+                          ),
+                        }))
+                      }
+                    />
+                    <div className="mt-2 min-w-0">
+                      <Check
+                        label="Show on the page"
+                        checked={question.isVisible}
+                        onChange={(isVisible) =>
+                          editor.change((home) => ({
+                            ...home,
+                            questions: home.questions.map((row, index) =>
+                              index === at ? { ...row, isVisible } : row,
+                            ),
+                          }))
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+              />
+            </Card>
+
+            <Card title="The footer">
+              <Block
+                id="footer"
+                label="What the site is, in a sentence"
+                lang={lang}
+                value={draft.home.footerDescription}
+                onChange={(next) =>
+                  editor.change((home) => ({ ...home, footerDescription: next }))
+                }
+              />
+            </Card>
+          </div>
+
+          {/*
+            The page itself, in a frame.
+            Sticky, so it stays beside whichever card is being edited.
+          */}
+          <div className="hidden nav:block nav:sticky nav:top-5">
+            <div className="overflow-hidden rounded-2xl border border-line bg-surface">
+              <p className="border-b border-line px-4 py-2.5 text-[13px] text-muted">
+                The page, as it would be
+              </p>
+              <iframe
+                ref={frame}
+                onLoad={send}
+                title="The home page, as it would be"
+                src={`/${lang}`}
+                className="block h-[70vh] w-full border-0 bg-bg"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * What goes over the wire to the frame.
+ *
+ * The draft's shape, plus the three `src` fields the public shape carries and
+ * the editor's does not. Null for all three: the frame falls back to what the
+ * page already has, which is right — an unsaved picture has no address to
+ * send, and inventing one would break the preview rather than improve it.
+ */
+function previewShape(home: Home) {
+  return {
+    ...home,
+    trailerSrc: urlOf(home.trailerAssetId),
+    trailerPosterSrc: urlOf(home.trailerPosterAssetId),
+    mentorPhotoSrc: urlOf(home.mentorPhotoAssetId),
+    films: home.films.map((film) => ({ ...film, src: null, posterSrc: null })),
+    logos: home.logos.map((logo) => ({ ...logo, src: null })),
+  };
+}
+
+const urlOf = (assetId: string | null): string | null =>
+  assetId === null ? null : `/api/site/media/${assetId}`;
+
+/* -- the small pieces ------------------------------------------------------ */
+
+function LanguageTabs({ lang, onChange }: { lang: Lang; onChange: (next: Lang) => void }) {
+  return (
+    <div className="flex gap-2" role="tablist" aria-label="Language">
+      {(["en", "ar"] as const).map((option) => (
+        <button
+          key={option}
+          type="button"
+          role="tab"
+          aria-selected={lang === option}
+          onClick={() => onChange(option)}
+          className={`h-10 flex-1 rounded-full px-4 text-[13px] font-semibold transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink ${
+            lang === option ? "bg-ink text-bg" : "bg-chip text-ink hover:bg-line"
+          }`}
+        >
+          {option === "en" ? "English" : "العربية"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Card({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    /*
+     * `min-w-0` and `grid-cols-1`, and both are needed.
+     *
+     * `min-w-0` lets this card shrink inside its own parent. `grid-cols-1`
+     * is Tailwind's `repeat(1, minmax(0, 1fr))`, which lets the column
+     * *inside* it shrink: a plain `grid` sizes its track to the widest
+     * item's content, and no amount of `min-w-0` on the items changes that.
+     * Without it a long caption makes the track wider than the phone and
+     * everything in the card is cut off with nothing to scroll to.
+     */
+    <section className="grid min-w-0 grid-cols-1 rounded-2xl border border-line bg-surface p-5">
+      <h2 className="m-0 text-[15px] font-semibold text-ink">{title}</h2>
+      {note === undefined ? null : <p className="mt-1 text-[13px] text-muted">{note}</p>}
+      <div className="mt-4 grid min-w-0 grid-cols-1 gap-4">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * One language's box, with the other language's text under it.
+ *
+ * Showing the other side rather than hiding it is the point: the owner is
+ * translating, and a translation written without the original in view is how
+ * two languages drift apart.
+ */
+function Line({
+  id,
+  label,
+  lang,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  lang: Lang;
+  value: { en: string; ar: string };
+  onChange: (next: { en: string; ar: string }) => void;
+}) {
+  const other: Lang = lang === "en" ? "ar" : "en";
+
+  /*
+   * The other language sits outside the `<label>`, pointed at by
+   * `aria-describedby`.
+   *
+   * Inside it, a screen reader would read the box's name as "Caption اعمل
+   * إعلانات" — the label and the translation run together as one name — and
+   * every caption box on the page would announce itself differently. Outside,
+   * the name is "Caption" and the translation is a description, which is what
+   * it is.
+   */
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+      <label htmlFor={id} className="text-[13px] font-semibold text-ink">
+        {label}
+      </label>
+      <input
+        id={id}
+        // Without this the box keeps its default twenty-character width and
+        // takes the card with it.
+        size={1}
+        value={value[lang]}
+        dir={lang === "ar" ? "rtl" : "ltr"}
+        aria-describedby={`${id}-other`}
+        onChange={(event) => onChange({ ...value, [lang]: event.target.value })}
+        className="h-11 rounded-xl border border-line bg-bg px-3 text-[14px] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      />
+      <span
+        id={`${id}-other`}
+        dir={other === "ar" ? "rtl" : "ltr"}
+        className="min-h-5 truncate text-[12px] text-muted"
+      >
+        {value[other] === "" ? "Nothing in the other language yet." : value[other]}
+      </span>
+    </div>
+  );
+}
+
+function Block({
+  id,
+  label,
+  hint,
+  lang,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hint?: string;
+  lang: Lang;
+  value: { en: string; ar: string };
+  onChange: (next: { en: string; ar: string }) => void;
+}) {
+  const other: Lang = lang === "en" ? "ar" : "en";
+
+  // Same reasoning as `Line`: the name is the label, the rest is description.
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-1.5">
+      <label htmlFor={id} className="text-[13px] font-semibold text-ink">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={3}
+        cols={1}
+        value={value[lang]}
+        dir={lang === "ar" ? "rtl" : "ltr"}
+        aria-describedby={`${id}-other`}
+        onChange={(event) => onChange({ ...value, [lang]: event.target.value })}
+        className="rounded-xl border border-line bg-bg p-3 text-[14px] leading-relaxed text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      />
+      {hint === undefined ? null : <span className="text-[12px] text-muted">{hint}</span>}
+      <span
+        id={`${id}-other`}
+        dir={other === "ar" ? "rtl" : "ltr"}
+        className="min-h-5 text-[12px] text-muted"
+      >
+        {value[other] === "" ? "Nothing in the other language yet." : value[other]}
+      </span>
+    </div>
+  );
+}
+
+function Check({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <label className="inline-flex items-center gap-2 text-[13px] text-ink">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="h-4 w-4 accent-[var(--ink)]"
+      />
+      {label}
+    </label>
+  );
+}
+
+/** How many films are marked, and whether that is the number the scene needs. */
+function SceneCount({ films }: { films: Home["films"] }) {
+  const marked = films.filter((film) => film.isInScene).length;
+  const right = marked === SCENE_FILMS;
+
+  return (
+    <p
+      role="status"
+      className={`m-0 text-[13px] ${right ? "text-muted" : "text-danger"}`}
+    >
+      {marked} of {SCENE_FILMS} marked for the dark scene.
+      {right ? "" : " The page cannot be saved until it is exactly three."}
+    </p>
+  );
+}
+
+/**
+ * A list that can be put in order, by dragging or by two buttons.
+ *
+ * Both, always. Dragging is the quick way for whoever can use it; Move up and
+ * Move down are the way that works with a keyboard, a screen reader and a
+ * touch screen, which dragging does not.
+ */
+function Reorderable<T extends { id: string }>({
+  rows,
+  nameOf,
+  onReorder,
+  renderRow,
+}: {
+  rows: T[];
+  nameOf: (row: T) => string;
+  onReorder: (next: T[]) => void;
+  renderRow: (row: T, at: number) => React.ReactNode;
+}) {
+  const [dragging, setDragging] = useState<string | null>(null);
+
+  if (rows.length === 0) {
+    return <p className="m-0 text-[13px] text-muted">Nothing here yet.</p>;
+  }
+
+  return (
+    <ul className="m-0 grid min-w-0 grid-cols-1 list-none gap-3 p-0">
+      {rows.map((row, at) => (
+        <li
+          key={row.id}
+          draggable
+          onDragStart={() => setDragging(row.id)}
+          onDragEnd={() => setDragging(null)}
+          onDragOver={(event) => {
+            // Without this the browser refuses the drop, silently.
+            event.preventDefault();
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const from = rows.findIndex((other) => other.id === dragging);
+            if (from !== -1) onReorder(dropped(rows, from, at));
+            setDragging(null);
+          }}
+          className={`grid min-w-0 grid-cols-1 rounded-xl border border-line bg-bg p-4 transition-opacity duration-150 ${
+            dragging === row.id ? "opacity-50" : ""
+          }`}
+        >
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <DragHandle />
+              <span className="truncate text-[13px] font-semibold text-ink">{nameOf(row)}</span>
+            </div>
+            <MoveButtons
+              label={nameOf(row)}
+              canUp={at > 0}
+              canDown={at < rows.length - 1}
+              busy={false}
+              onUp={() => onReorder(moved(rows, at, -1))}
+              onDown={() => onReorder(moved(rows, at, 1))}
+            />
+          </div>
+          {renderRow(row, at)}
+        </li>
+      ))}
+    </ul>
   );
 }

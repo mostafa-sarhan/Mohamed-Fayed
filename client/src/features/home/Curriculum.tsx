@@ -150,9 +150,19 @@ function FollowingCard({ count, open }: { count: number; open: number }) {
     const element = card.current;
     if (!element) return;
     const box = element.getBoundingClientRect();
-    // Full strength once it is properly in view, so it arrives rather than
-    // being there from the top of the page.
-    setGlow(clamp((window.innerHeight - box.top) / (window.innerHeight * 0.55)));
+
+    /*
+     * Full strength once it is properly in view, so it arrives rather than
+     * being there from the top of the page.
+     *
+     * The height is checked before it is divided by. A window with no height
+     * sounds impossible and is not: a page rendered in a frame that is
+     * `display: none` — which is how the dashboard's preview hides on a
+     * phone — measures zero, and `0 / 0` is NaN. An opacity of NaN draws
+     * nothing and warns in the console on every frame.
+     */
+    const height = window.innerHeight;
+    setGlow(height <= 0 ? 1 : clamp((height - box.top) / (height * 0.55)));
   });
 
   const shown = open < 0 ? 0 : open;

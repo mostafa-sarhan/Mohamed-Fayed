@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
-import { LEGAL_LINKS, SOCIALS } from "../../config/site";
+import { LEGAL_LINKS } from "../../config/site";
+import { useSocialLinks } from "../../features/home/use-site-settings";
 import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import type { Dictionary } from "../../i18n/types";
@@ -131,12 +132,12 @@ export function Footer() {
  *
  * Four grey circles that go nowhere would look like the real thing until
  * somebody pressed one, so an icon appears only once its link exists. The
- * four are kept in order in config/site.ts, ready.
+ * addresses come from the owner's settings; config/site.ts holds the order
+ * the row is drawn in, which the design chose and a new account should not
+ * shuffle.
  */
 function Socials({ dict }: { dict: Dictionary }) {
-  const live = SOCIALS.filter(
-    (social): social is { name: typeof social.name; href: string } => social.href !== null,
-  );
+  const live = useSocialLinks();
 
   if (live.length === 0) return null;
 

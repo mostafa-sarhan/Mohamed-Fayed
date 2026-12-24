@@ -124,6 +124,16 @@ export function progressPinned(box: DOMRect, viewportHeight: number): number {
 }
 
 export function clamp(value: number, low = 0, high = 1): number {
+  /*
+   * NaN comes out as the low end, not as NaN.
+   *
+   * Every effect on this page passes through here on its way to a transform
+   * or an opacity, which makes this the one place worth being careful: a NaN
+   * that gets past becomes `opacity: NaN`, which draws nothing and warns on
+   * every animation frame. The comparisons below would let it through —
+   * `NaN < 0` and `NaN > 1` are both false — so it is caught by name.
+   */
+  if (Number.isNaN(value)) return low;
   return value < low ? low : value > high ? high : value;
 }
 

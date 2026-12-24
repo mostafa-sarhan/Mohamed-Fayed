@@ -1,0 +1,407 @@
+/**
+ * Reading and writing the home page.
+ *
+ * Two operations and one shape. `readSite` builds what the public route and
+ * the editor both receive; `saveSite` takes the same shape back and writes it
+ * in a single transaction. Keeping the read and the write symmetrical is what
+ * lets the editor show a live preview that is the page rather than a drawing
+ * of it.
+ */
+
+import { createHash } from "node:crypto";
+import { AssetStatus, Prisma, ReplyTime } from "@prisma/client";
+import { prisma } from "../../../config/prisma.js";
+import { AppError } from "../../../utils/app-error.js";
+import { BUILT_IN_HOME, BUILT_IN_SETTINGS } from "./built-in.js";
+import type { Pair, SiteHome, SiteSettingsView, SiteView } from "./site.types.js";
+
+/** Where the public media route lives. The only way a visitor sees a file. */
+export function publicAssetUrl(assetId: string | null | undefined): string | null {
+  return assetId === null || assetId === undefined ? null : `/api/site/media/${assetId}`;
+}
+
+/** English from the old column, Arabic from the new one, neither ever null. */
+function pair(en: string | null, ar: string | null): Pair {
+  return { en: en ?? "", ar: ar ?? "" };
+}
+
+/* -- reading --------------------------------------------------------------- */
+
+/**
+ * The home page and the settings, as everybody sees them.
+ *
+ * Falls back to the built-in copy field by field rather than row by row: a
+ * half-filled `HomeContent` row — which is what a fresh database has after
+ * the seed — should still produce a complete page, not a page with three
+ * headings and five gaps.
+ */
+export async function readSite(): Promise<SiteView> {
+  const [home, films, logos, questions, settings, socials] = await Promise.all([
+    prisma.homeContent.findUnique({ where: { id: "home" } }),
+    prisma.showcaseItem.findMany({
+      orderBy: { position: "asc" },
+      include: { asset: { select: { id: true, status: true, posterKey: true } } },
+    }),
+    prisma.clientLogo.findMany({ orderBy: { position: "asc" } }),
+    prisma.faqItem.findMany({ orderBy: { position: "asc" } }),
+    prisma.siteSettings.findUnique({ where: { id: "site" } }),
+    prisma.socialLink.findMany({ orderBy: { position: "asc" } }),
+  ]);
+
+  const built = BUILT_IN_HOME;
+
+  const theHome: SiteHome = {
+    heroKicker: home === null ? built.heroKicker : pair(home.heroKicker, home.heroKickerAr),
+    heroTitle: home === null ? built.heroTitle : pair(home.heroTitle, home.heroTitleAr),
+    heroSubtitle:
+      home === null ? built.heroSubtitle : pair(home.heroSubtitle, home.heroSubtitleAr),
+    heroCtaLabel:
+      home === null ? built.heroCtaLabel : pair(home.heroCtaLabel, home.heroCtaLabelAr),
+    mentorName: home === null ? built.mentorName : pair(home.mentorName, home.mentorNameAr),
+    mentorRole: home === null ? built.mentorRole : pair(home.mentorRole, home.mentorRoleAr),
+    mentorBio: home === null ? built.mentorBio : pair(home.mentorBio, home.mentorBioAr),
+    footerDescription:
+      home === null
+        ? built.footerDescription
+        : pair(home.footerDescription, home.footerDescriptionAr),
+
+    trailerSrc: publicAssetUrl(home?.heroMediaAssetId),
+    trailerPosterSrc: publicAssetUrl(home?.trailerPosterAssetId),
+    mentorPhotoSrc: publicAssetUrl(home?.mentorPhotoAssetId),
+
+    films: films.map((row) => ({
+      id: row.id,
+      caption: pair(row.caption ?? row.title, row.captionAr ?? row.titleAr),
+      isVisible: row.isVisible,
+      isInScene: row.isInScene,
+      // A film still being encoded has nothing to serve yet. Null rather than
+      // a URL that would 404: the page can draw its poster and wait.
+      src: row.asset.status === AssetStatus.READY ? publicAssetUrl(row.assetId) : null,
+      posterSrc: row.asset.posterKey === null ? null : publicAssetUrl(row.assetId),
+    })),
+
+    logos: logos.map((row) => ({
+      id: row.id,
+      name: pair(row.name, row.nameAr),
+      isVisible: row.isVisible,
+      src: publicAssetUrl(row.assetId),
+    })),
+
+    questions: questions.map((row) => ({
+      id: row.id,
+      question: pair(row.question, row.questionAr),
+      answer: pair(row.answer, row.answerAr),
+      isVisible: row.isVisible,
+    })),
+  };
+
+  const theSettings: SiteSettingsView =
+    settings === null
+      ? BUILT_IN_SETTINGS
+      : {
+          whatsappNumber: settings.whatsappNumber,
+          supportEmail: settings.supportEmail,
+          instapayHandle: settings.instapayHandle,
+          replyTime: settings.replyTime,
+          isRegistrationOpen: settings.isRegistrationOpen,
+          isCardPaymentOn: settings.isCardPaymentOn,
+          isInstapayOn: settings.isInstapayOn,
+          socials: socials
+            .filter((row) => row.isVisible)
+            .map((row) => ({ platform: row.platform, url: row.url, isVisible: row.isVisible })),
+        };
+
+  return {
+    home: theHome,
+    settings: theSettings,
+    savedAt: home?.updatedAt.toISOString() ?? null,
+  };
+}
+
+/**
+ * A tag for the answer, so a visitor's browser can skip the body.
+ *
+ * Hashed from the answer itself rather than from `updatedAt`: a logo that
+ * changed visibility moves no timestamp on `HomeContent`, and an ETag that
+ * missed that would serve the old page until something else was edited.
+ */
+export function etagFor(view: SiteView): string {
+  const hash = createHash("sha256").update(JSON.stringify(view)).digest("base64url");
+  return `"${hash.slice(0, 27)}"`;
+}
+
+/* -- writing --------------------------------------------------------------- */
+
+export type SaveInput = {
+  home: {
+    heroKicker: Pair;
+    heroTitle: Pair;
+    heroSubtitle: Pair;
+    heroCtaLabel: Pair;
+    mentorName: Pair;
+    mentorRole: Pair;
+    mentorBio: Pair;
+    footerDescription: Pair;
+    trailerAssetId: string | null;
+    trailerPosterAssetId: string | null;
+    mentorPhotoAssetId: string | null;
+    films: { id: string; caption: Pair; isVisible: boolean; isInScene: boolean }[];
+    logos: { id: string; name: Pair; isVisible: boolean }[];
+    questions: { id: string; question: Pair; answer: Pair; isVisible: boolean }[];
+  };
+  /** The `savedAt` the editor was shown. Null only for a page never saved. */
+  savedAt: string | null;
+};
+
+/** Which boxes must have words in them, in both languages, to save at all. */
+const REQUIRED = [
+  ["heroKicker", "the opening line"],
+  ["heroTitle", "the headline"],
+  ["heroCtaLabel", "the join button"],
+  ["mentorName", "the mentor's name"],
+  ["footerDescription", "the footer description"],
+] as const;
+
+/** How many films light up in the dark scene. The design's three. */
+export const SCENE_FILMS = 3;
+
+/**
+ * Save the whole page at once.
+ *
+ * One transaction, for a reason worth stating: the page is read as a whole by
+ * everybody who visits, and a half-applied save — the English headline
+ * changed, the Arabic one not yet — is a page that is wrong in public. Either
+ * all of it lands or none of it does.
+ */
+export async function saveSite(input: SaveInput, byUserId: string): Promise<SiteView> {
+  const problems = whatIsMissing(input);
+  if (problems.length > 0) {
+    throw new AppError(422, "INCOMPLETE", problems.join(" "), { problems });
+  }
+
+  const current = await prisma.homeContent.findUnique({
+    where: { id: "home" },
+    select: { updatedAt: true },
+  });
+
+  /*
+   * Somebody else saved while this editor was open.
+   *
+   * Refused rather than merged. Two people editing a marketing page at once
+   * is rare; one of them silently losing an afternoon to a last-write-wins
+   * save is the kind of thing nobody ever quite believes happened.
+   */
+  const live = current?.updatedAt.toISOString() ?? null;
+  if (live !== input.savedAt) {
+    throw new AppError(
+      409,
+      "CHANGED_ELSEWHERE",
+      "The page was saved somewhere else while this was open. Reload to see it.",
+    );
+  }
+
+  const home = input.home;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.homeContent.upsert({
+      where: { id: "home" },
+      create: {
+        id: "home",
+        ...englishOf(home),
+        ...arabicOf(home),
+        heroMediaAssetId: home.trailerAssetId,
+        trailerPosterAssetId: home.trailerPosterAssetId,
+        mentorPhotoAssetId: home.mentorPhotoAssetId,
+      },
+      update: {
+        ...englishOf(home),
+        ...arabicOf(home),
+        heroMediaAssetId: home.trailerAssetId,
+        trailerPosterAssetId: home.trailerPosterAssetId,
+        mentorPhotoAssetId: home.mentorPhotoAssetId,
+      },
+    });
+
+    // Order comes from the array, not from a number the editor sends: the
+    // list on screen is the order, and nothing in between can disagree.
+    for (const [index, film] of home.films.entries()) {
+      await tx.showcaseItem.update({
+        where: { id: film.id },
+        data: {
+          caption: film.caption.en,
+          captionAr: film.caption.ar,
+          isVisible: film.isVisible,
+          isInScene: film.isInScene,
+          position: index + 1,
+        },
+      });
+    }
+
+    for (const [index, logo] of home.logos.entries()) {
+      await tx.clientLogo.update({
+        where: { id: logo.id },
+        data: {
+          name: logo.name.en,
+          nameAr: logo.name.ar,
+          isVisible: logo.isVisible,
+          position: index + 1,
+        },
+      });
+    }
+
+    for (const [index, question] of home.questions.entries()) {
+      await tx.faqItem.update({
+        where: { id: question.id },
+        data: {
+          question: question.question.en,
+          questionAr: question.question.ar,
+          answer: question.answer.en,
+          answerAr: question.answer.ar,
+          isVisible: question.isVisible,
+          position: index + 1,
+        },
+      });
+    }
+  });
+
+  void byUserId;
+  return readSite();
+}
+
+/**
+ * Every reason this cannot be saved, named so the editor can point at it.
+ *
+ * All of them at once rather than the first: an owner who fixes one empty box
+ * and is told about the next one, five times, has been made to do the work
+ * the computer was supposed to do.
+ */
+export function whatIsMissing(input: SaveInput): string[] {
+  const problems: string[] = [];
+  const home = input.home as unknown as Record<string, Pair>;
+
+  for (const [field, what] of REQUIRED) {
+    const value = home[field];
+    const enEmpty = (value?.en ?? "").trim() === "";
+    const arEmpty = (value?.ar ?? "").trim() === "";
+
+    if (enEmpty && arEmpty) problems.push(`${what} is empty in both languages.`);
+    else if (enEmpty) problems.push(`${what} is empty in English.`);
+    else if (arEmpty) problems.push(`${what} is empty in Arabic.`);
+  }
+
+  for (const film of input.home.films) {
+    if (film.caption.en.trim() === "" || film.caption.ar.trim() === "") {
+      problems.push(`A film has no caption in one of the languages.`);
+      break;
+    }
+  }
+
+  for (const question of input.home.questions) {
+    const incomplete =
+      question.question.en.trim() === "" ||
+      question.question.ar.trim() === "" ||
+      question.answer.en.trim() === "" ||
+      question.answer.ar.trim() === "";
+    if (incomplete) {
+      problems.push(`A question is missing its wording in one of the languages.`);
+      break;
+    }
+  }
+
+  const inScene = input.home.films.filter((film) => film.isInScene).length;
+  if (inScene !== SCENE_FILMS) {
+    problems.push(
+      `The dark scene lights up exactly ${String(SCENE_FILMS)} films; ${String(inScene)} are marked.`,
+    );
+  }
+
+  return problems;
+}
+
+function englishOf(home: SaveInput["home"]) {
+  return {
+    heroKicker: home.heroKicker.en,
+    heroTitle: home.heroTitle.en,
+    heroSubtitle: home.heroSubtitle.en,
+    heroCtaLabel: home.heroCtaLabel.en,
+    mentorName: home.mentorName.en,
+    mentorRole: home.mentorRole.en,
+    mentorBio: home.mentorBio.en,
+    footerDescription: home.footerDescription.en,
+  };
+}
+
+function arabicOf(home: SaveInput["home"]) {
+  return {
+    heroKickerAr: home.heroKicker.ar,
+    heroTitleAr: home.heroTitle.ar,
+    heroSubtitleAr: home.heroSubtitle.ar,
+    heroCtaLabelAr: home.heroCtaLabel.ar,
+    mentorNameAr: home.mentorName.ar,
+    mentorRoleAr: home.mentorRole.ar,
+    mentorBioAr: home.mentorBio.ar,
+    footerDescriptionAr: home.footerDescription.ar,
+  };
+}
+
+/* -- the settings half ------------------------------------------------------ */
+
+export type SettingsInput = {
+  whatsappNumber: string | null;
+  supportEmail: string | null;
+  instapayHandle: string | null;
+  replyTime: ReplyTime | null;
+  isRegistrationOpen: boolean;
+  isCardPaymentOn: boolean;
+  isInstapayOn: boolean;
+  socials: { platform: string; url: string }[];
+};
+
+export async function saveSettings(input: SettingsInput): Promise<SiteSettingsView> {
+  await prisma.$transaction(async (tx) => {
+    await tx.siteSettings.upsert({
+      where: { id: "site" },
+      create: {
+        id: "site",
+        brandName: "Mohamed Fayed",
+        whatsappNumber: input.whatsappNumber,
+        supportEmail: input.supportEmail,
+        instapayHandle: input.instapayHandle,
+        replyTime: input.replyTime,
+        isRegistrationOpen: input.isRegistrationOpen,
+        isCardPaymentOn: input.isCardPaymentOn,
+        isInstapayOn: input.isInstapayOn,
+      },
+      update: {
+        whatsappNumber: input.whatsappNumber,
+        supportEmail: input.supportEmail,
+        instapayHandle: input.instapayHandle,
+        replyTime: input.replyTime,
+        isRegistrationOpen: input.isRegistrationOpen,
+        isCardPaymentOn: input.isCardPaymentOn,
+        isInstapayOn: input.isInstapayOn,
+      },
+    });
+
+    /*
+     * The social links, replaced wholesale.
+     *
+     * Deleting and re-creating rather than reconciling: there are at most
+     * seven of them, they have no history worth keeping, and the alternative
+     * is a three-way merge for a list somebody retypes once a year. The
+     * transaction is what makes it safe.
+     */
+    await tx.socialLink.deleteMany({});
+    for (const [index, social] of input.socials.entries()) {
+      await tx.socialLink.create({
+        data: {
+          platform: social.platform as Prisma.SocialLinkCreateInput["platform"],
+          url: social.url,
+          position: index + 1,
+        },
+      });
+    }
+  });
+
+  return (await readSite()).settings;
+}

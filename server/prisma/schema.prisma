@@ -509,8 +509,10 @@ model Asset {
   videoJob          VideoJob?
   lessonAttachments LessonAttachment[]
   showcaseItems     ShowcaseItem[]
+  clientLogos       ClientLogo[]       @relation("ClientLogoAsset")
   heroOf            HomeContent?       @relation("HomeHeroMedia")
   mentorPhotoOf     HomeContent?       @relation("HomeMentorPhoto")
+  trailerPosterOf   HomeContent?       @relation("HomeTrailerPoster")
 
   // The media library: filter by kind and status, newest first.
   @@index([kind, status])
@@ -681,7 +683,7 @@ model Enrollment {
 /// Settings for the site as a whole. A single row with the fixed id "site";
 /// the seed creates it and the app always reads and writes that one id.
 model SiteSettings {
-  id                   String   @id @default("site")
+  id                   String  @id @default("site")
   brandName            String
   whatsappNumber       String?
   supportEmail         String?
@@ -689,9 +691,25 @@ model SiteSettings {
   /// What a student is told to do after transferring on InstaPay.
   instapayInstructions String?
   /// Closes sign-ups without taking the site down.
-  isRegistrationOpen   Boolean  @default(true)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  isRegistrationOpen   Boolean @default(true)
+
+  /// How soon the owner usually answers, as one of a short list the
+  /// dashboard offers. Null means "do not show a time", which is the right
+  /// answer for anybody who cannot promise one.
+  replyTime       ReplyTime?
+  /// Whether the card option is offered. With both off the join buttons say
+  /// so rather than leading to a page with nothing on it.
+  isCardPaymentOn Boolean    @default(true)
+  isInstapayOn    Boolean    @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// How soon the owner usually replies, as the design's three choices.
+enum ReplyTime {
+  FEW_HOURS
+  WITHIN_24_HOURS
 }
 
 /// One row per social account shown in the footer, in `position` order.
@@ -708,34 +726,77 @@ model SocialLink {
 }
 
 /// The copy and media on the home page. A single row with the fixed id "home".
+/// The home page's copy and its pictures.
+///
+/// Two languages, side by side. The columns without a suffix are English,
+/// which is what they already held; the `Ar` ones are new. Paired columns
+/// rather than a translations table because there are exactly two languages
+/// and there will be exactly two: a table would buy flexibility nobody wants
+/// at the cost of a join on every read of the busiest public page.
+///
+/// Nothing here is required to be filled in at the database level. What makes
+/// a save valid — both languages complete, no empty box in either — is the
+/// service's job, because "complete" is a sentence about the pair and a
+/// column constraint cannot see its partner.
 model HomeContent {
-  id                 String   @id @default("home")
+  id                 String  @id @default("home")
   heroKicker         String
   heroTitle          String
   heroSubtitle       String?
   heroCtaLabel       String
   /// Unique because the row is a singleton, which makes this a 1-1 relation.
-  heroMediaAssetId   String?  @unique
+  heroMediaAssetId   String? @unique
   mentorName         String
   mentorRole         String?
   mentorBio          String?
-  mentorPhotoAssetId String?  @unique
+  mentorPhotoAssetId String? @unique
   footerDescription  String
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
 
-  heroMedia   Asset? @relation("HomeHeroMedia", fields: [heroMediaAssetId], references: [id], onDelete: SetNull)
-  mentorPhoto Asset? @relation("HomeMentorPhoto", fields: [mentorPhotoAssetId], references: [id], onDelete: SetNull)
+  /// The same words in Arabic.
+  heroKickerAr        String?
+  heroTitleAr         String?
+  heroSubtitleAr      String?
+  heroCtaLabelAr      String?
+  mentorNameAr        String?
+  mentorRoleAr        String?
+  mentorBioAr         String?
+  footerDescriptionAr String?
+
+  /// The still shown over the trailer before it plays, and while it loads.
+  /// Separate from `heroMediaAssetId`, which is the film itself: with no
+  /// film the play button is not drawn, and with no poster the opening
+  /// section would be a black rectangle until the first frame arrives.
+  trailerPosterAssetId String? @unique
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  heroMedia     Asset? @relation("HomeHeroMedia", fields: [heroMediaAssetId], references: [id], onDelete: SetNull)
+  mentorPhoto   Asset? @relation("HomeMentorPhoto", fields: [mentorPhotoAssetId], references: [id], onDelete: SetNull)
+  trailerPoster Asset? @relation("HomeTrailerPoster", fields: [trailerPosterAssetId], references: [id], onDelete: SetNull)
 }
 
 /// A piece of work in the showcase strip.
 model ShowcaseItem {
-  id        String   @id @default(cuid())
+  id        String  @id @default(cuid())
   title     String
   caption   String?
   assetId   String
   position  Int
-  isVisible Boolean  @default(true)
+  isVisible Boolean @default(true)
+
+  /// The same words in Arabic.
+  titleAr   String?
+  captionAr String?
+
+  /// Whether this film is one of the three that light up in the dark scene.
+  ///
+  /// Exactly three, enforced by the service rather than here: "exactly three"
+  /// is a fact about the set and no column can check it. A flag on the film
+  /// rather than three columns on `HomeContent`, so reordering the strip
+  /// cannot leave the scene pointing at films that have moved.
+  isInScene Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -743,17 +804,44 @@ model ShowcaseItem {
 
   @@index([position])
   @@index([assetId])
+  @@index([isInScene])
 }
 
-/// A question and answer in the FAQ accordion.
-model FaqItem {
+/// A client's mark in the moving strip beside the mentor.
+///
+/// Its own table rather than a `kind` on `ShowcaseItem`: a logo has no
+/// caption, is never in the dark scene, and is a still rather than a film.
+/// Sharing a table would mean every query about one carrying a filter about
+/// the other, and every new column being null for half the rows.
+model ClientLogo {
   id        String   @id @default(cuid())
-  question  String
-  answer    String
+  /// What the mark is of. Shown to screen readers, never drawn.
+  name      String
+  nameAr    String?
+  assetId   String
   position  Int
   isVisible Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  asset Asset @relation("ClientLogoAsset", fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([position])
+  @@index([assetId])
+}
+
+/// A question and answer in the FAQ accordion.
+model FaqItem {
+  id         String   @id @default(cuid())
+  question   String
+  answer     String
+  /// The same question and answer in Arabic.
+  questionAr String?
+  answerAr   String?
+  position   Int
+  isVisible  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([position])
 }

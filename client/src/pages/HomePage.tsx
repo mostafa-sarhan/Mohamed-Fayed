@@ -9,7 +9,7 @@ import { Facts, Hero, Trailer } from "../features/home/Hero";
 import { Mentor } from "../features/home/Mentor";
 import { Price } from "../features/home/Price";
 import { Scene } from "../features/home/Scene";
-import { homeContent } from "../features/home/default-content";
+import { useSiteContent } from "../features/home/use-site-content";
 import { joinCourse } from "../features/auth/destinations";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
@@ -17,11 +17,11 @@ import { useI18n } from "../i18n/useI18n";
 /**
  * The home page: nine sections, in the order the design has them.
  *
- * **It is the only file that imports the content.** Every section below takes
- * what it says as a prop and knows nothing about where the words came from,
- * which is what makes the owner's editor — two stages away — a change to this
- * one file: `homeContent(lang)` becomes a fetch with `homeContent(lang)` as
- * its fallback, and not one section is touched.
+ * **It is the only file that reads the content.** Every section below takes
+ * what it says as a prop and knows nothing about where the words came from —
+ * which is why the owner's editor turned out to be a change to this one
+ * line: `homeContent(lang)` became `useSiteContent(lang)`, a fetch with the
+ * built-in copy as its fallback, and not one section was touched.
  *
  * The same is true of where the buttons go. Every "Join the course" on the
  * page is handed a path worked out once, here, by the one function that
@@ -31,7 +31,13 @@ export function HomePage() {
   const { t, lang } = useI18n();
   const { user } = useAuth();
   const { pathname, search } = useLocation();
-  const content = homeContent(lang);
+  /*
+   * The built-in page, with what the owner has saved laid over it — and,
+   * inside the dashboard's preview frame, with what they are typing laid
+   * over that. The sections below still take their words as props and still
+   * know nothing about where they came from, which is what stage C promised.
+   */
+  const content = useSiteContent(lang);
 
   /*
    * The title is the brand on its own — no "page — brand", because this is

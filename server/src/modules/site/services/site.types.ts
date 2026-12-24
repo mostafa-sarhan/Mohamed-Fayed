@@ -1,0 +1,84 @@
+/**
+ * The shape of the home page and the settings, in both languages.
+ *
+ * One type for what the public route answers, what the editor edits, and what
+ * the save accepts. The three being the same thing is what makes the live
+ * preview honest: the frame is shown exactly what will be saved, not a
+ * separate rendering of a separate shape.
+ */
+
+/** Everything written in two languages travels as a pair. */
+export type Pair = { en: string; ar: string };
+
+/** A pair that may be empty on both sides, for a line that is optional. */
+export type OptionalPair = { en: string; ar: string };
+
+export type SiteFilm = {
+  id: string;
+  caption: Pair;
+  isVisible: boolean;
+  /** One of the three that light up in the dark scene. */
+  isInScene: boolean;
+  /** Where to fetch it from, or null while the upload is still processing. */
+  src: string | null;
+  posterSrc: string | null;
+};
+
+export type SiteLogo = {
+  id: string;
+  name: Pair;
+  isVisible: boolean;
+  src: string | null;
+};
+
+export type SiteQuestion = {
+  id: string;
+  question: Pair;
+  answer: Pair;
+  isVisible: boolean;
+};
+
+export type SiteHome = {
+  heroKicker: Pair;
+  heroTitle: Pair;
+  heroSubtitle: OptionalPair;
+  heroCtaLabel: Pair;
+  mentorName: Pair;
+  mentorRole: OptionalPair;
+  mentorBio: OptionalPair;
+  footerDescription: Pair;
+  /** The trailer, and the still shown before it plays. */
+  trailerSrc: string | null;
+  trailerPosterSrc: string | null;
+  mentorPhotoSrc: string | null;
+  films: SiteFilm[];
+  logos: SiteLogo[];
+  questions: SiteQuestion[];
+};
+
+export type ReplyTimeChoice = "FEW_HOURS" | "WITHIN_24_HOURS" | null;
+
+export type SiteSettingsView = {
+  whatsappNumber: string | null;
+  supportEmail: string | null;
+  instapayHandle: string | null;
+  replyTime: ReplyTimeChoice;
+  isRegistrationOpen: boolean;
+  isCardPaymentOn: boolean;
+  isInstapayOn: boolean;
+  socials: { platform: string; url: string; isVisible: boolean }[];
+};
+
+export type SiteView = {
+  home: SiteHome;
+  settings: SiteSettingsView;
+  /**
+   * When the home page was last saved, as an ISO instant.
+   *
+   * The editor sends it back with a save, and a save whose stamp is not the
+   * current one is refused. Two people editing the same page is rare and the
+   * cost of getting it wrong — one of them silently losing an afternoon — is
+   * not.
+   */
+  savedAt: string | null;
+};

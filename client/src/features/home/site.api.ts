@@ -1,0 +1,67 @@
+/**
+ * The home page's words and pictures, as the owner has saved them.
+ *
+ * The shape the server answers with, mirrored. Everything written is a pair,
+ * because everything on this site exists in two languages and a shape that
+ * let one travel without the other would make "both complete" something the
+ * client had to reconstruct.
+ */
+import { apiRequest } from "../../lib/api";
+
+export type Pair = { en: string; ar: string };
+
+export type SavedFilm = {
+  id: string;
+  caption: Pair;
+  isVisible: boolean;
+  isInScene: boolean;
+  src: string | null;
+  posterSrc: string | null;
+};
+
+export type SavedLogo = { id: string; name: Pair; isVisible: boolean; src: string | null };
+
+export type SavedQuestion = {
+  id: string;
+  question: Pair;
+  answer: Pair;
+  isVisible: boolean;
+};
+
+export type SavedHome = {
+  heroKicker: Pair;
+  heroTitle: Pair;
+  heroSubtitle: Pair;
+  heroCtaLabel: Pair;
+  mentorName: Pair;
+  mentorRole: Pair;
+  mentorBio: Pair;
+  footerDescription: Pair;
+  trailerSrc: string | null;
+  trailerPosterSrc: string | null;
+  mentorPhotoSrc: string | null;
+  films: SavedFilm[];
+  logos: SavedLogo[];
+  questions: SavedQuestion[];
+};
+
+export type SavedSettings = {
+  whatsappNumber: string | null;
+  supportEmail: string | null;
+  instapayHandle: string | null;
+  replyTime: "FEW_HOURS" | "WITHIN_24_HOURS" | null;
+  isRegistrationOpen: boolean;
+  isCardPaymentOn: boolean;
+  isInstapayOn: boolean;
+  socials: { platform: string; url: string; isVisible: boolean }[];
+};
+
+export type SavedSite = {
+  home: SavedHome;
+  settings: SavedSettings;
+  savedAt: string | null;
+};
+
+export function getSite(signal?: AbortSignal): Promise<SavedSite> {
+  return apiRequest<SavedSite>("/site", signal ? { signal } : {});
+}

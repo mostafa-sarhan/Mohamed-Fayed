@@ -1,11 +1,14 @@
+import { ContactCards } from "./ContactCards";
 import { PriceCard } from "./PriceCard";
 
 /**
  * How the site behaves.
  *
  * The price card is here because the price is a setting and not a page of its
- * own: everything else on this screen — WhatsApp, InstaPay, the social links,
- * whether sign-ups are open — comes in the next stage and sits beside it.
+ * own, and the contact details sit beside it. Two save buttons rather than
+ * one: the price and the contact details are different decisions, made at
+ * different times, and a single Save would make changing a phone number feel
+ * like republishing the price.
  */
 export function SettingsPage() {
   return (
@@ -22,6 +25,7 @@ export function SettingsPage() {
 
       <div className="mt-5 grid max-w-[720px] gap-4 nav:mt-6">
         <PriceCard />
+        <ContactCards />
       </div>
     </div>
   );

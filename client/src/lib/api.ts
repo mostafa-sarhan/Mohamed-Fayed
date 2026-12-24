@@ -26,6 +26,24 @@ function neverRefreshes(path: string): boolean {
   return NO_REFRESH_PATHS.some((p) => path === p || path.startsWith(`${p}?`));
 }
 
+/**
+ * Routes that are open to anybody, and so can never report on a session.
+ *
+ * The home page's own content and the price are read by signed-out visitors
+ * and by students alike. A 401 from one of them cannot mean "your session
+ * ended" — there was no session in the question — so treating it as one
+ * would sign a reader out because a public route had a bad minute.
+ *
+ * It is not hypothetical: a proxy answering 401 for everything during a
+ * deploy would otherwise log out every student who happened to be on the
+ * site, and none of them would know why.
+ */
+const PUBLIC_PATHS = ["/site", "/offer"];
+
+function isPublic(path: string): boolean {
+  return PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`) || path.startsWith(`${p}?`));
+}
+
 const client = createHttpClient({
   root: "/api",
   refreshPath: "/auth/refresh",
@@ -37,12 +55,14 @@ const client = createHttpClient({
    * access token — so the status alone settles it. The owner's client cannot
    * be this broad; see the comment on its own rule.
    */
-  shouldRetry: (path, error) => error.status === 401 && !neverRefreshes(path),
+  shouldRetry: (path, error) =>
+    error.status === 401 && !neverRefreshes(path) && !isPublic(path),
 
   // The same rule again, and for the students it genuinely is the same
   // question: the only 401 their API gives is a missing access token, so a
   // 401 that outlives a refresh is a session that has ended.
-  endsSession: (path, error) => error.status === 401 && !neverRefreshes(path),
+  endsSession: (path, error) =>
+    error.status === 401 && !neverRefreshes(path) && !isPublic(path),
 });
 
 /**
