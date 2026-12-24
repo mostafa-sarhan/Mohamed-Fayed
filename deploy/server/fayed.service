@@ -1,0 +1,26 @@
+[Unit]
+Description=Course platform
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=fayed
+WorkingDirectory=/srv/fayed/current/server
+ExecStart=/usr/bin/node dist/server.js
+Restart=always
+RestartSec=3
+# Long enough for a film being prepared to be put back in the queue.
+TimeoutStopSec=60
+KillMode=mixed
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+ReadWritePaths=/var/lib/fayed
+
+[Install]
+WantedBy=multi-user.target
