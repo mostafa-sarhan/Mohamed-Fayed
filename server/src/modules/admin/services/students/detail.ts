@@ -18,6 +18,7 @@ import {
   type StudentAccess,
 } from "./rules.js";
 import { flaggedAmong, lastActive, lastSeenFor } from "./filters.js";
+import { displayName } from "../../../../lib/display-name.js";
 
 /** The most device-activity rows one student's page shows. */
 const ACTIVITY_ROWS = 20;
@@ -214,7 +215,7 @@ export async function getStudent(id: string): Promise<StudentDetail> {
 
   return {
     id: student.id,
-    name: student.name,
+    name: displayName(student),
     email: student.email,
     emailConfirmed: student.emailVerifiedAt !== null,
     // A revoked enrolment is history, not access: the grant date is handed

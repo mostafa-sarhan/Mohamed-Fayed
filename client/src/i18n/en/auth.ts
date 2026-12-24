@@ -5,8 +5,30 @@ export const auth = {
   backToSignIn: "Back to sign in",
 
   /** Between the Google button and the email form. */
-  or: "or",
+  or: "or with email",
   continueWithGoogle: "Continue with Google",
+
+  /**
+   * The film beside the form on a wide screen. Alt text rather than a
+   * caption: the words are drawn over it, and a screen reader is given the
+   * same sentence once, not twice.
+   */
+  panel: {
+    heading: "From your first idea to your first client.",
+    lead: "The course on making commercials with AI.",
+    alt: "A perfume bottle lit on a table at sunset.",
+  },
+
+  /**
+   * The three steps across the top of sign-up and confirm. The payment step
+   * is in the approved design and is where the next stage lands.
+   */
+  steps: {
+    label: "Where you are",
+    account: "Account",
+    payment: "Payment",
+    course: "Course",
+  },
 
   fields: {
     name: "Full name",
@@ -37,8 +59,8 @@ export const auth = {
 
   signIn: {
     title: "Sign in",
-    heading: "Welcome back",
-    subheading: "Sign in to continue your course.",
+    heading: "Welcome back.",
+    subheading: "Sign in and carry on where you stopped.",
     submit: "Sign in",
     pending: "Signing in…",
     noAccount: "New here?",
@@ -47,8 +69,8 @@ export const auth = {
 
   signUp: {
     title: "Create account",
-    heading: "Create your account",
-    subheading: "One account for the course, on up to two devices.",
+    heading: "Create your account.",
+    subheading: "One minute, then straight to payment.",
     submit: "Create account",
     pending: "Creating account…",
     signInInstead: "Sign in instead",
@@ -91,6 +113,34 @@ export const auth = {
     expiredSubheading:
       "Reset links work for 30 minutes and only once. Ask for a new one and use it straight away.",
     expiredAction: "Send a new link",
+  },
+
+  /**
+   * The waiting room: the account exists and the email is on its way.
+   *
+   * Its own page, because somebody leaves it to open their inbox and this tab
+   * has to be here when the other one confirms.
+   */
+  confirm: {
+    title: "Check your email",
+    heading: "Check your email.",
+    /** The address is rendered on its own, isolated from the text around it. */
+    sentTo: "We sent a confirmation to",
+    /** The preview of the message itself, as in the design. */
+    mail: {
+      from: "Mohamed Fayed",
+      when: "now",
+      subject: "Confirm your email to continue",
+      body: "One tap and you are back at payment.",
+      action: "Confirm email",
+    },
+    checking: "Waiting for you to confirm…",
+    resend: "Nothing arrived? Send it again.",
+    resendIn: (seconds: string) => `Nothing arrived? Send it again in ${seconds}s.`,
+    resent: "Sent. Check your inbox, and your spam folder.",
+    resendFailed: "That didn’t send. Try again in a moment.",
+    wrongEmail: "Wrong email?",
+    confirmed: "Confirmed — taking you on.",
   },
 
   verify: {

@@ -16,6 +16,7 @@ import {
 } from "../../schemas/students.schema.js";
 import { accessOf, STUDENTS, type StudentAccess } from "./rules.js";
 import { allFlaggedIds, filterWhere, lastActive, lastSeenFor, searchWhere } from "./filters.js";
+import { displayName } from "../../../../lib/display-name.js";
 
 /* -- finding them ---------------------------------------------------------- */
 
@@ -110,7 +111,9 @@ export async function listStudents(query: StudentListQuery): Promise<StudentList
   return {
     students: rows.map((row) => ({
       id: row.id,
-      name: row.name,
+      // No name is the ordinary case now: signing up takes an email and a
+      // password. The email is what the owner would search for anyway.
+      name: displayName(row),
       email: row.email,
       access: accessOf({ status: row.status, enrolledAt: row.enrollments[0]?.createdAt ?? null }),
       flagged: flagged.has(row.id),

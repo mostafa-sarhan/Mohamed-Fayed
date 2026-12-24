@@ -25,6 +25,11 @@ export const nav = {
 
   signIn: "Sign in",
   enrol: "Enrol now",
+  /**
+   * What the same button says to a student who is already in. One control,
+   * two labels: the destination changes with it, in destinations.ts.
+   */
+  continueLearning: "Continue learning",
 
   /** The button that replaces the language, theme and sign-in controls. */
   account: {

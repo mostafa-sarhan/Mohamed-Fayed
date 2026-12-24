@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
+import { isLearner } from "../../features/auth/destinations";
+import { useAuth } from "../../features/auth/useAuth";
 import { prefersReducedMotion } from "../../lib/motion";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
@@ -8,6 +10,7 @@ import { Navbar } from "./Navbar";
 /** Navbar, page, footer — the frame every public page sits in. */
 export function SiteLayout() {
   const { pathname, hash } = useLocation();
+  const { user } = useAuth();
 
   // React Router does not scroll to #hash targets on its own.
   useEffect(() => {
@@ -25,8 +28,13 @@ export function SiteLayout() {
   return (
     // The phone's buy bar is fixed to the bottom of the screen, so the page
     // keeps its height out from under it. Nothing to reserve on a desktop,
-    // where the offer rides above the bar instead.
-    <div className="flex min-h-dvh flex-col pb-[86px] nav:pb-0">
+    // where the offer rides above the bar instead — and nothing for a student
+    // who has the course, for whom the bar is not drawn at all. Reserving
+    // space for a bar that is not there would leave 86px of nothing under
+    // every footer.
+    <div
+      className={`flex min-h-dvh flex-col nav:pb-0 ${isLearner(user) ? "" : "pb-[86px]"}`}
+    >
       <Navbar />
       {/* Directly under the bar, full width, and nothing at all unless the
           signed-in account still has an address to confirm. */}

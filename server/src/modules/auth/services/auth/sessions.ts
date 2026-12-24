@@ -24,16 +24,32 @@ import {
   REFRESH_TOKEN_TTL_MS,
   signAccessToken,
 } from "../../../../lib/auth/tokens.js";
+import { hasLiveEnrollment } from "../../../../lib/enrolment.js";
 import { AppError } from "../../../../utils/app-error.js";
 
 /** What every authenticated endpoint returns about the signed-in person. */
 export type PublicUser = {
   id: string;
-  name: string;
+  /**
+   * Null for anyone who signed up with an email and a password, which is
+   * everyone except an account that arrived through Google. No student-facing
+   * screen prints it either way — the account is an icon and an address.
+   */
+  name: string | null;
   email: string;
   avatarUrl: string | null;
   role: Role;
   emailVerified: boolean;
+  /**
+   * Has access to the course right now: an enrolment that has not been
+   * revoked. See `lib/enrolment.ts` for why that, and not "has paid".
+   *
+   * Sent with every sign-in answer and with `/auth/me`, because it is what
+   * decides two things the browser has to get right on the first paint:
+   * where to go after signing in, and whether the navbar offers to enrol or
+   * to carry on learning.
+   */
+  isEnrolled: boolean;
 };
 
 export type AuthResult = {
@@ -74,7 +90,7 @@ export type AuthContext = {
   origin: RequestOrigin;
 };
 
-function toPublicUser(user: User): PublicUser {
+function toPublicUser(user: User, isEnrolled: boolean): PublicUser {
   return {
     id: user.id,
     name: user.name,
@@ -82,6 +98,7 @@ function toPublicUser(user: User): PublicUser {
     avatarUrl: user.avatarUrl,
     role: user.role,
     emailVerified: user.emailVerifiedAt !== null,
+    isEnrolled,
   };
 }
 
@@ -122,7 +139,10 @@ export async function createSessionRow(
   });
 
   return {
-    user: toPublicUser(user),
+    // Read inside the transaction that made the session, so the answer that
+    // tells the browser where to go is about the same moment the session
+    // began rather than one a few milliseconds older.
+    user: toPublicUser(user, await hasLiveEnrollment(user.id, tx)),
     accessToken: await signAccessToken({ sub: user.id, sid: session.id }),
     refreshToken: refresh.token,
   };
@@ -320,7 +340,7 @@ export async function refresh(
   );
 
   return {
-    user: toPublicUser(user),
+    user: toPublicUser(user, await hasLiveEnrollment(user.id)),
     accessToken: await signAccessToken({ sub: user.id, sid: session.id }),
     ...(refreshToken === undefined ? {} : { refreshToken }),
   };
@@ -427,5 +447,5 @@ export async function logout(
 export async function currentUser(userId: string): Promise<PublicUser> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) throw new AppError(401, "UNAUTHENTICATED", "Sign in to continue.");
-  return toPublicUser(user);
+  return toPublicUser(user, await hasLiveEnrollment(user.id));
 }

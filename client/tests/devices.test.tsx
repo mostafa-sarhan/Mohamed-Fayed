@@ -34,11 +34,12 @@ const fail = (status: number, code: string, extra: Record<string, unknown> = {})
 
 const USER = {
   id: "u1",
-  name: "Nadia",
+  name: null,
   email: "nadia@example.com",
   avatarUrl: null,
   role: "STUDENT",
   emailVerified: true,
+  isEnrolled: false,
 };
 
 const TWO_HOURS_AGO = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
@@ -143,7 +144,6 @@ describe("getting to the device page", () => {
     const user = userEvent.setup();
     renderApp("/register");
 
-    await user.type(screen.getByLabelText("Full name"), "Nadia Hassan");
     await user.type(screen.getByLabelText("Email"), "nadia@example.com");
     await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
     await user.click(screen.getByRole("button", { name: "Create account" }));
@@ -184,7 +184,11 @@ describe("getting to the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Safari on iPhone" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    expect(await screen.findByText("the site")).toBeInTheDocument();
+    /* The unsafe `next` is still refused — nothing goes to elsewhere.example.
+       What has changed is the fallback: the device screen hands over to the
+       same `afterSignIn` the sign-in form uses, so a signed-in account with
+       nothing bought lands on its own account page. */
+    expect(await screen.findByRole("heading", { name: "My account" })).toBeInTheDocument();
   });
 
   it("sends a direct visit back to sign in", async () => {
@@ -264,7 +268,9 @@ describe("the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Safari on iPhone" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    await waitFor(() => expect(screen.getByText("the site")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "My account" })).toBeInTheDocument(),
+    );
     expect(bodies).toContainEqual({ sessionId: "s-phone" });
     expect(calls).toContain("POST /api/auth/devices/resolve");
   });

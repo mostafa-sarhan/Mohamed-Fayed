@@ -28,7 +28,7 @@ export async function register(input: RegisterInput, context: AuthContext): Prom
   try {
     user = await prisma.user.create({
       data: {
-        name: input.name,
+        // No name: see the register schema. Google fills one in; this does not.
         email: input.email,
         passwordHash,
         // Not from the request, now or ever. The only OWNER is the one the

@@ -20,16 +20,19 @@ const MIN_WORD_LENGTH = 3;
  * The words a password must not contain, from what the server actually knows
  * about the account: the address it belongs to and the name on it.
  */
-function forbiddenWords(account: { email: string; name: string }): string[] {
+function forbiddenWords(account: { email: string; name: string | null }): string[] {
   const localPart = account.email.split("@")[0] ?? "";
 
-  return [account.email, localPart, ...account.name.split(/\s+/)]
+  return [account.email, localPart, ...(account.name ?? "").split(/\s+/)]
     .map((word) => word.trim().toLowerCase())
     .filter((word) => word.length >= MIN_WORD_LENGTH);
 }
 
 /** True when the password says nothing about whose account it opens. */
-export function isImpersonal(password: string, account: { email: string; name: string }): boolean {
+export function isImpersonal(
+  password: string,
+  account: { email: string; name: string | null },
+): boolean {
   const lowered = password.toLowerCase();
   return !forbiddenWords(account).some((word) => lowered.includes(word));
 }
@@ -57,7 +60,7 @@ export function passwordRejected(field: string, message: string): ZodError {
 export function assertUsablePassword(
   field: string,
   password: string,
-  account: { email: string; name: string },
+  account: { email: string; name: string | null },
 ): void {
   if (!isImpersonal(password, account)) {
     throw passwordRejected(field, PERSONAL_PASSWORD_MESSAGE);

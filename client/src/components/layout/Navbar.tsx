@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { OFFER } from "../../config/site";
+import { isLearner, joinCourse } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
@@ -28,7 +29,21 @@ const PILL =
 const OUTLINE = `${PILL} border border-field hover:bg-chip`;
 const FILLED = `${PILL} bg-accent text-on-accent hover:bg-accent-2`;
 
-/** The enrol button: filled, with the arrow that turns around in Arabic. */
+/**
+ * The enrol button: filled, with the arrow that turns around in Arabic.
+ *
+ * It is one control with two jobs, because to the person pressing it there is
+ * only ever one: "take me to the course". For somebody who has not bought it
+ * that means the price; for a student it means the lessons, and it says
+ * "Continue learning" instead.
+ *
+ * Where it goes is `joinCourse`'s decision and not this component's — the same
+ * decision the price section and the phone bar make, so the four of them
+ * cannot drift apart. The one thing it keeps for itself is the signed-out
+ * case: a visitor is sent to the enrol *section* of the page they are already
+ * on rather than away to a form, because that section is where the price and
+ * the answer to "what is this" are.
+ */
 function EnrolButton({
   onClick,
   className = "",
@@ -36,16 +51,24 @@ function EnrolButton({
   onClick?: () => void;
   className?: string;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { section } = useLinks();
+  const { user } = useAuth();
+  const location = useLocation();
+
+  const learner = isLearner(user);
+  const target =
+    user === null
+      ? section(ENROL_SECTION)
+      : joinCourse({ user, lang }, location.pathname + location.search);
 
   return (
     <Link
-      to={section(ENROL_SECTION)}
+      to={target}
       onClick={onClick}
       className={`${FILLED} group gap-2 rounded-xl pe-[5px] ps-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_10px_20px_-12px_var(--accent)] xl:gap-3.5 xl:ps-5 ${className}`}
     >
-      <span>{t.nav.enrol}</span>
+      <span>{learner ? t.nav.continueLearning : t.nav.enrol}</span>
       <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-accent-soft transition-transform duration-300 ease-out group-hover:translate-x-[3px] rtl:group-hover:-translate-x-[3px]">
         <ArrowIcon />
       </span>
@@ -126,6 +149,17 @@ export function Navbar() {
 
   const signedIn = status === "authenticated" && user !== null;
 
+  /*
+   * A student who has the course is not sold it again.
+   *
+   * The green strip and the phone buy bar are both a price and a count of
+   * seats, which is an answer to a question they have already answered. Worse
+   * than redundant: the bottom bar covers the last 80px of every page, so a
+   * student reading a lesson list would be giving up a strip of screen to an
+   * offer that no longer applies to them.
+   */
+  const selling = !isLearner(user);
+
   const onSignOut = useCallback(() => {
     setAccountOpen(false);
     setSheetOpen(false);
@@ -153,7 +187,7 @@ export function Navbar() {
       >
         {/* ---- Desktop (≥ 900px) ---------------------------------------- */}
         <div className="hidden nav:block">
-          <LaunchStrip />
+          {selling ? <LaunchStrip /> : null}
 
           <div className="relative border-b border-line bg-surface">
             <div className="relative mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-2 px-4 xl:gap-6 xl:px-20">
@@ -353,21 +387,24 @@ export function Navbar() {
 
         {/* The offer, where a thumb already is. The desktop strip carries it
             above the bar; on a phone the design puts it down here with the
-            button it belongs to. */}
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
-          <div className="min-w-0 flex-1">
-            <b className="block text-[17px] font-semibold leading-[1.35] xs:text-[19px]">
-              {t.nav.money(formatNumber(OFFER.price, locale))}
-            </b>
-            <small className="block truncate text-[12px] text-muted xs:text-[13px]">
-              <del className="opacity-75">
-                {formatNumber(OFFER.oldPrice, locale)}
-              </del>{" "}
-              {t.nav.offer.tail(formatNumber(OFFER.seats, locale))}
-            </small>
+            button it belongs to. Gone entirely for a student who has the
+            course — see `selling` above. */}
+        {selling ? (
+          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
+            <div className="min-w-0 flex-1">
+              <b className="block text-[17px] font-semibold leading-[1.35] xs:text-[19px]">
+                {t.nav.money(formatNumber(OFFER.price, locale))}
+              </b>
+              <small className="block truncate text-[12px] text-muted xs:text-[13px]">
+                <del className="opacity-75">
+                  {formatNumber(OFFER.oldPrice, locale)}
+                </del>{" "}
+                {t.nav.offer.tail(formatNumber(OFFER.seats, locale))}
+              </small>
+            </div>
+            <EnrolButton className="h-[50px] flex-none rounded-xl pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base" />
           </div>
-          <EnrolButton className="h-[50px] flex-none rounded-xl pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base" />
-        </div>
+        ) : null}
       </div>
     </>
   );

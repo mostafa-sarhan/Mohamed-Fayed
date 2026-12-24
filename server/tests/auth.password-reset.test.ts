@@ -306,7 +306,7 @@ describe("POST /api/auth/reset-password", () => {
     const mail = useFakeMailer();
     const signUp = await request(app)
       .post("/api/auth/register")
-      .send({ name: "Sara", email: "sara@example.com", password: VALID_PASSWORD });
+      .send({ email: "sara@example.com", password: VALID_PASSWORD });
     await settleEmail();
     const at = cookieValue(signUp, "at");
     mail.sent.length = 0;
@@ -438,7 +438,7 @@ describe("POST /api/auth/reset-password", () => {
     const mail = useFakeMailer();
     await request(app)
       .post("/api/auth/register")
-      .send({ name: "Sara", email: "sara@example.com", password: VALID_PASSWORD });
+      .send({ email: "sara@example.com", password: VALID_PASSWORD });
     await settleEmail();
 
     const res = await request(app)

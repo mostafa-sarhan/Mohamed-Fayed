@@ -262,7 +262,7 @@ describe("/reset-password", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText("Welcome back")).toBeInTheDocument();
+    expect(await screen.findByText("Welcome back.")).toBeInTheDocument();
   });
 
   it("shows the expired state when the link is spent", async () => {
@@ -428,7 +428,7 @@ describe("/verify-email", () => {
     await screen.findByText("This link doesn’t work any more");
     await user.click(screen.getByRole("button", { name: "Send a new link" }));
 
-    expect(await screen.findByText("Welcome back")).toBeInTheDocument();
+    expect(await screen.findByText("Welcome back.")).toBeInTheDocument();
     expect(addressNow()).toBe("/en/login?next=%2Fen%2Faccount");
     expect(calls.filter((call) => call.includes("/auth/resend-verification"))).toEqual([]);
   });

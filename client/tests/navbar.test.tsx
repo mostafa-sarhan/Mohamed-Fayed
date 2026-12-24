@@ -19,7 +19,11 @@ const USER = {
   avatarUrl: null,
   role: "STUDENT",
   emailVerified: true,
+  isEnrolled: false,
 };
+
+/** The same account, having bought the course. */
+const LEARNER = { ...USER, isEnrolled: true };
 
 function mockSession(user: typeof USER | null) {
   vi.stubGlobal(
@@ -323,5 +327,56 @@ describe("the footer", () => {
     const english = await screen.findByText(/All rights reserved/);
     expect(english).toHaveTextContent(year);
     expect(english.textContent).not.toContain(",");
+  });
+});
+
+/**
+ * The bar for somebody who has the course.
+ *
+ * Everything here is about what is *not* drawn. A student who has paid is
+ * being shown a price, a count of remaining seats and a button to buy — three
+ * answers to a question they have already answered — and on a phone the buy
+ * bar covers the bottom 80px of every page while it does it.
+ */
+describe("the bar, for a student who has the course", () => {
+  beforeEach(() => mockSession(LEARNER));
+
+  it("says continue learning instead of enrol", async () => {
+    renderChrome("en");
+
+    const bar = await screen.findByRole("banner");
+    expect(within(bar).getAllByRole("link", { name: "Continue learning" })).not.toHaveLength(0);
+    expect(within(bar).queryByRole("link", { name: "Enrol now" })).not.toBeInTheDocument();
+  });
+
+  it("says it in Arabic too", async () => {
+    renderChrome("ar");
+
+    const bar = await screen.findByRole("banner");
+    expect(within(bar).getAllByRole("link", { name: "كمّل التعلم" })).not.toHaveLength(0);
+  });
+
+  it("drops the green strip", async () => {
+    renderChrome("en");
+
+    await screen.findByRole("button", { name: /My account/ });
+    expect(screen.queryByText(/Launch offer/)).not.toBeInTheDocument();
+  });
+
+  it("drops the phone buy bar, price and all", async () => {
+    renderChrome("en");
+
+    await screen.findByRole("button", { name: /My account/ });
+    expect(screen.queryByText("EGP 4,000")).not.toBeInTheDocument();
+    expect(screen.queryByText(/for the first 50 students/)).not.toBeInTheDocument();
+  });
+
+  it("still shows both of them to somebody who has not bought it", async () => {
+    vi.unstubAllGlobals();
+    mockSession(USER);
+    renderChrome("en");
+
+    expect(await screen.findByText(/Launch offer/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Enrol now" })).not.toHaveLength(0);
   });
 });

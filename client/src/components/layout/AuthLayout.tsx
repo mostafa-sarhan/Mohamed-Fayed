@@ -2,57 +2,67 @@ import { Link, Outlet } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
 import { useLinks } from "../../routes/use-links";
 import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
-import { BackArrow } from "../auth/BackArrow";
+import { AuthPanel } from "./AuthPanel";
 import { LanguageButton } from "./LanguageButton";
-import { ThemeToggle } from "./ThemeToggle";
+import { SiteThemeToggle } from "./SiteThemeToggle";
 
 /**
- * The frame for signing in and out: brand, a way back to the site, and the
- * language and theme switches. No navbar and no footer — there is one thing
- * to do on these pages, and the site chrome is a page full of ways to not do
- * it. The language switch is the exception, because being on the wrong-
- * language sign-in form is exactly when you need it.
+ * The frame for signing in, signing up and everything around it: the form on
+ * one side, the film on the other.
  *
- * Full height with the form centred on desktop and top-aligned on phones,
- * where centring would push it under the fold once the keyboard opens.
+ * No navbar and no footer. There is one thing to do on these pages, and the
+ * site chrome is a page full of ways to not do it. The language and theme
+ * switches stay, because being on the wrong-language sign-in form is exactly
+ * when you need the first, and because the second belongs wherever somebody
+ * is reading.
+ *
+ * Below 900px the two columns become one and the film is a band across the
+ * top — the design's own arrangement, and the right one: the form has to be
+ * the first thing a thumb reaches, and a full-height film above it would push
+ * it off the screen.
+ *
+ * The form column scrolls and the film does not. On a wide screen the film is
+ * sticky and full height, so moving down a long form leaves the picture where
+ * it is rather than dragging a video through the viewport.
  */
 export function AuthLayout() {
   const { t } = useI18n();
   const { to } = useLinks();
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex h-[68px] flex-none items-center justify-between px-5 nav:h-[76px] nav:px-[72px]">
-        <Link
-          to={to("home")}
-          className="flex items-center gap-2.5 text-[18px] font-semibold tracking-[-0.025em] rtl:tracking-normal"
-        >
-          {t.common.brand}
-        </Link>
-
-        <div className="flex items-center gap-2">
+    <div className="grid min-h-dvh grid-cols-1 nav:grid-cols-[minmax(0,1fr)_minmax(0,46vw)]">
+      <div className="flex min-w-0 flex-col px-4 pb-8 nav:px-[clamp(16px,5vw,88px)] nav:pb-10">
+        <header className="flex h-[62px] flex-none items-center justify-between nav:h-[84px]">
           <Link
             to={to("home")}
-            className="hidden items-center gap-1.5 text-[14px] font-medium text-muted transition-colors duration-200 hover:text-ink nav:inline-flex"
+            className="text-[20px] font-semibold tracking-[-0.025em] nav:text-[23px] rtl:tracking-normal"
           >
-            <BackArrow />
-            {t.auth.backToSite}
+            {t.common.brand}
           </Link>
-          <LanguageButton />
-          <ThemeToggle label={t.common.darkTheme} />
-        </div>
-      </header>
 
-      {/* Same place as on the public pages: under the top bar, full width.
-          It draws nothing for a signed-out visitor, which is most of the
-          pages in here — the account page is the one it is for. */}
-      <ConfirmEmailBar />
+          <div className="flex items-center gap-1">
+            <LanguageButton />
+            {/* The site's own switch, not the dashboard's sliding pill: these
+                pages belong to the public site now, and the design's header
+                draws one icon button beside the language. The dashboard keeps
+                the pill, unchanged. */}
+            <SiteThemeToggle />
+          </div>
+        </header>
 
-      <main className="grid flex-1 place-items-start justify-items-center px-5 pb-8 pt-6 nav:place-items-center nav:pb-[72px]">
-        <div className="w-full max-w-[400px]">
-          <Outlet />
-        </div>
-      </main>
+        {/* Same place as on the public pages: under the top bar, full width.
+            It draws nothing for a signed-out visitor, which is most of the
+            pages in here — the account page is the one it is for. */}
+        <ConfirmEmailBar />
+
+        <main className="flex w-full flex-1 flex-col justify-start pt-1 nav:justify-center nav:pt-0">
+          <div className="mx-auto w-full max-w-[560px] py-5">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+
+      <AuthPanel />
     </div>
   );
 }

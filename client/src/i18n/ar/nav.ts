@@ -24,6 +24,7 @@ export const nav = {
 
   signIn: "تسجيل الدخول",
   enrol: "سجل الآن",
+  continueLearning: "كمّل التعلم",
 
   account: {
     label: "حسابي",

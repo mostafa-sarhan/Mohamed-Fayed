@@ -37,7 +37,15 @@ const json = (status: number, body: unknown): Response =>
 const fail = (status: number, code: string, issues?: unknown): Response =>
   json(status, { error: { code, message: "server wording", ...(issues ? { issues } : {}) } });
 
-const USER = { id: "u1", name: "Nadia", email: "nadia@example.com", avatarUrl: null, role: "STUDENT", emailVerified: false };
+const USER = {
+  id: "u1",
+  name: null,
+  email: "nadia@example.com",
+  avatarUrl: null,
+  role: "STUDENT",
+  emailVerified: false,
+  isEnrolled: false,
+};
 
 let calls: string[] = [];
 
@@ -79,6 +87,11 @@ function renderAuth(route: string) {
             <Route path="/en/login" element={<SignInPage />} />
             <Route path="/en/register" element={<SignUpPage />} />
             <Route path="/en" element={<p>the site</p>} />
+            {/* Where the two forms now land. Sign-in sends an account that
+                has not bought anything to its account page, and sign-up sends
+                a brand new account to confirm the address first. */}
+            <Route path="/en/account" element={<p>the account page</p>} />
+            <Route path="/en/confirm-email" element={<p>the confirm page</p>} />
           </Routes>
         </AuthProvider>
         </WithLanguage>
@@ -93,7 +106,7 @@ async function fillSignIn(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function fillSignUp(user: ReturnType<typeof userEvent.setup>) {
-  await user.type(screen.getByLabelText("Full name"), "Nadia Hassan");
+  // No name field any more: signing up asks for an email and a password.
   await user.type(screen.getByLabelText("Email"), "nadia@example.com");
   await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
 }
@@ -219,7 +232,7 @@ describe("the sign-in form", () => {
     expect(calls.filter((c) => c.includes("/auth/login"))).toHaveLength(1);
 
     release();
-    await waitFor(() => expect(screen.getByText("the site")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("the account page")).toBeInTheDocument());
   });
 
   it("toggles the password between hidden and shown", async () => {
@@ -293,7 +306,7 @@ describe("the sign-up form", () => {
   it("maps a 422 back onto the fields the server named", async () => {
     mockApi(() =>
       fail(422, "VALIDATION_FAILED", [
-        { path: "name", message: "String must contain at least 2 character(s)" },
+        { path: "email", message: "Invalid email" },
         { path: "password", message: "Too small" },
       ]),
     );
@@ -304,10 +317,11 @@ describe("the sign-up form", () => {
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("Full name")).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByLabelText("Email")).toHaveAttribute("aria-invalid", "true");
     });
-    expect(screen.getByText("Use between 2 and 80 characters.")).toBeInTheDocument();
-    expect(screen.queryByText(/String must contain/)).not.toBeInTheDocument();
+    expect(screen.getByText("Enter a valid email address.")).toBeInTheDocument();
+    // The server's own English never reaches the page.
+    expect(screen.queryByText(/Invalid email$/)).not.toBeInTheDocument();
   });
 
   it("asks for eight characters before sending a short password", async () => {
@@ -315,7 +329,6 @@ describe("the sign-up form", () => {
     const user = userEvent.setup();
     renderAuth("/register");
 
-    await user.type(screen.getByLabelText("Full name"), "Nadia Hassan");
     await user.type(screen.getByLabelText("Email"), "nadia@example.com");
     await user.type(screen.getByLabelText("Password"), "short");
     await user.click(screen.getByRole("button", { name: "Create account" }));
@@ -333,7 +346,53 @@ describe("the sign-up form", () => {
 
     // And with Google unavailable, neither it nor its divider appears.
     await waitFor(() => {
-      expect(screen.queryByText("or")).not.toBeInTheDocument();
+      expect(screen.queryByText("or with email")).not.toBeInTheDocument();
     });
+  });
+
+  it("asks for an email and a password, and nothing else", () => {
+    mockApi(() => json(200, USER));
+    renderAuth("/register");
+
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(screen.getByLabelText("Password")).toBeInTheDocument();
+    // The name field is gone: no student-facing screen ever prints a name, so
+    // asking for one was a required field in front of the thing people came
+    // for.
+    expect(screen.queryByLabelText("Full name")).not.toBeInTheDocument();
+  });
+
+  it("sends only an email and a password", async () => {
+    let sent: unknown = null;
+    mockApi((url, init) => {
+      // The body is always a JSON string here: apiRequest stringifies it
+      // before fetch ever sees it.
+      if (url.endsWith("/auth/register") && typeof init.body === "string") {
+        sent = JSON.parse(init.body);
+      }
+      return json(201, USER);
+    });
+
+    const user = userEvent.setup();
+    renderAuth("/register");
+
+    await fillSignUp(user);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => expect(sent).not.toBeNull());
+    expect(sent).toEqual({ email: "nadia@example.com", password: "correct horse battery staple" });
+  });
+
+  it("goes to the confirm page, not to wherever next pointed", async () => {
+    mockApi(() => json(201, USER));
+    const user = userEvent.setup();
+    renderAuth("/register?next=%2Fen");
+
+    await fillSignUp(user);
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    // A brand new account has an address nobody has proved. The `next` is not
+    // lost — the confirm page carries on to it once the address is proved.
+    expect(await screen.findByText("the confirm page")).toBeInTheDocument();
   });
 });

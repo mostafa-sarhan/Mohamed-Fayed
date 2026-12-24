@@ -205,7 +205,7 @@ describe("the two-device limit", () => {
     const taken = await request(app)
       .post("/api/auth/register")
       .set("Cookie", cookieHeader({ did: TABLET }))
-      .send({ name: "Someone", email: user.email, password: VALID_PASSWORD });
+      .send({ email: user.email, password: VALID_PASSWORD });
     expect(errorOf(taken).code).toBe("EMAIL_TAKEN");
 
     // A new account on a device that is busy for someone else is still fine:
@@ -213,7 +213,7 @@ describe("the two-device limit", () => {
     const fresh = await request(app)
       .post("/api/auth/register")
       .set("Cookie", cookieHeader({ did: TABLET }))
-      .send({ name: "Someone", email: "new@example.com", password: VALID_PASSWORD });
+      .send({ email: "new@example.com", password: VALID_PASSWORD });
     expect(fresh.status).toBe(201);
   });
 

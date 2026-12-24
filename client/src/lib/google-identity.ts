@@ -33,9 +33,30 @@ export type GoogleIdApi = {
     ux_mode?: "popup" | "redirect";
     auto_select?: boolean;
     cancel_on_tap_outside?: boolean;
+    /**
+     * Where One Tap is drawn. Left unset it floats over the top corner of
+     * the page, which on these two screens would land on the theme switch.
+     */
+    prompt_parent_id?: string;
+    itp_support?: boolean;
   }): void;
   renderButton(parent: HTMLElement, options: GoogleButtonOptions): void;
   disableAutoSelect(): void;
+  /**
+   * One Tap: the card offering the Google account the browser already knows.
+   * Offered on the sign-in and sign-up pages only — nowhere else does
+   * somebody arrive meaning to sign in, and a card that appears over a page
+   * they came to read is an interruption rather than a shortcut.
+   */
+  prompt(listener?: (notification: GoogleNotification) => void): void;
+  cancel(): void;
+};
+
+/** What `prompt` reports about the card it did or did not show. */
+export type GoogleNotification = {
+  isNotDisplayed?: () => boolean;
+  isSkippedMoment?: () => boolean;
+  isDismissedMoment?: () => boolean;
 };
 
 type GoogleGlobal = { accounts?: { id?: GoogleIdApi } };

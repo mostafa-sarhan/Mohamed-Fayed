@@ -4,8 +4,21 @@ export const auth = {
   backToSite: "ارجع للموقع",
   backToSignIn: "ارجع لتسجيل الدخول",
 
-  or: "أو",
-  continueWithGoogle: "كمل بحساب جوجل",
+  or: "أو بالإيميل",
+  continueWithGoogle: "كمّل بحساب Google",
+
+  panel: {
+    heading: "من أول فكرة لحد أول عميل.",
+    lead: "كورس صناعة الإعلانات بالذكاء الاصطناعي.",
+    alt: "زجاجة عطر على ترابيزة في ضوء الغروب.",
+  },
+
+  steps: {
+    label: "إنت فين",
+    account: "الحساب",
+    payment: "الدفع",
+    course: "الكورس",
+  },
 
   fields: {
     name: "الاسم بالكامل",
@@ -32,8 +45,8 @@ export const auth = {
 
   signIn: {
     title: "تسجيل الدخول",
-    heading: "أهلاً بيك تاني",
-    subheading: "سجل دخولك وكمل الكورس.",
+    heading: "أهلًا بيك تاني.",
+    subheading: "سجل دخولك وكمّل من مكان ما وقفت.",
     submit: "تسجيل الدخول",
     pending: "بنسجل دخولك…",
     noAccount: "أول مرة هنا؟",
@@ -42,9 +55,9 @@ export const auth = {
 
   signUp: {
     title: "إنشاء حساب",
-    heading: "اعمل حسابك",
-    subheading: "حساب واحد للكورس، على جهازين على الأكثر.",
-    submit: "إنشاء حساب",
+    heading: "اعمل حسابك.",
+    subheading: "دقيقة واحدة، وبعدها الدفع على طول.",
+    submit: "اعمل الحساب",
     pending: "بنعمل الحساب…",
     signInInstead: "سجل دخولك بدل كده",
     haveAccount: "عندك حساب بالفعل؟",
@@ -83,6 +96,26 @@ export const auth = {
     expiredHeading: "اللينك ده انتهى",
     expiredSubheading: "لينكات تغيير كلمة السر شغالة 30 دقيقة ومرة واحدة بس. اطلب لينك جديد واستخدمه على طول.",
     expiredAction: "ابعت لينك جديد",
+  },
+
+  confirm: {
+    title: "شوف إيميلك",
+    heading: "شوف إيميلك.",
+    sentTo: "بعتنا رسالة تأكيد على",
+    mail: {
+      from: "محمد فايد",
+      when: "دلوقتي",
+      subject: "أكد إيميلك وكمّل",
+      body: "ضغطة واحدة، وهنرجعك لصفحة الدفع.",
+      action: "أكد الإيميل",
+    },
+    checking: "مستنيينك تأكد…",
+    resend: "مفيش حاجة وصلت؟ ابعت تاني.",
+    resendIn: (seconds: string) => `مفيش حاجة وصلت؟ ابعت تاني بعد ${seconds} ثانية.`,
+    resent: "اتبعت. شوف الوارد، وشوف الـ Spam كمان.",
+    resendFailed: "مابعتش. جرب تاني بعد شوية.",
+    wrongEmail: "الإيميل غلط؟",
+    confirmed: "اتأكد — بناخدك دلوقتي.",
   },
 
   verify: {

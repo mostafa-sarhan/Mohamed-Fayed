@@ -20,6 +20,7 @@ import {
 } from "../../../lib/auth/tokens.js";
 import { checkTotp } from "../../../lib/auth/totp.js";
 import { AppError } from "../../../utils/app-error.js";
+import { displayName } from "../../../lib/display-name.js";
 
 /**
  * The pieces the three admin route groups share: who the owner is, what
@@ -438,7 +439,7 @@ async function lockAccountCodes(context: AdminActionContext): Promise<AppError> 
       sendQuietly(
         "admin code lock",
         adminCodeLockMessage(user.email, {
-          name: user.name,
+          name: displayName(user),
           device: context.device.label,
           when: now,
         }),

@@ -14,6 +14,7 @@ import {
   type StudentActionContext,
 } from "./rules.js";
 import { allFlaggedIds, filterWhere, lastActive, lastSeenFor, searchWhere } from "./filters.js";
+import { displayName } from "../../../../lib/display-name.js";
 
 /** Rows per batch while writing a CSV, so a big export is never all in memory. */
 const EXPORT_BATCH = 500;
@@ -172,7 +173,7 @@ export async function* exportStudents(query: StudentExportQuery): AsyncGenerator
       });
 
       yield csvRow([
-        row.name,
+        displayName(row),
         row.email,
         flagged.has(row.id) ? `${access} (flagged)` : access,
         egp(enrolment?.payment?.amountCents ?? null),

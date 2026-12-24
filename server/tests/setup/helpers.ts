@@ -1,4 +1,13 @@
-import { AssetKind, AssetStatus, EmailTokenPurpose, Role, SessionKind, type User, UserStatus } from "@prisma/client";
+import {
+  AssetKind,
+  AssetStatus,
+  EmailTokenPurpose,
+  EnrollmentSource,
+  Role,
+  SessionKind,
+  type User,
+  UserStatus,
+} from "@prisma/client";
 import request from "supertest";
 import { app } from "../../src/app.js";
 import { replaceRecoveryCodes } from "../../src/lib/auth/recovery-codes.js";
@@ -48,7 +57,7 @@ export const VALID_PASSWORD = "correct horse battery staple";
 
 type UserOverrides = {
   email?: string;
-  name?: string;
+  name?: string | null;
   password?: string | null;
   role?: Role;
   status?: UserStatus;
@@ -65,7 +74,9 @@ export async function createUser(overrides: UserOverrides = {}): Promise<User> {
   return prisma.user.create({
     data: {
       email: overrides.email ?? `student-${Date.now()}-${Math.random()}@example.com`,
-      name: overrides.name ?? "Test Student",
+      // `name: null` is a real case now — it is what every email sign-up
+      // leaves behind — so it is passed through rather than defaulted away.
+      name: overrides.name === undefined ? "Test Student" : overrides.name,
       ...(password === null ? {} : { passwordHash: await hashPassword(password) }),
       ...(overrides.role === undefined ? {} : { role: overrides.role }),
       status: overrides.status ?? UserStatus.ACTIVE,
@@ -165,11 +176,14 @@ export type ApiErrorBody = {
 
 export type PublicUserBody = {
   id: string;
-  name: string;
+  /** Null for everyone who signed up with an email and a password. */
+  name: string | null;
   email: string;
   avatarUrl: string | null;
   role: string;
   emailVerified: boolean;
+  /** A live enrolment behind the account: see `lib/enrolment.ts`. */
+  isEnrolled: boolean;
 };
 
 export function errorOf(res: Response): ApiErrorBody["error"] {
@@ -477,6 +491,23 @@ export async function adminCookies(owner: OwnerAccount): Promise<string> {
     throw new Error(`Admin sign-in failed: ${verify.status} ${JSON.stringify(verify.body)}`);
   }
   return jarHeader(jar);
+}
+
+/* -- enrolment ------------------------------------------------------------ */
+
+/** Gives a student live access to a course, as a hand-written grant would. */
+export async function enrol(userId: string, courseId: string) {
+  return prisma.enrollment.create({
+    data: { userId, courseId, source: EnrollmentSource.MANUAL },
+  });
+}
+
+/** Takes it away again, the way the dashboard does: revoked, never deleted. */
+export async function revokeEnrolment(id: string) {
+  return prisma.enrollment.update({
+    where: { id },
+    data: { revokedAt: new Date(), revokeReason: "test" },
+  });
 }
 
 /* -- the course ----------------------------------------------------------- */

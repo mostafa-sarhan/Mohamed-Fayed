@@ -6,6 +6,7 @@ import { RedirectIfAuthenticated } from "../features/auth/RedirectIfAuthenticate
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { AccountPage } from "../pages/AccountPage";
 import { ComingSoon } from "../pages/ComingSoon";
+import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
 import { DeviceLimitPage } from "../pages/DeviceLimitPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { HomePage } from "../pages/HomePage";
@@ -59,6 +60,17 @@ export function SitePages({ open }: { open: boolean }) {
 
         <Route element={<RequireAuth />}>
           <Route path={PAGES.account} element={<AccountPage />} />
+
+          {/**
+           * The waiting room after signing up, behind the same guard as the
+           * account page: it is about a specific account, it reads that
+           * account's address and asks the server about it on a timer, and
+           * there is nothing on it for somebody who is not signed in.
+           *
+           * It sends away anybody whose address is already confirmed, which
+           * is what carries them on when the link is pressed in this tab.
+           */}
+          <Route path={PAGES.confirmEmail} element={<ConfirmEmailPage />} />
         </Route>
 
         {/**

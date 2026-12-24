@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -7,12 +7,15 @@ import {
   AUTH_INLINE_LINK,
   AUTH_SUBHEADING,
 } from "../components/auth/auth-text";
+import { AuthAction } from "../components/auth/AuthAction";
+import { AuthSteps } from "../components/auth/AuthSteps";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { GoogleButton } from "../components/auth/GoogleButton";
+import { GoogleOneTap } from "../components/auth/GoogleOneTap";
 import { PasswordField } from "../components/auth/PasswordField";
-import { SubmitButton } from "../components/auth/SubmitButton";
 import { TextField } from "../components/auth/TextField";
 import { signUpSchema, type SignUpValues } from "../features/auth/auth.schemas";
+import { afterSignIn } from "../features/auth/destinations";
 import {
   useLocalisedResolver,
   useRevalidateOnLanguageChange,
@@ -21,10 +24,18 @@ import { useAuth } from "../features/auth/useAuth";
 import { useServerError } from "../features/auth/use-server-error";
 import { devicesFrom, isDeviceLimit } from "../features/auth/devices.api";
 import { useI18n } from "../i18n/useI18n";
-import { localisedNext } from "../routes/paths";
+import { localisedNext, pagePath } from "../routes/paths";
 import { useLinks } from "../routes/use-links";
 import { usePageTitle } from "../lib/use-page-title";
 
+/**
+ * Making an account: an email, a password, and that is the whole form.
+ *
+ * The name field is gone. Nothing the site shows a student ever prints it —
+ * the account is an icon and an address, everywhere — so it was a required
+ * field in front of the thing somebody came for, which only ever loses
+ * people. An account that arrives through Google brings a name with it.
+ */
 export function SignUpPage() {
   const { t, lang } = useI18n();
   usePageTitle(t.auth.signUp.title);
@@ -35,8 +46,17 @@ export function SignUpPage() {
   const server = useServerError();
   const { capture, clear } = server;
   const { to } = useLinks();
+  const oneTapId = useId();
 
-  /** See SignInPage: a device limit is a redirect, not a form error. */
+  const next = params.get("next");
+
+  /**
+   * A device limit is not a failed sign-up: the account exists and the
+   * password was right, and the refusal came with the list of devices and a
+   * challenge cookie. The list travels in router state rather than the URL —
+   * it is about the account, and it has no business in history or in a link
+   * anyone might share.
+   */
   const afterCredentials = useCallback(
     async (error: unknown): Promise<void> => {
       if (!isDeviceLimit(error)) {
@@ -45,10 +65,10 @@ export function SignUpPage() {
       }
       await navigate(to("devices"), {
         replace: true,
-        state: { devices: devicesFrom(error), next: localisedNext(lang, params.get("next")) },
+        state: { devices: devicesFrom(error), next: localisedNext(lang, next) },
       });
     },
-    [capture, navigate, params, lang, to],
+    [capture, navigate, next, lang, to],
   );
 
   const {
@@ -61,7 +81,7 @@ export function SignUpPage() {
     resolver: useLocalisedResolver<SignUpValues>(signUpSchema),
     mode: "onSubmit",
     reValidateMode: "onChange",
-    defaultValues: { name: "", email: "", password: "" },
+    defaultValues: { email: "", password: "" },
   });
 
   useRevalidateOnLanguageChange(trigger, isSubmitted);
@@ -69,33 +89,46 @@ export function SignUpPage() {
   const onSubmit = handleSubmit(async (values) => {
     clear();
     try {
-      await signUp({
-        name: values.name.trim(),
-        email: values.email.trim(),
-        password: values.password,
+      await signUp({ email: values.email.trim(), password: values.password });
+      /*
+       * Always the confirm page, whatever `next` said.
+       *
+       * A brand new account has an address nobody has proved, and the one
+       * thing that has to happen next is the link in the inbox. Following a
+       * `next` here would drop somebody on a page that immediately asks them
+       * to go back and confirm; the `next` is not lost, it is what the
+       * confirm page carries on to once the address is proved.
+       */
+      await navigate(pagePath(lang, "confirmEmail"), {
+        replace: true,
+        state: { next },
       });
-      await navigate(localisedNext(lang, params.get("next")), { replace: true });
     } catch (error) {
       await afterCredentials(error);
     }
   });
 
+  /**
+   * Google's path ends somewhere else, and should.
+   *
+   * An account that arrives this way comes with an address Google has already
+   * proved, so there is nothing to confirm and no waiting room to sit in:
+   * `afterSignIn` sends them straight on.
+   */
   const onGoogle = useCallback(
     (credential: string) => {
       clear();
       void (async () => {
         try {
-          await signInWithGoogle(credential);
-          await navigate(localisedNext(lang, params.get("next")), { replace: true });
+          const user = await signInWithGoogle(credential);
+          await navigate(afterSignIn({ user, lang, next }), { replace: true });
         } catch (error) {
           await afterCredentials(error);
         }
       })();
     },
-    [signInWithGoogle, navigate, params, clear, afterCredentials, lang],
+    [signInWithGoogle, navigate, next, clear, afterCredentials, lang],
   );
-
-  const next = params.get("next");
 
   function signInHref(withEmail: boolean): string {
     return to("login", {
@@ -106,68 +139,57 @@ export function SignUpPage() {
 
   return (
     <>
+      <AuthSteps current="account" />
+
       <h1 className={AUTH_HEADING}>{t.auth.signUp.heading}</h1>
       <p className={AUTH_SUBHEADING}>{t.auth.signUp.subheading}</p>
 
-      <form
-        onSubmit={(event) => void onSubmit(event)}
-        noValidate
-        className="mt-8"
-        onChange={server.clear}
-      >
+      {/* Google first, as the design has it: it is one press against three
+          fields, and the person who wants it should not have to read past the
+          form to find it. */}
+      <div className="mt-[26px]">
+        <GoogleButton onCredential={onGoogle} />
+      </div>
+      <div id={oneTapId} className="flex justify-end" />
+      <GoogleOneTap onCredential={onGoogle} parentId={oneTapId} />
+
+      <form onSubmit={(event) => void onSubmit(event)} noValidate onChange={server.clear}>
         <ErrorBanner message={server.banner} />
 
-        <GoogleButton onCredential={onGoogle} />
-
         <TextField
-          id="name"
-          label={t.auth.fields.name}
-          type="text"
-          placeholder={t.auth.fields.namePlaceholder}
-          autoComplete="name"
-          error={errors.name?.message ?? server.fieldError("name")}
-          {...register("name")}
+          id="email"
+          label={t.auth.fields.email}
+          type="email"
+          placeholder={t.auth.fields.emailPlaceholder}
+          autoComplete="email"
+          error={errors.email?.message ?? server.fieldError("email")}
+          errorAction={
+            server.offerSignIn ? (
+              <Link
+                to={signInHref(true)}
+                className="font-semibold text-ink underline underline-offset-2"
+              >
+                {t.auth.signUp.signInInstead}
+              </Link>
+            ) : null
+          }
+          {...register("email")}
         />
 
-        <div className="mt-[18px]">
-          <TextField
-            id="email"
-            label={t.auth.fields.email}
-            type="email"
-            placeholder={t.auth.fields.emailPlaceholder}
-            autoComplete="email"
-            error={errors.email?.message ?? server.fieldError("email")}
-            errorAction={
-              server.offerSignIn ? (
-                <Link
-                  to={signInHref(true)}
-                  className="font-semibold text-ink underline underline-offset-2"
-                >
-                  {t.auth.signUp.signInInstead}
-                </Link>
-              ) : null
-            }
-            {...register("email")}
-          />
-        </div>
-
-        <div className="mt-[18px]">
+        <div className="mt-[14px]">
           <PasswordField
             id="password"
             label={t.auth.fields.password}
             placeholder={t.auth.fields.passwordMinPlaceholder}
             autoComplete="new-password"
-            hint={t.auth.fields.passwordHint}
             error={errors.password?.message ?? server.fieldError("password")}
             {...register("password")}
           />
         </div>
 
-        <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.signUp.pending}>
-            {t.auth.signUp.submit}
-          </SubmitButton>
-        </div>
+        <AuthAction pending={isSubmitting} pendingLabel={t.auth.signUp.pending}>
+          {t.auth.signUp.submit}
+        </AuthAction>
 
         <p className="mt-4 text-center text-[12.5px] leading-[1.5] text-muted">
           {t.auth.signUp.termsLead} <LegalName>{t.auth.signUp.terms}</LegalName>{" "}
@@ -176,7 +198,7 @@ export function SignUpPage() {
         </p>
       </form>
 
-      <p className={`mt-6 ${AUTH_ALT_LINE}`}>
+      <p className={`mt-[18px] ${AUTH_ALT_LINE}`}>
         {t.auth.signUp.haveAccount}{" "}
         <Link to={signInHref(false)} className={AUTH_INLINE_LINK}>
           {t.auth.signUp.signIn}
@@ -190,7 +212,7 @@ export function SignUpPage() {
  * The terms and the privacy policy, named but not linked.
  *
  * Neither page exists yet. A link to a page that is not there would be worse
- * than none at all on this line in particular: it is the line someone reads
+ * than none at all on this line in particular: it is the line somebody reads
  * when they want to know what they are agreeing to. They are named in
  * emphasis so the sentence still reads, and become links in the stage that
  * writes the two pages — see config/site.ts, which already holds their slots.

@@ -22,7 +22,6 @@ import {
 } from "./setup/helpers.js";
 
 const body = {
-  name: "Nadia Hassan",
   email: "nadia@example.com",
   password: VALID_PASSWORD,
 };

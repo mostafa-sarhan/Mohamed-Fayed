@@ -24,6 +24,19 @@ export const PAGES = {
   forgotPassword: "forgot-password",
   resetPassword: "reset-password",
   verifyEmail: "verify-email",
+  /**
+   * Where a new account waits while the confirmation email is on its way.
+   *
+   * Its own address rather than a state inside the sign-up page, because it
+   * is somewhere a person can be sent, come back to and reload: they leave to
+   * open their inbox, press the link in another tab, and this tab notices and
+   * moves them on by itself. A page that only existed as state in the tab
+   * they left would be gone by then.
+   *
+   * Not the same page as `verifyEmail`, which is what the link in the inbox
+   * opens. This one is the waiting room; that one spends the token.
+   */
+  confirmEmail: "confirm-email",
   comingSoon: "coming-soon",
 } as const;
 

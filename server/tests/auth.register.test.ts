@@ -16,8 +16,8 @@ import {
   VALID_PASSWORD,
 } from "./setup/helpers.js";
 
+/** An email and a password. A sign-up takes nothing else. */
 const body = {
-  name: "Nadia Hassan",
   email: "nadia@example.com",
   password: VALID_PASSWORD,
 };
@@ -34,11 +34,14 @@ describe("POST /api/auth/register", () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       id: expect.any(String) as string,
-      name: "Nadia Hassan",
+      // Nobody was asked for one, so there is none. Google's path fills it in.
+      name: null,
       email: "nadia@example.com",
       avatarUrl: null,
       role: "STUDENT",
       emailVerified: false,
+      // Brand new, so not yet.
+      isEnrolled: false,
     });
 
     expect(cookieValue(res, "at")).toBeTruthy();
@@ -88,11 +91,11 @@ describe("POST /api/auth/register", () => {
   it("rejects an invalid body", async () => {
     const res = await request(app)
       .post("/api/auth/register")
-      .send({ name: "A", email: "not-an-email", password: "short" });
+      .send({ email: "not-an-email", password: "short" });
 
     expect(res.status).toBe(422);
     expect(errorOf(res).code).toBe("VALIDATION_FAILED");
-    expect(issuePaths(res)).toEqual(expect.arrayContaining(["name", "email", "password"]));
+    expect(issuePaths(res)).toEqual(expect.arrayContaining(["email", "password"]));
     expect(await prisma.user.count()).toBe(0);
   });
 
@@ -206,7 +209,7 @@ describe("POST /api/auth/register", () => {
 
   it("does not spend an address's attempts on a body with no email", async () => {
     for (let attempt = 0; attempt < 8; attempt += 1) {
-      const res = await request(app).post("/api/auth/register").send({ name: "No Email" });
+      const res = await request(app).post("/api/auth/register").send({ password: "short" });
       expect(res.status).toBe(422);
     }
 

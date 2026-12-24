@@ -65,6 +65,8 @@ function mockApi(responder: (url: string) => Response) {
 /** A stand-in for Google's API that remembers how it was asked to draw. */
 function fakeGoogleApi() {
   let callback: ((r: { credential?: string }) => void) | undefined;
+  let prompts = 0;
+  let cancels = 0;
   const renders: { theme: string; width: number; shape: string; text: string; locale: string }[] =
     [];
 
@@ -102,11 +104,22 @@ function fakeGoogleApi() {
       parent.append(node);
     },
     disableAutoSelect: () => undefined,
+    /* One Tap sits on the same two pages as the button and shares this API
+       object, so the stand-in has to carry both halves. The card itself is
+       Google's to draw and draws nothing here; what matters is that asking
+       for it is counted, and that leaving the page closes it. */
+    prompt: () => {
+      prompts += 1;
+    },
+    cancel: () => {
+      cancels += 1;
+    },
   };
 
   return {
     api,
     renders,
+    oneTap: () => ({ prompts, cancels }),
     /** What Google does when someone finishes signing in. */
     finish: (credential: string | undefined) => callback?.({ ...(credential ? { credential } : {}) }),
     initialised: () => callback !== undefined,
@@ -175,7 +188,7 @@ describe("the Google button", () => {
 
       const view = renderAt(route);
       await waitFor(() => expect(googleButton()).not.toBeNull());
-      expect(screen.getByText("or")).toBeInTheDocument();
+      expect(screen.getByText("or with email")).toBeInTheDocument();
       view.unmount();
     }
   });
@@ -241,7 +254,11 @@ describe("the Google button", () => {
 
     google.finish("a-google-id-token");
 
-    await waitFor(() => expect(screen.getByText("the site")).toBeInTheDocument());
+    /* A `next` that is refused is not a destination, so signing in lands
+       where this account belongs — its account page — rather than on
+       evil.example. The point of the test is unchanged: nothing leaves the
+       site. */
+    await waitFor(() => expect(screen.getByText("the account page")).toBeInTheDocument());
   });
 
   it("says nothing when someone closes Google's window", async () => {
@@ -306,7 +323,7 @@ describe("the Google button", () => {
     // The email form is up, so the page has settled.
     await screen.findByLabelText("Email");
     await waitFor(() => {
-      expect(screen.queryByText("or")).not.toBeInTheDocument();
+      expect(screen.queryByText("or with email")).not.toBeInTheDocument();
     });
     expect(googleButton()).toBeNull();
 
@@ -323,7 +340,7 @@ describe("the Google button", () => {
     await screen.findByLabelText("Email");
 
     // Reserved before the button exists, so nothing below it moves later.
-    expect(screen.getByText("or")).toBeInTheDocument();
+    expect(screen.getByText("or with email")).toBeInTheDocument();
     expect(googleButton()).toBeNull();
 
     const google = fakeGoogleApi();

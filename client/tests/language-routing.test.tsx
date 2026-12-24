@@ -209,7 +209,7 @@ describe("when storage is blocked", () => {
   it("still serves a page in the language that was asked for", async () => {
     blockStorage();
     openAt("/en/login");
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("en");
   });
 });

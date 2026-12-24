@@ -5,9 +5,9 @@ import { AUTH_HEADING, AUTH_SUBHEADING } from "../components/auth/auth-text";
 import { BackToSignIn } from "../components/auth/BackToSignIn";
 import { Email } from "../components/auth/Email";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
+import { AuthAction } from "../components/auth/AuthAction";
 import { PasswordField } from "../components/auth/PasswordField";
 import { StatusBadge } from "../components/auth/StatusBadge";
-import { SubmitButton } from "../components/auth/SubmitButton";
 import { resetPasswordSchema, type ResetPasswordValues } from "../features/auth/auth.schemas";
 import {
   useLocalisedResolver,
@@ -91,16 +91,14 @@ export function ResetPasswordPage() {
         <h1 className={AUTH_HEADING}>{t.auth.reset.doneHeading}</h1>
         <p className={AUTH_SUBHEADING}>{t.auth.reset.doneSubheading}</p>
 
-        <div className="mt-7">
-          <SubmitButton
-            type="button"
-            pending={false}
-            pendingLabel=""
-            onClick={() => void navigate(to("login"), { replace: true })}
-          >
-            {t.auth.reset.doneAction}
-          </SubmitButton>
-        </div>
+        <AuthAction
+          type="button"
+          pending={false}
+          pendingLabel=""
+          onClick={() => void navigate(to("login"), { replace: true })}
+        >
+          {t.auth.reset.doneAction}
+        </AuthAction>
       </>
     );
   }
@@ -112,16 +110,14 @@ export function ResetPasswordPage() {
         <h1 className={AUTH_HEADING}>{t.auth.reset.expiredHeading}</h1>
         <p className={AUTH_SUBHEADING}>{t.auth.reset.expiredSubheading}</p>
 
-        <div className="mt-7">
-          <SubmitButton
-            type="button"
-            pending={false}
-            pendingLabel=""
-            onClick={() => void navigate(to("forgotPassword"), { replace: true })}
-          >
-            {t.auth.reset.expiredAction}
-          </SubmitButton>
-        </div>
+        <AuthAction
+          type="button"
+          pending={false}
+          pendingLabel=""
+          onClick={() => void navigate(to("forgotPassword"), { replace: true })}
+        >
+          {t.auth.reset.expiredAction}
+        </AuthAction>
 
         <BackToSignIn />
       </>
@@ -161,11 +157,9 @@ export function ResetPasswordPage() {
           {...register("password")}
         />
 
-        <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.reset.pending}>
-            {t.auth.reset.submit}
-          </SubmitButton>
-        </div>
+        <AuthAction pending={isSubmitting} pendingLabel={t.auth.reset.pending}>
+          {t.auth.reset.submit}
+        </AuthAction>
       </form>
     </>
   );

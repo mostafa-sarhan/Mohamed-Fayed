@@ -54,6 +54,64 @@ describe("the templates", () => {
     }
   });
 
+  /**
+   * Nearly everybody has no name, because nobody is asked for one.
+   *
+   * The greeting is left out rather than filled in with the address: "Hi
+   * sara.ali@gmail.com," reads as a machine working through a list, which is
+   * the opposite of what the first email from a course should sound like. The
+   * sentence simply starts on its own, with a capital letter.
+   */
+  describe("a message to somebody with no name", () => {
+    const nameless = { name: null, url: "https://example.test/verify-email?token=abc" };
+
+    it("starts with the sentence instead of a greeting", () => {
+      for (const message of [
+        confirmEmailMessage("nadia@example.com", nameless),
+        resetPasswordMessage("nadia@example.com", nameless),
+      ]) {
+        expect(message.html).not.toContain("Hi ");
+        expect(message.text).not.toContain("Hi ");
+        // Not an empty greeting left behind either.
+        expect(message.text).not.toMatch(/^\s*,/);
+        expect(message.html).not.toContain("Hi ,");
+      }
+    });
+
+    it("capitalises the sentence that the greeting used to run into", () => {
+      expect(confirmEmailMessage("a@b.com", nameless).html).toContain(
+        "Thanks for creating an account",
+      );
+      expect(resetPasswordMessage("a@b.com", nameless).html).toContain(
+        "We got a request to reset the password",
+      );
+    });
+
+    it("never puts the address where the name would have been", () => {
+      const message = confirmEmailMessage("sara.ali@example.com", nameless);
+      // The address is who it is *to*, not what it calls them.
+      expect(message.to).toBe("sara.ali@example.com");
+      expect(message.html).not.toContain("Hi sara.ali@example.com");
+      expect(message.text).not.toContain("Hi sara.ali@example.com");
+    });
+
+    /** And a name, when there is one, is still used and still escaped. */
+    it("still greets somebody who has a name", () => {
+      const named = confirmEmailMessage("a@b.com", { name: "Nadia", url: nameless.url });
+      expect(named.html).toContain("Hi Nadia, thanks for creating an account");
+      expect(named.text).toContain("Hi Nadia,");
+    });
+
+    it("still escapes a name that is trying to be markup", () => {
+      const message = confirmEmailMessage("a@b.com", {
+        name: '<script>alert(1)</script>',
+        url: nameless.url,
+      });
+      expect(message.html).not.toContain("<script>");
+      expect(message.html).toContain("&lt;script&gt;");
+    });
+  });
+
   it("uses the subjects the stage asked for", () => {
     expect(confirmEmailMessage("a@b.com", context).subject).toBe("Confirm your email");
     expect(resetPasswordMessage("a@b.com", context).subject).toBe("Reset your password");
@@ -128,7 +186,7 @@ describe("requireVerifiedEmail", () => {
   async function signUp(): Promise<string> {
     const res = await request(app)
       .post("/api/auth/register")
-      .send({ name: "Sara", email: "sara@example.com", password: VALID_PASSWORD });
+      .send({ email: "sara@example.com", password: VALID_PASSWORD });
     await settleEmail();
     return cookieValue(res, "at") ?? "";
   }

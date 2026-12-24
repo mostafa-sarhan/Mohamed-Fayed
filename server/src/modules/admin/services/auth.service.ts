@@ -31,6 +31,7 @@ import {
   sessionEnded,
 } from "../../auth/services/auth/index.js";
 import type { AuthContext } from "../../auth/services/auth/index.js";
+import { displayName } from "../../../lib/display-name.js";
 
 /**
  * The owner's two-step sign-in.
@@ -261,7 +262,7 @@ export async function verifyAdminLogin(
       sendQuietly(
         "admin recovery code used",
         adminRecoveryCodeUsedMessage(user.email, {
-          name: user.name,
+          name: displayName(user),
           device: context.device.label,
           when: new Date(),
           codesLeft,
@@ -323,7 +324,7 @@ async function noticeNewDevice(user: User, context: AdminRequestContext): Promis
     sendQuietly(
       "admin new device",
       adminNewDeviceMessage(user.email, {
-        name: user.name,
+        name: displayName(user),
         device: context.device.label,
         when: new Date(),
       }),
@@ -364,7 +365,7 @@ async function warnAboutGuessing(user: User, context: AdminRequestContext): Prom
     sendQuietly(
       "admin code guessing",
       adminCodeGuessingMessage(user.email, {
-        name: user.name,
+        name: displayName(user),
         device: context.device.label,
         when: now,
       }),

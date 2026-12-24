@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { AUTH_HEADING_SMALL, AUTH_SUBHEADING } from "../components/auth/auth-text";
+import { AuthAction } from "../components/auth/AuthAction";
 import { DeviceCard, DevicePill } from "../components/auth/DeviceCard";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { InfoNote } from "../components/auth/InfoNote";
-import { SubmitButton } from "../components/auth/SubmitButton";
 import { describeDeviceError, isChallengeExpired } from "../features/auth/device-errors";
+import { afterSignIn } from "../features/auth/destinations";
 import type { DeviceLimitState } from "../features/auth/devices.types";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
-import { localisedNext } from "../routes/paths";
 import { useLinks } from "../routes/use-links";
 import { usePageTitle } from "../lib/use-page-title";
 
@@ -56,8 +56,17 @@ export function DeviceLimitPage() {
     setWorking(true);
     setFailure(null);
     try {
-      await resolveDevice(selected);
-      await navigate(localisedNext(lang, next), { replace: true });
+      /*
+       * Now signed in, so the journey carries on exactly where it was going.
+       *
+       * The device screen is a stop on the way and not a destination: the
+       * same `afterSignIn` that the sign-in form uses decides what comes
+       * next, from the same `next` and the same account. Deciding it here
+       * instead would mean the third-device path and the ordinary one could
+       * disagree about where a signed-in student belongs.
+       */
+      const user = await resolveDevice(selected);
+      await navigate(afterSignIn({ user, lang, next }), { replace: true });
     } catch (error) {
       if (isChallengeExpired(error)) {
         // The five minutes are up. Nothing on this page can be used again, so
@@ -112,19 +121,17 @@ export function DeviceLimitPage() {
 
       <InfoNote>{t.devices.limitNote}</InfoNote>
 
-      <div className="mt-6">
-        {/* Disabled until a device is chosen, so the control cannot be pressed
-            into doing nothing. */}
-        <SubmitButton
-          type="button"
-          pending={working}
-          pendingLabel={t.devices.signingOut}
-          disabled={selected === null}
-          onClick={() => void onContinue()}
-        >
-          {t.devices.continueAction}
-        </SubmitButton>
-      </div>
+      {/* Disabled until a device is chosen, so the control cannot be pressed
+          into doing nothing. */}
+      <AuthAction
+        type="button"
+        pending={working}
+        pendingLabel={t.devices.signingOut}
+        disabled={selected === null}
+        onClick={() => void onContinue()}
+      >
+        {t.devices.continueAction}
+      </AuthAction>
 
       <p className="mt-5 text-center text-[14px] text-muted">
         <Link to={to("login")} className="font-medium text-muted">

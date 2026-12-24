@@ -118,7 +118,13 @@ enum SocialPlatform {
 model User {
   id                  String     @id @default(cuid())
   email               String     @unique
-  name                String
+  /// Optional. Signing up takes an email and a password and nothing else —
+  /// a name asked for at the door is a field between somebody and the thing
+  /// they came for, and the site never shows a student's name back to them
+  /// anyway. Google fills this in when an account arrives that way, and the
+  /// owner's own account has one. Everywhere a name is printed falls back to
+  /// the email, and an email greeting simply drops it.
+  name                String?
   avatarUrl           String?
   /// Null for an account that only ever signed in with Google.
   passwordHash        String?

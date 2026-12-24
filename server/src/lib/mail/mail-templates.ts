@@ -17,11 +17,39 @@ import type { MailMessage } from "./mailer.js";
 
 /** Everything the templates interpolate. */
 type MailContext = {
-  /** The person's name, as they typed it. Untrusted — escaped on the way in. */
-  name: string;
+  /**
+   * The person's name, as they typed it, or null when they never did.
+   *
+   * Signing up takes an email and a password and nothing else, so for most
+   * students this is null and the message simply begins with its sentence.
+   * It is not filled in with the address: "Hi sara.ali@gmail.com," reads as a
+   * machine that scraped a list, which is the opposite of what the first
+   * email from a course should sound like. Untrusted — escaped on the way in.
+   */
+  name: string | null;
   /** The link, already built. */
   url: string;
 };
+
+/**
+ * "Hi Sara, " — or nothing at all, and the sentence starts on its own.
+ *
+ * Two forms because the HTML part and the text part join it differently: one
+ * runs into the paragraph, the other sits on a line above it.
+ */
+function greetingHtml(name: string | null): string {
+  return name === null ? "" : `Hi ${escapeHtml(name)}, `;
+}
+
+function greetingLines(name: string | null): string[] {
+  return name === null ? [] : [`Hi ${name},`];
+}
+
+/** "thanks for..." or "Thanks for...", depending on whether a greeting ran into it. */
+function opening(name: string | null, sentence: string): string {
+  if (name !== null) return sentence;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
 
 /**
  * Escapes text for HTML.
@@ -109,8 +137,11 @@ export const RESET_PASSWORD_SUBJECT = "Reset your password";
 
 /** "Confirm your email" — sent on sign-up and on a resend. */
 export function confirmEmailMessage(to: string, context: MailContext): MailMessage {
-  const name = escapeHtml(context.name);
   const brand = env.APP_NAME;
+  const sentence = opening(
+    context.name,
+    "thanks for creating an account. Confirm that this is your email address so you can enrol and receive your receipts.",
+  );
 
   return {
     to,
@@ -118,14 +149,14 @@ export function confirmEmailMessage(to: string, context: MailContext): MailMessa
     html: layout({
       preheader: "One click and you can enrol in the course.",
       heading: CONFIRM_EMAIL_SUBJECT,
-      body: `Hi ${name}, thanks for creating an account. Confirm that this is your email address so you can enrol and receive your receipts.`,
+      body: `${greetingHtml(context.name)}${sentence}`,
       action: "Confirm email",
       url: context.url,
       smallprint: "This link works for 24 hours.",
       footer: `You&rsquo;re getting this because someone created an account with this address on ${escapeHtml(brand)}. If that wasn&rsquo;t you, ignore this email.`,
     }),
     text: plain([
-      `Hi ${context.name},`,
+      ...greetingLines(context.name),
       "Thanks for creating an account. Confirm that this is your email address so you can enrol and receive your receipts:",
       context.url,
       "This link works for 24 hours.",
@@ -136,7 +167,10 @@ export function confirmEmailMessage(to: string, context: MailContext): MailMessa
 
 /** "Reset your password" — sent on a forgot-password request. */
 export function resetPasswordMessage(to: string, context: MailContext): MailMessage {
-  const name = escapeHtml(context.name);
+  const sentence = opening(
+    context.name,
+    "we got a request to reset the password for your account. Press the button to choose a new one.",
+  );
 
   return {
     to,
@@ -144,7 +178,7 @@ export function resetPasswordMessage(to: string, context: MailContext): MailMess
     html: layout({
       preheader: "Choose a new password for your account.",
       heading: RESET_PASSWORD_SUBJECT,
-      body: `Hi ${name}, we got a request to reset the password for your account. Press the button to choose a new one.`,
+      body: `${greetingHtml(context.name)}${sentence}`,
       action: "Choose a new password",
       url: context.url,
       smallprint:
@@ -153,7 +187,7 @@ export function resetPasswordMessage(to: string, context: MailContext): MailMess
         "If you didn&rsquo;t ask for this, ignore this email &mdash; your password stays the same.",
     }),
     text: plain([
-      `Hi ${context.name},`,
+      ...greetingLines(context.name),
       "We got a request to reset the password for your account. Choose a new one here:",
       context.url,
       "This link works for 30 minutes and only once. After you change your password, you'll be signed out of all your devices.",

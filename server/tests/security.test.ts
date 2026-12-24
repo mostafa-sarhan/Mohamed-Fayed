@@ -71,8 +71,7 @@ describe("hardening", () => {
     const res = await request(app)
       .post("/api/auth/register")
       .send({
-        name: "A".repeat(200_000),
-        email: "big@example.com",
+        email: `${"a".repeat(200_000)}@example.com`,
         password: VALID_PASSWORD,
       });
 

@@ -41,7 +41,7 @@ describe("with no client id configured", () => {
     const { clientId } = await renderWithClientId("");
 
     expect(clientId).toBeNull();
-    expect(screen.queryByText("or")).not.toBeInTheDocument();
+    expect(screen.queryByText("or with email")).not.toBeInTheDocument();
     expect(document.querySelector("[data-google-button]")).toBeNull();
   });
 
@@ -58,6 +58,6 @@ describe("with no client id configured", () => {
     const { clientId } = await renderWithClientId("   ");
 
     expect(clientId).toBeNull();
-    expect(screen.queryByText("or")).not.toBeInTheDocument();
+    expect(screen.queryByText("or with email")).not.toBeInTheDocument();
   });
 });

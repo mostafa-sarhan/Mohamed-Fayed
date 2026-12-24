@@ -1,5 +1,6 @@
 import type { User } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
+import { displayName } from "../../../lib/display-name.js";
 import { afterResponse } from "../../../lib/after-response.js";
 import { writeAuditLog } from "../../../lib/audit.js";
 import { activeAdminSessions } from "../../../lib/auth/devices.js";
@@ -63,7 +64,9 @@ export async function adminAccount(userId: string): Promise<AdminAccount> {
   const twoFactor = await prisma.adminTwoFactor.findUnique({ where: { userId } });
 
   return {
-    name: user.name,
+    // The owner's own account has a name; this falls back all the same, so
+    // the type the dashboard reads is the type the column has.
+    name: displayName(user),
     email: user.email,
     passwordChangedAt: user.passwordChangedAt,
     totpEnabledAt: twoFactor?.enabledAt ?? null,
@@ -156,7 +159,7 @@ export async function changeAdminPassword(
     sendQuietly(
       "admin password changed",
       adminPasswordChangedMessage(user.email, {
-        name: user.name,
+        name: displayName(user),
         device: context.device.label,
         when: now,
       }),
@@ -200,7 +203,7 @@ export async function regenerateRecoveryCodes(
     sendQuietly(
       "admin recovery codes replaced",
       adminRecoveryCodesMessage(user.email, {
-        name: user.name,
+        name: displayName(user),
         device: context.device.label,
         when: now,
       }),
@@ -326,7 +329,7 @@ export async function confirmTotpRotation(
     sendQuietly(
       "admin authenticator moved",
       adminTotpRotatedMessage(user.email, {
-        name: user.name,
+        name: displayName(user),
         device: context.device.label,
         when: now,
       }),
