@@ -564,6 +564,48 @@ describe("the device list", () => {
     expect(await activeSessionCount(other.id)).toBe(1);
   });
 
+  /**
+   * One removal every seven days means one, not one per request that
+   * happens to arrive in the same moment.
+   *
+   * The cooldown was read before the transaction opened, so two requests
+   * both read the same `lastDeviceRemovalAt`, both found it clear, and both
+   * went on to revoke a different device — a student with three devices
+   * signed in could empty two of them in one press of two buttons, and the
+   * week's wait only began after the second. The check now happens inside
+   * the transaction, behind a lock on the student's own row, so the second
+   * request waits for the first and then sees what it did.
+   */
+  it("never lets two removals at the same moment both succeed", async () => {
+    const user = await createUser({ email: "devrace@example.com" });
+    const laptop = await createSession(user.id, LAPTOP);
+    const phone = await createSession(user.id, PHONE);
+    const tablet = await createSession(user.id, TABLET);
+
+    const context = { device: { id: LAPTOP, label: "Laptop" }, origin: {} };
+
+    const results = await Promise.allSettled([
+      devicesService.removeDevice(user.id, phone.id, laptop.id, context),
+      devicesService.removeDevice(user.id, tablet.id, laptop.id, context),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+
+    // The laptop, and exactly one of the two it was asked to sign out.
+    expect(await activeSessionCount(user.id)).toBe(2);
+
+    // And the one that was refused was told why, rather than failing oddly.
+    const refusal = results.find((result) => result.status === "rejected");
+    expect((refusal as PromiseRejectedResult).reason).toMatchObject({
+      code: "DEVICE_COOLDOWN",
+    });
+
+    // The week has begun, once.
+    const after = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(after?.lastDeviceRemovalAt).not.toBeNull();
+  });
+
   it("applies the same seven-day cooldown", async () => {
     const { user, laptopAccess } = await signedIn("listcool@example.com");
     const removedAt = new Date(Date.now() - 1000);

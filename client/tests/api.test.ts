@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest, onSignedOut, resetRefreshState } from "../src/lib/api";
+import { MAIL_LANG_HEADER } from "../src/lib/mail-language";
 
 type Call = { url: string; method: string };
 
@@ -206,5 +207,76 @@ describe("the refresh-once rule", () => {
     await apiRequest("/auth/me");
 
     expect(request).toHaveBeenCalledWith("auth-refresh", expect.any(Function));
+  });
+});
+
+/*
+ * The language header.
+ *
+ * Three requests on this site end in somebody's inbox, and nothing the
+ * server has says which of the two languages the reader was in. The browser
+ * says, in one header, on exactly those three — read off <html lang>, which
+ * is the language of the page the button was pressed on.
+ */
+describe("the language header", () => {
+  const headerOf = (fetchMock: { mock: { calls: unknown[][] } }): string | undefined => {
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    return (init.headers as Record<string, string>)[MAIL_LANG_HEADER];
+  };
+
+  afterEach(() => {
+    document.documentElement.lang = "";
+  });
+
+  for (const lang of ["ar", "en"]) {
+    it(`sends the page's language on the three that lead to an email (${lang})`, async () => {
+      document.documentElement.lang = lang;
+
+      for (const path of ["/auth/register", "/auth/resend-verification", "/auth/forgot-password"]) {
+        const { fetchMock } = mockFetch(() => json(200, { ok: true }));
+        await apiRequest(path, { method: "POST", body: {} });
+        expect(headerOf(fetchMock), path).toBe(lang);
+        vi.unstubAllGlobals();
+      }
+    });
+  }
+
+  it("sends it on nothing else", async () => {
+    document.documentElement.lang = "ar";
+
+    for (const path of ["/auth/login", "/auth/me", "/site", "/auth/reset-password", "/offer"]) {
+      const { fetchMock } = mockFetch(() => json(200, { ok: true }));
+      await apiRequest(path, { method: "POST", body: {} });
+      expect(headerOf(fetchMock), path).toBeUndefined();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  /**
+   * No header at all rather than a guess. The server reads an absent one as
+   * Arabic, which is the same answer a guess would reach by a longer road.
+   */
+  it("says nothing when the page is in neither language", async () => {
+    document.documentElement.lang = "fr";
+    const { fetchMock } = mockFetch(() => json(200, { ok: true }));
+
+    await apiRequest("/auth/register", { method: "POST", body: {} });
+
+    expect(headerOf(fetchMock)).toBeUndefined();
+  });
+
+  /** And it can never be used to change how the client reads an answer. */
+  it("cannot be talked into replacing Accept or Content-Type", async () => {
+    const { fetchMock } = mockFetch(() => json(200, { ok: true }));
+
+    await apiRequest("/auth/register", {
+      method: "POST",
+      body: {},
+      headers: { Accept: "text/html", "Content-Type": "text/plain" },
+    });
+
+    const headers = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>;
+    expect(headers["Accept"]).toBe("application/json");
+    expect(headers["Content-Type"]).toBe("application/json");
   });
 });

@@ -54,6 +54,14 @@ export const PAGES = {
    * prefix; the lesson id is appended by `lessonHref` in features/learn.
    */
   learn: "learn",
+  /**
+   * The three policies. Public, and linked from the footer, the sign-up line
+   * and each other — so they are addresses people paste and support replies
+   * carry, and the segments stay English in both languages like the rest.
+   */
+  refund: "refund",
+  terms: "terms",
+  privacy: "privacy",
   comingSoon: "coming-soon",
 } as const;
 

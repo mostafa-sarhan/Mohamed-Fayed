@@ -16,7 +16,7 @@ import { rm } from "node:fs/promises";
 import { AssetKind, AssetStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { env } from "../../config/env.js";
-import { seal } from "../../lib/secret-box.js";
+import { sealVideoKey } from "../../lib/video-key.js";
 import { videoStorage } from "../../lib/video/video-storage.js";
 import { videoToolsState } from "../../lib/video/video-tools.js";
 import { writeAuditLog } from "../../lib/audit.js";
@@ -455,7 +455,7 @@ async function publishAsset(options: PublishOptions): Promise<void> {
         height: result.height,
         variants: result.variants,
         posterKey: result.posterName === "" ? null : `${prefix}/${result.posterName}`,
-        videoKeySealed: seal(result.key.toString("base64")),
+        videoKeySealed: sealVideoKey(result.key.toString("base64")),
       },
     });
 

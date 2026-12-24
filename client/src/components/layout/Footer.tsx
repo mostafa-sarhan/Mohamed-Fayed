@@ -5,6 +5,7 @@ import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import type { Dictionary } from "../../i18n/types";
 import { prefersReducedMotion } from "../../lib/motion";
+import type { PageKey } from "../../routes/paths";
 import { useLinks } from "../../routes/use-links";
 import { UpArrowIcon } from "./nav-icons";
 import { SOCIAL_ICONS } from "./social-icons";
@@ -35,15 +36,14 @@ export function Footer() {
   /**
    * The three columns, with anything that has nowhere to go left out.
    *
-   * The legal pages do not exist yet, so that column currently has no links
-   * and is not drawn at all — a heading over nothing is worse than one less
-   * column, and a link that goes nowhere is worse than both. The list is kept
-   * in config/site.ts: give one of them a path and it appears here, in both
-   * languages, with no change to this file.
+   * The legal column is drawn from config/site.ts, and only for the pages
+   * that exist — a heading over nothing is worse than one less column, and a
+   * link that goes nowhere is worse than both. `to` puts the language in, so
+   * the footer on the Arabic site points at the Arabic policies.
    */
   const legal = LEGAL_LINKS.filter(
-    (link): link is { key: typeof link.key; href: string } => link.href !== null,
-  ).map((link) => ({ key: link.key, label: f.legal[link.key], to: link.href }));
+    (link): link is { key: typeof link.key; page: PageKey } => link.page !== null,
+  ).map((link) => ({ key: link.key, label: f.legal[link.key], to: to(link.page) }));
 
   const columns: Column[] = [
     {

@@ -30,6 +30,14 @@ import {
   useFakeMailer,
   VALID_PASSWORD,
 } from "./setup/helpers.js";
+import { wordsFor } from "../src/lib/mail/mail-words.js";
+
+/*
+ * The owner's notices are Arabic now — the new design, which the owner
+ * reads. Named through `wordsFor` rather than retyped here, so the sentence
+ * lives in one file and a reworded notice is a change in one place.
+ */
+const OWNER_WORDS = wordsFor("ar");
 
 beforeEach(async () => {
   await resetDatabase();
@@ -320,10 +328,10 @@ describe("the new-device email", () => {
 
     expect(mail.sent).toHaveLength(1);
     expect(mail.to(owner.user.email)).toHaveLength(1);
-    expect(mail.last()?.subject).toBe("New sign-in to your dashboard");
+    expect(mail.last()?.subject).toBe(OWNER_WORDS.newDevice.subject);
     expect(mail.last()?.text).toContain("UTC");
     // What happened, and what to do about it — not a link that dismisses it.
-    expect(mail.last()?.text).toContain("change your dashboard password");
+    expect(mail.last()?.text).toContain("غيّر كلمة سر لوحة التحكم");
   });
 
   it("says nothing the second time that browser signs in", async () => {

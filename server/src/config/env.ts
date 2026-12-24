@@ -271,7 +271,78 @@ function checkSmtp(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx): void {
   }
 }
 
-const parsed = envSchema.superRefine(checkSmtp).safeParse(process.env);
+/**
+ * The values .env.example ships, which are examples and not secrets.
+ *
+ * `cp .env.example .env` is the first step in the README, and a .env made
+ * that way starts out holding every one of these. Most are harmless to run a
+ * laptop on and catastrophic to run a business on: JWT_SECRET is the key that
+ * signs every session, and a server deployed with this one in it can have
+ * anybody's session forged by anybody who has read this repository — which is
+ * everybody.
+ *
+ * Several of them already fail their own checks, which is a kind of luck
+ * rather than a design: TOTP_ENC_KEY's placeholder happens not to be 32 bytes
+ * of base64, and VIDEO_ENC_KEY ships empty. These are the ones that are
+ * well-formed enough to start a server.
+ *
+ * Kept in step with the file by `tests/env.placeholders.test.ts`, which reads
+ * .env.example and insists that every value in it is refused — so a
+ * placeholder added or reworded later cannot quietly become allowed.
+ */
+const PLACEHOLDERS: Partial<Record<keyof z.infer<typeof envSchema>, string>> = {
+  OWNER_EMAIL: "owner@example.com",
+  JWT_SECRET: "replace-me-with-openssl-rand-base64-48-output-at-least-32-bytes",
+  GOOGLE_CLIENT_ID: "your-client-id.apps.googleusercontent.com",
+  TOTP_ENC_KEY: "replace-me-with-openssl-rand-base64-32-output",
+  SMTP_PASS: "your-16-character-app-password",
+};
+
+/**
+ * In production, a placeholder is a missing value.
+ *
+ * Only in production. A developer copies .env.example, sets OWNER_EMAIL and
+ * DATABASE_URL, and gets on with it — refusing to start on a laptop because
+ * the Google client ID is the example one would make the project harder to
+ * pick up and protect nothing. What is dangerous is a *deployment* carrying
+ * them, where every one of them is public knowledge.
+ *
+ * **The value is never printed, in either case.** The variable's name is
+ * enough to act on, and a server that logs its own secrets on the way down
+ * has leaked them to wherever the logs go — which, for the one case where
+ * this fires and the value is *not* the known placeholder, could be a real
+ * secret that merely resembles one.
+ */
+function checkPlaceholders(env: z.infer<typeof envSchema>, ctx: z.RefinementCtx): void {
+  if (env.NODE_ENV !== "production") return;
+
+  for (const [key, placeholder] of Object.entries(PLACEHOLDERS)) {
+    const value = env[key as keyof typeof env];
+    if (typeof value !== "string") continue;
+
+    if (value.trim() === placeholder) {
+      ctx.addIssue({
+        code: "custom",
+        path: [key],
+        message:
+          "is still the example value from .env.example. Set a real one before starting in production.",
+      });
+    }
+  }
+}
+
+/**
+ * The schema and both cross-field rules, as one check.
+ *
+ * Exported so the rules can be asked questions without starting a server:
+ * this module reads `process.env` once, at import, and exits the process if
+ * it does not like what it finds, which is right for a server and impossible
+ * to test. `tests/env.placeholders.test.ts` puts an environment in here
+ * instead.
+ */
+export const environmentSchema = envSchema.superRefine(checkSmtp).superRefine(checkPlaceholders);
+
+const parsed = environmentSchema.safeParse(process.env);
 
 if (!parsed.success) {
   const issues = parsed.error.issues

@@ -10,6 +10,7 @@
 
 import { PaymentStatus, Prisma, type Coupon } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
+import { endOfCairoDay } from "../../../lib/time/cairo.js";
 import { AppError } from "../../../utils/app-error.js";
 import {
   couponUsable,
@@ -324,9 +325,15 @@ export function normalizeCode(code: string): string {
  * A coupon that "ends on 31 January" has to work all through the 31st for the
  * student holding it, who is in Cairo — not until midnight UTC, which is 2am
  * on the 1st there, nor until midnight on the server, which is wherever the
- * server happens to be. Cairo is UTC+2, and has not observed summer time
- * since 2023; the offset is applied explicitly rather than trusting the
- * machine's own zone, which in a container is usually UTC.
+ * server happens to be.
+ *
+ * The offset used to be written in here as a flat two hours, on the grounds
+ * that Egypt had not observed summer time since 2023. It was reinstated in
+ * 2023, and is kept from the last Friday of April to the last Thursday of
+ * October — so for six months of the year every coupon went on working for
+ * an hour into the next day. It now comes from the Africa/Cairo zone data,
+ * where the answer is maintained by people who follow these decisions; see
+ * lib/time/cairo.ts.
  */
 export function endOfDayInCairo(day: string | null): Date | null {
   if (day === null || day.trim() === "") return null;
@@ -336,8 +343,6 @@ export function endOfDayInCairo(day: string | null): Date | null {
     throw new AppError(422, "VALIDATION_FAILED", "A last day looks like 2027-01-31.");
   }
 
-  // 23:59:59.999 Cairo is 21:59:59.999 UTC the same day.
   const [, year, month, date] = match;
-  const end = Date.UTC(Number(year), Number(month) - 1, Number(date), 21, 59, 59, 999);
-  return new Date(end);
+  return endOfCairoDay(Number(year), Number(month), Number(date));
 }

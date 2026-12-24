@@ -16,6 +16,8 @@ import type { devices } from "./en/devices";
 import type { errors } from "./en/errors";
 import type { course } from "./en/course";
 import type { learn } from "./en/learn";
+import type { policies } from "./en/policies";
+import type { notFound } from "./en/notFound";
 
 export type CommonDict = typeof common;
 export type NavDict = typeof nav;
@@ -24,6 +26,8 @@ export type DevicesDict = typeof devices;
 export type ErrorsDict = typeof errors;
 export type CourseDict = typeof course;
 export type LearnDict = typeof learn;
+export type PoliciesDict = typeof policies;
+export type NotFoundDict = typeof notFound;
 
 export type Dictionary = {
   common: CommonDict;
@@ -33,4 +37,6 @@ export type Dictionary = {
   errors: ErrorsDict;
   course: CourseDict;
   learn: LearnDict;
+  policies: PoliciesDict;
+  notFound: NotFoundDict;
 };

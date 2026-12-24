@@ -48,6 +48,10 @@ export const quote: RequestHandler = async (req, res) => {
     listPriceCents: answer.listPriceCents,
     discountCents: answer.discountCents,
     payCents: answer.payCents,
+    // False while the owner has not set a price. The page draws no figures
+    // and no button in that state; this says so rather than leaving it to be
+    // inferred from a zero.
+    payable: answer.payable,
     couponApplied: answer.couponApplied,
     couponCode: answer.couponCode,
     pounds: answer.payCents / PIASTRES_PER_POUND,

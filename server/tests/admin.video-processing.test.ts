@@ -20,7 +20,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { open as unseal } from "../src/lib/secret-box.js";
+import { openVideoKey, VIDEO_SEAL_VERSION } from "../src/lib/video-key.js";
 import { prepareStorage } from "../src/lib/storage/storage.js";
 import { videoStorage } from "../src/lib/video/video-storage.js";
 import { checkVideoTools, runTool } from "../src/lib/video/video-tools.js";
@@ -330,10 +330,12 @@ describe.runIf(haveTools)("a video, end to end", () => {
     expect(published.filter((name) => String(name).endsWith(".key"))).toEqual([]);
     expect(published.filter((name) => String(name).includes("key_info"))).toEqual([]);
 
-    // The key is in the database, sealed — not in the clear.
+    /* The key is in the database, sealed — not in the clear, and sealed
+       with VIDEO_ENC_KEY rather than with the owner's TOTP key, which is
+       what the `vk1` marker says. See lib/video-key.ts. */
     expect(asset.videoKeySealed).not.toBeNull();
-    expect(asset.videoKeySealed?.startsWith("v1.")).toBe(true);
-    expect(Buffer.from(unseal(asset.videoKeySealed!), "base64")).toHaveLength(16);
+    expect(asset.videoKeySealed?.startsWith(`${VIDEO_SEAL_VERSION}.`)).toBe(true);
+    expect(Buffer.from(openVideoKey(asset.videoKeySealed!), "base64")).toHaveLength(16);
   });
 
   it("serves the playlist, the segments and the key to the owner", async () => {

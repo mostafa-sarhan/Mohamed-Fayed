@@ -1,4 +1,4 @@
-import { UserStatus, type User } from "@prisma/client";
+import { UserStatus } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
 import { writeAuditLog, type RequestOrigin } from "../../../lib/audit.js";
 import type { Device } from "../../../lib/auth/device.js";
@@ -48,9 +48,15 @@ export async function listDevices(userId: string, currentSessionId: string): Pro
   }));
 }
 
-/** Throws when the account is still inside its seven-day cooldown. */
-function assertOutOfCooldown(user: User): void {
-  const retryAt = cooldownEndsAt(user.lastDeviceRemovalAt);
+/**
+ * Throws when the account is still inside its seven-day cooldown.
+ *
+ * Takes the one field rather than a `User`, so it can be given a row read
+ * inside a transaction — which, for `removeDevice`, is the only reading of
+ * it that means anything.
+ */
+function assertOutOfCooldown(account: { lastDeviceRemovalAt: Date | null }): void {
+  const retryAt = cooldownEndsAt(account.lastDeviceRemovalAt);
   if (retryAt) throw deviceCooldownError(retryAt);
 }
 
@@ -71,54 +77,84 @@ export async function removeDevice(
     throw new AppError(400, "USE_LOGOUT", "Sign out to end the session on this device.");
   }
 
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) throw deviceNotFound();
-
-  const target = await prisma.session.findFirst({
-    where: { ...activeSessions(userId), id: sessionId },
-  });
-  if (!target) throw deviceNotFound();
+  let removedLabel = "";
 
   try {
-    assertOutOfCooldown(user);
+    await prisma.$transaction(async (tx) => {
+      /*
+       * The student's own row, locked, before anything is read from it.
+       *
+       * The cooldown used to be checked out here, before the transaction
+       * opened, and that is exactly as strong as no cooldown at all when two
+       * requests arrive together: both read the same `lastDeviceRemovalAt`,
+       * both found it clear, and both went on to revoke a *different*
+       * device, so one allowance paid for two removals. The second request
+       * now waits at this line until the first has committed, and then reads
+       * what the first wrote.
+       *
+       * `FOR UPDATE` on the user rather than on the sessions, because the
+       * allowance belongs to the account: the two requests are not fighting
+       * over one row, they are spending one week's change twice. It is the
+       * same lock, on the same row, that `resolveDeviceLimit` below takes
+       * for the same reason.
+       */
+      const locked = await tx.$queryRaw<{ lastDeviceRemovalAt: Date | null }[]>`
+        SELECT "lastDeviceRemovalAt" FROM "User" WHERE id = ${userId} FOR UPDATE
+      `;
+      const row = locked[0];
+      if (!row) throw deviceNotFound();
+
+      assertOutOfCooldown(row);
+
+      const target = await tx.session.findFirst({
+        where: { ...activeSessions(userId), id: sessionId },
+      });
+      if (!target) throw deviceNotFound();
+      removedLabel = target.deviceLabel;
+
+      const revoked = await tx.session.updateMany({
+        where: { ...activeSessions(userId), id: sessionId },
+        data: { revokedAt: new Date(), revokeReason: "device_removed" },
+      });
+      // Someone else got there first between the read and the write.
+      if (revoked.count === 0) throw deviceNotFound();
+
+      await tx.user.update({
+        where: { id: userId },
+        data: { lastDeviceRemovalAt: new Date() },
+      });
+    });
   } catch (error) {
-    await recordDeviceAttempt({
-      userId,
-      device: context.device,
-      origin: context.origin,
-      outcome: "COOLDOWN",
-    });
-    await writeAuditLog({
-      action: "auth.device_cooldown",
-      actorId: userId,
-      targetType: "Session",
-      targetId: sessionId,
-      meta: { deviceLabel: context.device.label },
-      origin: context.origin,
-    });
+    /*
+     * The refusal is recorded out here, after the transaction has rolled
+     * back, which is the only place it can be: a row written inside would go
+     * back with it. Same arrangement as `recordDeviceAttempt`'s own note.
+     */
+    if (error instanceof AppError && error.code === "DEVICE_COOLDOWN") {
+      await recordDeviceAttempt({
+        userId,
+        device: context.device,
+        origin: context.origin,
+        outcome: "COOLDOWN",
+      });
+      await writeAuditLog({
+        action: "auth.device_cooldown",
+        actorId: userId,
+        targetType: "Session",
+        targetId: sessionId,
+        meta: { deviceLabel: context.device.label },
+        origin: context.origin,
+      });
+    }
     throw error;
   }
-
-  await prisma.$transaction(async (tx) => {
-    const revoked = await tx.session.updateMany({
-      where: { ...activeSessions(userId), id: sessionId },
-      data: { revokedAt: new Date(), revokeReason: "device_removed" },
-    });
-    // Someone else got there first between the read and the write.
-    if (revoked.count === 0) throw deviceNotFound();
-
-    await tx.user.update({
-      where: { id: userId },
-      data: { lastDeviceRemovalAt: new Date() },
-    });
-  });
 
   await writeAuditLog({
     action: "auth.device_removed",
     actorId: userId,
     targetType: "Session",
     targetId: sessionId,
-    meta: { deviceLabel: target.deviceLabel, via: "device_list" },
+    meta: { deviceLabel: removedLabel, via: "device_list" },
     origin: context.origin,
   });
 }

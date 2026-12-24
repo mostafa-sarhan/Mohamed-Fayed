@@ -22,6 +22,14 @@ import {
   totpCode,
   useFakeMailer,
 } from "./setup/helpers.js";
+import { wordsFor } from "../src/lib/mail/mail-words.js";
+
+/*
+ * The owner's notices are Arabic now — the new design, which the owner
+ * reads. Named through `wordsFor` rather than retyped here, so the sentence
+ * lives in one file and a reworded notice is a change in one place.
+ */
+const OWNER_WORDS = wordsFor("ar");
 
 const NEW_PASSWORD = "a replacement dashboard password";
 
@@ -194,7 +202,7 @@ describe("changing the password", () => {
     await settleEmail();
 
     expect(res.status).toBe(200);
-    expect(mail.last()?.subject).toBe("Your dashboard password was changed");
+    expect(mail.last()?.subject).toBe(OWNER_WORDS.passwordChanged.subject);
     expect(mail.last()?.to).toBe(owner.user.email);
     expect(JSON.stringify(mail.sent)).not.toContain(NEW_PASSWORD);
   });

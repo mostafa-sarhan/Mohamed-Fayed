@@ -37,6 +37,23 @@ const NO_OFFER: CourseMoney = {
 
 const pounds = (value: number) => value * PIASTRES_PER_POUND;
 
+/** A coupon that is nothing but its discount: on, in date, unlimited. */
+const percent = (off: number): CouponTerms => ({
+  percentOff: off,
+  amountCents: null,
+  maxUses: null,
+  endsAt: null,
+  isActive: true,
+});
+
+const amount = (off: number): CouponTerms => ({
+  percentOff: null,
+  amountCents: off,
+  maxUses: null,
+  endsAt: null,
+  isActive: true,
+});
+
 describe("the price today", () => {
   it("is the launch price while places are left", () => {
     const offer = offerNow(LAUNCH, 12);
@@ -191,21 +208,6 @@ describe("whether a coupon may be used", () => {
 });
 
 describe("what a coupon takes off", () => {
-  const percent = (off: number): CouponTerms => ({
-    percentOff: off,
-    amountCents: null,
-    maxUses: null,
-    endsAt: null,
-    isActive: true,
-  });
-  const amount = (off: number): CouponTerms => ({
-    percentOff: null,
-    amountCents: off,
-    maxUses: null,
-    endsAt: null,
-    isActive: true,
-  });
-
   it("comes off the current price, not the full one", () => {
     // 10% off the EGP 4,000 being charged today, not off the 6,000 nobody is
     // paying — which would charge the launch buyer more than a stranger.
@@ -269,6 +271,60 @@ describe("what a coupon takes off", () => {
     const quote = quoteWithout(pounds(4000));
     expect(quote.payCents).toBe(pounds(4000));
     expect(quote.discountCents).toBe(0);
+  });
+});
+
+/**
+ * No price set at all.
+ *
+ * The owner starts with the price at zero and fills it in later, and until
+ * then there is nothing to sell. A coupon applied to nothing used to produce
+ * a price of one pound and a discount of minus one pound — the floor that
+ * stops a 100% coupon giving the course away was being applied to a course
+ * that had no price to discount, so the page offered to sell it for a pound
+ * and the bill showed a discount that added to the total.
+ */
+describe("a course with no price", () => {
+  it("cannot be paid for, with a coupon or without one", () => {
+    expect(quoteWithout(0).payable).toBe(false);
+    expect(quoteWith(0, percent(10)).payable).toBe(false);
+    expect(quoteWith(0, amount(pounds(500))).payable).toBe(false);
+  });
+
+  it("costs nothing rather than one pound", () => {
+    expect(quoteWithout(0).payCents).toBe(0);
+    expect(quoteWith(0, percent(10)).payCents).toBe(0);
+    expect(quoteWith(0, amount(pounds(500))).payCents).toBe(0);
+  });
+
+  it("takes nothing off nothing", () => {
+    expect(quoteWith(0, percent(10)).discountCents).toBe(0);
+    expect(quoteWith(0, amount(pounds(500))).discountCents).toBe(0);
+  });
+});
+
+describe("a discount that is never below zero", () => {
+  /**
+   * The floor is a floor, not a markup. A price under a pound cannot be
+   * rounded *up* to one: that charges more than the price on the page.
+   */
+  it("never charges more than the price it is discounting", () => {
+    for (const price of [1, 25, 50, 99, 100, 101, 150]) {
+      for (const coupon of [percent(10), percent(99), amount(pounds(500))]) {
+        const quote = quoteWith(price, coupon);
+
+        expect(quote.payCents).toBeLessThanOrEqual(quote.listPriceCents);
+        expect(quote.discountCents).toBeGreaterThanOrEqual(0);
+        expect(quote.listPriceCents - quote.discountCents).toBe(quote.payCents);
+      }
+    }
+  });
+
+  it("is still a price somebody can pay, once there is a price", () => {
+    // The floor still does its job wherever there is a pound to floor to.
+    expect(quoteWith(pounds(4000), percent(99)).payCents).toBe(pounds(40));
+    expect(quoteWith(pounds(4000), amount(pounds(99_999))).payCents).toBe(pounds(1));
+    expect(quoteWith(pounds(4000), amount(pounds(99_999))).payable).toBe(true);
   });
 });
 

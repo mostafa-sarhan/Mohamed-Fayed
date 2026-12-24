@@ -49,6 +49,15 @@ function whatsAppHref(number: string | null): string | null {
   return digits === "" ? null : `https://wa.me/${digits}`;
 }
 
+/**
+ * A setting the owner has cleared comes back as "" rather than null, and an
+ * empty string would draw a label with a blank beside it.
+ */
+function blankToNull(value: string | null | undefined): string | null {
+  const trimmed = (value ?? "").trim();
+  return trimmed === "" ? null : trimmed;
+}
+
 /** What the owner has saved, read once and shared by everything below. */
 function useSettings(): SavedSettings | null {
   const [settings, setSettings] = useState<SavedSettings | null>(null);
@@ -140,4 +149,39 @@ export function useSocialLinks(): ContactLink[] {
  */
 export function useWhatsAppHref(): string | null {
   return whatsAppHref(useSettings()?.whatsappNumber ?? null);
+}
+
+/**
+ * The same two details, printed rather than drawn as an icon: the contact
+ * block under every policy.
+ *
+ * It is here, beside the footer's row, because the rules for turning a
+ * setting into a link belong in one place. The policy block used to build
+ * both links itself — the digits of the number, and a `mailto:` from
+ * whatever was saved — which quietly undid the one check `mailHref` exists
+ * for: an address with a newline in it ends the header and starts another,
+ * and that is how a draft gains a Bcc nobody typed.
+ *
+ * The text and the link are separate on purpose. What is printed is what the
+ * owner wrote, so a number saved in a shape `wa.me` cannot take is still
+ * shown and still readable — it simply has no button beside it.
+ */
+export type ContactDetails = {
+  whatsappNumber: string | null;
+  whatsappHref: string | null;
+  supportEmail: string | null;
+  emailHref: string | null;
+};
+
+export function useContactDetails(): ContactDetails {
+  const settings = useSettings();
+  const number = blankToNull(settings?.whatsappNumber);
+  const email = blankToNull(settings?.supportEmail);
+
+  return {
+    whatsappNumber: number,
+    whatsappHref: whatsAppHref(number),
+    supportEmail: email,
+    emailHref: mailHref(email),
+  };
 }

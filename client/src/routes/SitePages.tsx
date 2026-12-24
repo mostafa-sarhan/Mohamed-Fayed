@@ -11,13 +11,17 @@ import { DeviceLimitPage } from "../pages/DeviceLimitPage";
 import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { HomePage } from "../pages/HomePage";
 import { LearnPage } from "../pages/LearnPage";
+import { NotFoundPage } from "../pages/NotFoundPage";
 import { LessonPage } from "../pages/LessonPage";
+import { PrivacyPage } from "../pages/PrivacyPage";
+import { RefundPage } from "../pages/RefundPage";
 import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { SignInPage } from "../pages/SignInPage";
 import { SignUpPage } from "../pages/SignUpPage";
+import { TermsPage } from "../pages/TermsPage";
 import { VerifyEmailPage } from "../pages/VerifyEmailPage";
 import { PAGES, RETIRED_PAGES } from "./paths";
-import { LangHomeRedirect, RetiredPage } from "./redirects";
+import { RetiredPage } from "./redirects";
 
 /**
  * Every public and student page, inside whichever language is in the address.
@@ -58,6 +62,15 @@ export function SitePages({ open }: { open: boolean }) {
          * already applied still applied.
          */}
         <Route path={PAGES.course} element={<CoursePage />} />
+
+        {/*
+         * The three policies: public, no guard, and inside the ordinary site
+         * chrome. Nothing on them is about an account, and somebody deciding
+         * whether to buy has to be able to read them without one.
+         */}
+        <Route path={PAGES.refund} element={<RefundPage />} />
+        <Route path={PAGES.terms} element={<TermsPage />} />
+        <Route path={PAGES.privacy} element={<PrivacyPage />} />
       </Route>
 
       {/**
@@ -142,9 +155,20 @@ export function SitePages({ open }: { open: boolean }) {
           there rather than shipped. */}
       {IS_DEV && <Route path={PAGES.comingSoon} element={<ComingSoon />} />}
 
-      {/* An address that is not a page, inside a language, is that language's
-          home page — not the other language's, and not a bare "/". */}
-      <Route path="*" element={<LangHomeRedirect />} />
+      {/*
+       * An address that is not a page, inside a language that is.
+       *
+       * It says so, at the address that was asked for, in that language —
+       * rather than redirecting to the home page, which used to happen and
+       * looked exactly like the site working. A rotted link, a typo and a
+       * page that was renamed are three different problems and the address
+       * bar is the only thing that tells them apart.
+       *
+       * Last in the table, so it is reached only when no real page matched:
+       * a route that exists is matched by the router before this one, and a
+       * page still loading its own data is already mounted by then.
+       */}
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

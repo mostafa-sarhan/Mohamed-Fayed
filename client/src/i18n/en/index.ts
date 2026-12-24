@@ -5,5 +5,17 @@ import { devices } from "./devices";
 import { errors } from "./errors";
 import { course } from "./course";
 import { learn } from "./learn";
+import { policies } from "./policies";
+import { notFound } from "./notFound";
 
-export const en = { common, nav, auth, devices, errors, course, learn };
+export const en = {
+  common,
+  nav,
+  auth,
+  devices,
+  errors,
+  course,
+  learn,
+  policies,
+  notFound,
+};

@@ -99,10 +99,26 @@ export type CouponRefusal = "unusable";
 export type Quote = {
   /** What the price would have been without the coupon. */
   listPriceCents: number;
-  /** What the coupon takes off, in piastres. */
+  /** What the coupon takes off, in piastres. Never below zero. */
   discountCents: number;
-  /** What the student pays, in piastres. Always above zero. */
+  /**
+   * What the student pays, in piastres.
+   *
+   * Above zero whenever there is a price at all, and never more than
+   * `listPriceCents`. Zero means the course has no price set, which is not a
+   * price of nothing — see `payable`.
+   */
   payCents: number;
+  /**
+   * Whether this quote is something a student can actually be charged.
+   *
+   * False while the owner has not set a price. The two have to be told
+   * apart: a course with no price is not a free course, and a quote that
+   * cannot be paid must never reach a till. The page already draws nothing
+   * in that state; this is the same fact said where the money is worked out,
+   * so a payment route added later cannot miss it.
+   */
+  payable: boolean;
 };
 
 /**
@@ -148,9 +164,15 @@ export function couponUsable(
  *    price with piastres in it is a price nobody can hand over in cash.
  *    Rounding is on the amount payable, not on the discount, so the figure a
  *    student is shown is exactly the figure they pay.
- * 3. **The result is above zero.** A 100% coupon, or an amount larger than
- *    the price, would otherwise create a free enrolment that looks like a
- *    purchase. The floor is one pound.
+ * 3. **The result is above zero, and never above the list price.** A 100%
+ *    coupon, or an amount larger than the price, would otherwise create a
+ *    free enrolment that looks like a purchase, so the floor is one pound —
+ *    but a floor is not a markup. With no price set the floor used to raise
+ *    nothing to one pound and hand back a discount of minus one pound: the
+ *    page offered to sell a course that had no price for a pound, and showed
+ *    a discount that added to the total. So the floor cannot lift a price
+ *    above the price it is discounting, and a course with no price produces
+ *    a quote that says plainly it cannot be paid.
  */
 export function quoteWith(currentPriceCents: number, coupon: CouponTerms): Quote {
   const list = whole(currentPriceCents);
@@ -161,15 +183,22 @@ export function quoteWith(currentPriceCents: number, coupon: CouponTerms): Quote
       : whole(coupon.amountCents ?? 0);
 
   const beforeRounding = Math.max(0, list - Math.max(0, off));
-  const pay = Math.max(PIASTRES_PER_POUND, toWholePounds(beforeRounding));
+  // The floor, and then the ceiling: never below a pound, never above what
+  // is being discounted. With `list` at zero both collapse to zero.
+  const pay = Math.min(list, Math.max(PIASTRES_PER_POUND, toWholePounds(beforeRounding)));
 
-  return { listPriceCents: list, discountCents: list - pay, payCents: pay };
+  return {
+    listPriceCents: list,
+    discountCents: list - pay,
+    payCents: pay,
+    payable: pay > 0,
+  };
 }
 
 /** The price with no coupon: the same shape, so one type travels everywhere. */
 export function quoteWithout(currentPriceCents: number): Quote {
   const list = whole(currentPriceCents);
-  return { listPriceCents: list, discountCents: 0, payCents: list };
+  return { listPriceCents: list, discountCents: 0, payCents: list, payable: list > 0 };
 }
 
 /* -- the arithmetic -------------------------------------------------------- */

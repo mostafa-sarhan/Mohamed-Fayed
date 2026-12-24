@@ -192,8 +192,10 @@ export function SignUpPage() {
         </AuthAction>
 
         <p className="mt-4 text-center text-[12.5px] leading-[1.5] text-muted">
-          {t.auth.signUp.termsLead} <LegalName>{t.auth.signUp.terms}</LegalName>{" "}
-          {t.auth.signUp.termsAnd} <LegalName>{t.auth.signUp.privacy}</LegalName>
+          {t.auth.signUp.termsLead}{" "}
+          <LegalLink to={to("terms")}>{t.auth.signUp.terms}</LegalLink>{" "}
+          {t.auth.signUp.termsAnd}{" "}
+          <LegalLink to={to("privacy")}>{t.auth.signUp.privacy}</LegalLink>
           {t.auth.signUp.termsTail}
         </p>
       </form>
@@ -209,14 +211,28 @@ export function SignUpPage() {
 }
 
 /**
- * The terms and the privacy policy, named but not linked.
+ * The terms and the privacy policy, on the line that says what is being
+ * agreed to.
  *
- * Neither page exists yet. A link to a page that is not there would be worse
- * than none at all on this line in particular: it is the line somebody reads
- * when they want to know what they are agreeing to. They are named in
- * emphasis so the sentence still reads, and become links in the stage that
- * writes the two pages — see config/site.ts, which already holds their slots.
+ * **A new tab, deliberately.** This line sits under a half-filled form, and
+ * somebody who presses it is not leaving — they are checking one thing and
+ * coming back. Navigating in place would unmount the form and lose the
+ * address and password already typed, and the back button would bring them
+ * to an empty one. A plain `<a target="_blank">` rather than a router link
+ * for the same reason: a new tab is a new document, and the router has no
+ * part in it.
+ *
+ * `rel="noreferrer noopener"`, as everywhere else that opens a tab here.
  */
-function LegalName({ children }: { children: string }) {
-  return <span className="font-medium text-ink">{children}</span>;
+function LegalLink({ to, children }: { to: string; children: string }) {
+  return (
+    <a
+      href={to}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="font-medium text-ink underline underline-offset-2"
+    >
+      {children}
+    </a>
+  );
 }

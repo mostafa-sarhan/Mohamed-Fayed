@@ -34,6 +34,14 @@ import {
   updateJar,
   useFakeMailer,
 } from "./setup/helpers.js";
+import { wordsFor } from "../src/lib/mail/mail-words.js";
+
+/*
+ * The owner's notices are Arabic now — the new design, which the owner
+ * reads. Named through `wordsFor` rather than retyped here, so the sentence
+ * lives in one file and a reworded notice is a change in one place.
+ */
+const OWNER_WORDS = wordsFor("ar");
 
 beforeEach(async () => {
   await resetDatabase();
@@ -256,20 +264,20 @@ describe("five wrong codes at the door", () => {
 
     await burnAChallenge();
 
-    const warnings = mailer.sent.filter((mail) => /guessing/i.test(mail.subject));
+    const warnings = mailer.sent.filter((mail) => mail.subject === OWNER_WORDS.codeGuessing.subject);
     expect(warnings).toHaveLength(1);
     const warning = warnings[0]!;
     expect(warning.to).toBe(owner.user.email);
     // It says the one thing the owner can act on.
-    expect(warning.text).toMatch(/change your dashboard password/i);
+    expect(warning.text).toContain("غيّر كلمة سر لوحة التحكم");
     // Nothing a reader could use.
     expect(warning.text).not.toContain(owner.secret);
 
     // A second challenge burnt straight away is the same attack, and the
     // owner has already been told.
-    const before = mailer.sent.filter((mail) => /guessing/i.test(mail.subject)).length;
+    const before = mailer.sent.filter((mail) => mail.subject === OWNER_WORDS.codeGuessing.subject).length;
     await burnAChallenge();
-    expect(mailer.sent.filter((mail) => /guessing/i.test(mail.subject))).toHaveLength(before);
+    expect(mailer.sent.filter((mail) => mail.subject === OWNER_WORDS.codeGuessing.subject)).toHaveLength(before);
   });
 });
 
@@ -294,7 +302,7 @@ describe("the owner hears about changes to the account", () => {
 
     await settleEmail();
 
-    const notice = mailer.sent.find((mail) => /authenticator|app/i.test(mail.subject));
+    const notice = mailer.sent.find((mail) => mail.subject === OWNER_WORDS.totpRotated.subject);
     expect(notice).toBeDefined();
     expect(notice!.to).toBe(owner.user.email);
     // No secret, in any form it was offered in.
@@ -314,7 +322,7 @@ describe("the owner hears about changes to the account", () => {
 
     await settleEmail();
 
-    const notice = mailer.sent.find((mail) => /recovery/i.test(mail.subject));
+    const notice = mailer.sent.find((mail) => mail.subject === OWNER_WORDS.recoveryCodes.subject);
     expect(notice).toBeDefined();
     const codes = recoveryCodesOf(res);
     for (const code of codes) {
@@ -339,7 +347,7 @@ describe("the owner hears about changes to the account", () => {
 
     await settleEmail();
 
-    const notice = mailer.sent.find((mail) => /recovery/i.test(mail.subject));
+    const notice = mailer.sent.find((mail) => mail.subject === OWNER_WORDS.recoveryCodeUsed.subject);
     expect(notice).toBeDefined();
     expect(notice!.to).toBe(owner.user.email);
     expect(notice!.text).not.toContain(used);
@@ -776,7 +784,7 @@ describe("five wrong codes arriving together", () => {
     expect(rows).toHaveLength(1);
 
     const warnings = mailer.to(owner.user.email).filter((message) =>
-      /code|رمز/i.test(message.subject),
+      message.subject === OWNER_WORDS.codeLock.subject,
     );
     expect(warnings.length).toBeLessThanOrEqual(1);
   });

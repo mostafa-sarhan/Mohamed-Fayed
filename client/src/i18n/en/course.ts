@@ -146,6 +146,15 @@ export const course = {
     /** It worked a moment ago and does not now — used up, or switched off. */
     stopped: "That code has stopped working, so the price is back to normal.",
     trouble: "We could not check that code. Try again.",
+    /**
+     * The price moved between opening the page and pressing the button, so
+     * that press bought nothing.
+     *
+     * Said where the button is rather than in the coupon box, because it is
+     * about the press and not about the code — the owner can change the
+     * price too. The next press pays the figure now on the page.
+     */
+    priceChanged: "The price has changed. Check it and press again.",
 
     includes: [
       "All recorded modules",

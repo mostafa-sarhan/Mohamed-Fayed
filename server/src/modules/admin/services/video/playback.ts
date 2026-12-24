@@ -4,6 +4,7 @@
 
 import { AssetStatus } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
+import { openVideoKey } from "../../../../lib/video-key.js";
 import { lessonNotFound, noVideo } from "./rules.js";
 
 /* -- playback -------------------------------------------------------------- */
@@ -35,6 +36,8 @@ export async function playableVideo(lessonId: string): Promise<PlayableVideo> {
     throw noVideo();
   }
 
-  const { open } = await import("../../../../lib/secret-box.js");
-  return { prefix: asset.storageKey, key: Buffer.from(open(asset.videoKeySealed), "base64") };
+  return {
+    prefix: asset.storageKey,
+    key: Buffer.from(openVideoKey(asset.videoKeySealed), "base64"),
+  };
 }

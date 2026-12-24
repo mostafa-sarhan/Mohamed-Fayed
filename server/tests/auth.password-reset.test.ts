@@ -22,6 +22,7 @@ import {
   userOf,
   VALID_PASSWORD,
 } from "./setup/helpers.js";
+import { resetPasswordSubject } from "../src/lib/mail/mail-templates.js";
 
 const NEW_PASSWORD = "a brand new passphrase";
 
@@ -64,8 +65,8 @@ describe("POST /api/auth/forgot-password", () => {
     // Only one of them was written to.
     expect(mail.sent).toHaveLength(1);
     expect(mail.last()?.to).toBe("sara@example.com");
-    expect(mail.last()?.subject).toBe("Reset your password");
-    expect(mail.link().startsWith(`${env.CLIENT_ORIGIN}/reset-password?token=`)).toBe(true);
+    expect(mail.last()?.subject).toBe(resetPasswordSubject("ar"));
+    expect(mail.link().startsWith(`${env.CLIENT_ORIGIN}/ar/reset-password?token=`)).toBe(true);
   });
 
   it("answers before it has done any of the work, so every address costs the same", async () => {

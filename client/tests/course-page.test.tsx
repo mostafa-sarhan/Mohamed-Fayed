@@ -117,6 +117,22 @@ function mockApi({
   );
 }
 
+/**
+ * `window.open`, stubbed.
+ *
+ * It returns a window rather than null, because the page falls back to
+ * navigating this tab when a pop-up is refused and jsdom cannot navigate.
+ * What matters to these tests is whether it was called at all.
+ */
+function openStub() {
+  const opened = vi.fn((address: string) => {
+    void address;
+    return {} as Window;
+  });
+  vi.stubGlobal("open", opened);
+  return opened;
+}
+
 /** Prints where the page sent somebody, hash and all. */
 function Address() {
   const { pathname, search, hash } = useLocation();
@@ -432,6 +448,77 @@ describe("the discount code", () => {
     expect(
       await screen.findByText("That code has stopped working, so the price is back to normal."),
     ).toBeVisible();
+  });
+
+  /**
+   * The press that finds out the price has changed must not also pay it.
+   *
+   * The check before paying was being read wrongly: the answer came back,
+   * and the page then asked its *own* state whether the code had stopped —
+   * state from the render the press began in, which still said the coupon
+   * was fine. So the message appeared and the payment went ahead in the same
+   * press, at a figure nobody had agreed to. The decision is now taken from
+   * the answer itself, against the figure that was on the page.
+   */
+  it("pays nothing on the press that discovers the price has changed", async () => {
+    const opened = openStub();
+    mockApi({ user: USER, quotes: [NO_COUPON, WITH_COUPON, REFUSED, REFUSED] });
+    const user = userEvent.setup();
+    renderCourse("en");
+
+    await user.type(await screen.findByLabelText("Discount code"), "FAYED10");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Code applied.");
+    expect(await screen.findByRole("img", { name: "Total: EGP 3,600" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Continue on WhatsApp/ }));
+
+    // Nothing was opened, and the page now shows what it would really cost.
+    expect(opened).not.toHaveBeenCalled();
+    expect(await screen.findByRole("img", { name: "Total: EGP 4,000" })).toBeInTheDocument();
+    expect(screen.getByText("The price has changed. Check it and press again.")).toBeVisible();
+  });
+
+  it("goes through on the second press, at the price now on the page", async () => {
+    const opened = openStub();
+    mockApi({ user: USER, quotes: [NO_COUPON, WITH_COUPON, REFUSED, REFUSED] });
+    const user = userEvent.setup();
+    renderCourse("en");
+
+    await user.type(await screen.findByLabelText("Discount code"), "FAYED10");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Code applied.");
+    await user.click(screen.getByRole("button", { name: /Continue on WhatsApp/ }));
+    await screen.findByRole("img", { name: "Total: EGP 4,000" });
+
+    await user.click(screen.getByRole("button", { name: /Continue on WhatsApp/ }));
+
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+    // The new figure, not the one the coupon used to make.
+    const address = opened.mock.calls[0]![0];
+    expect(decodeURIComponent(address)).toContain("EGP 4,000");
+    expect(decodeURIComponent(address)).not.toContain("3,600");
+  });
+
+  /**
+   * A press on a price that has not moved is left alone: the guard is about
+   * a figure that changed under somebody, not about pressing twice.
+   */
+  it("pays on the first press when nothing has changed", async () => {
+    const opened = openStub();
+    mockApi({ user: USER, quotes: [NO_COUPON, WITH_COUPON, WITH_COUPON] });
+    const user = userEvent.setup();
+    renderCourse("en");
+
+    await user.type(await screen.findByLabelText("Discount code"), "FAYED10");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Code applied.");
+
+    await user.click(screen.getByRole("button", { name: /Continue on WhatsApp/ }));
+
+    await waitFor(() => expect(opened).toHaveBeenCalledTimes(1));
+    const address = opened.mock.calls[0]![0];
+    expect(decodeURIComponent(address)).toContain("EGP 3,600");
   });
 });
 

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { useBrandedTitle } from "./use-page-title";
 
 /**
  * The title and the description a shared link shows, for the length of a
@@ -10,9 +11,17 @@ import { useEffect } from "react";
  * the way it was found on the way out, so a page that sets none of this is
  * never left wearing another page's.
  *
- * The title is complete — no brand is appended. The pages that use this are
- * the ones the brand names, and "Mohamed Fayed — Mohamed Fayed" is not a
- * tab anybody wants. `usePageTitle` is the one for the rest.
+ * This is the only hook that writes a description or an `og:` tag. There was
+ * briefly a second one beside it, setting the description half of this while
+ * `usePageTitle` set the title — two hooks writing the same three tags, which
+ * on a page that used both meant whichever ran last won. One hook sets all of
+ * it, or a page sets only its tab with `usePageTitle`.
+ *
+ * `brand` is how a page says which kind of title it has. The home page and
+ * the course page are named by the brand already — "Mohamed Fayed — Mohamed
+ * Fayed" is not a tab anybody wants — so they pass the complete sentence and
+ * leave it off. A policy is "Refund policy" and wants the brand after it,
+ * exactly as every page that uses `usePageTitle` does.
  */
 export type PageMeta = {
   /** The tab's title. */
@@ -27,6 +36,8 @@ export type PageMeta = {
    */
   shareTitle?: string;
   description: string;
+  /** Put the brand after the title, the way `usePageTitle` does. */
+  brand?: boolean;
   /** Path to the picture a shared link shows, from the site's root. */
   image?: string;
 };
@@ -35,13 +46,16 @@ export function usePageMeta({
   title,
   shareTitle,
   description,
+  brand = false,
   image = "/home/trailer.jpg",
 }: PageMeta): void {
-  const shared = shareTitle ?? title;
+  const branded = useBrandedTitle(title);
+  const tab = brand ? branded : title;
+  const shared = shareTitle ?? tab;
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = title;
+    document.title = tab;
 
     const tags = [
       ensureMeta("name", "description"),
@@ -68,7 +82,7 @@ export function usePageMeta({
         tag.content = previous[index] ?? "";
       });
     };
-  }, [title, shared, description, image]);
+  }, [tab, shared, description, image]);
 }
 
 function ensureMeta(attribute: "name" | "property", value: string): HTMLMetaElement {

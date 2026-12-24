@@ -1,8 +1,7 @@
-import { Navigate, useLocation, useParams } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { isLearner } from "../features/auth/destinations";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
-import { isLang } from "../i18n/lang";
 import { preferredLang } from "../i18n/storage";
 import { pagePath, type PageKey, type RetiredKey, RETIRED_PAGES } from "./paths";
 
@@ -32,17 +31,17 @@ export function LegacyRedirect({ page }: { page: PageKey }) {
   return <Navigate to={`${pagePath(preferredLang(), page)}${search}${hash}`} replace />;
 }
 
-/**
- * An address that is not a page, inside a language that is.
+/*
+ * There was a third one here: an address that was not a page, inside a
+ * language that was, went quietly to that language's home page.
  *
- * It goes to that language's home page rather than to the remembered one: the
- * language in the address is a choice someone has already made, even if the
- * rest of what they typed is not a page.
+ * It is gone, and that is the point of this stage. Sending somebody to the
+ * home page is the site saying nothing happened, when what happened is that
+ * the link they followed is broken — and it takes the address with it, so
+ * they cannot see the typo, cannot fix it, and cannot tell anybody what they
+ * tried. An unknown address now shows the not-found page at the address as
+ * typed; see routes/SitePages.tsx.
  */
-export function LangHomeRedirect() {
-  const { lang } = useParams();
-  return <Navigate to={pagePath(isLang(lang) ? lang : preferredLang(), "home")} replace />;
-}
 
 /**
  * One of the old addresses with no language in it, retired rather than moved.
@@ -79,3 +78,4 @@ export function RetiredPage() {
 
   return <Navigate to={pagePath(lang, isLearner(user) ? "learn" : "course")} replace />;
 }
+

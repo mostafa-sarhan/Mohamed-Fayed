@@ -9,7 +9,7 @@
 
 import { AssetStatus } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
-import { open } from "../../../lib/secret-box.js";
+import { openVideoKey } from "../../../lib/video-key.js";
 import { AppError } from "../../../utils/app-error.js";
 
 export type StudentFilm = {
@@ -56,7 +56,7 @@ export async function studentFilm(userId: string, lessonId: string): Promise<Stu
 
   return {
     prefix: asset.storageKey,
-    key: Buffer.from(open(asset.videoKeySealed), "base64"),
+    key: Buffer.from(openVideoKey(asset.videoKeySealed), "base64"),
     variants: asset.variants,
   };
 }

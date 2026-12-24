@@ -44,6 +44,8 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
   const offer = useOffer();
   const [busy, setBusy] = useState(false);
   const [trouble, setTrouble] = useState(false);
+  /** The last press found a different price, and is waiting for another. */
+  const [changed, setChanged] = useState(false);
 
   /*
    * Which ways are on, and which one is chosen.
@@ -109,6 +111,7 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
 
   const press = (): void => {
     setTrouble(false);
+    setChanged(false);
 
     /*
      * The one moment this page asks for anything.
@@ -140,7 +143,33 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
          * again, having seen the price they are now agreeing to.
          */
         const fresh = await coupon.recheck();
-        if (fresh === null || coupon.state === "stopped") return;
+        if (fresh === null) return;
+
+        /*
+         * The answer decides, not this render's idea of it.
+         *
+         * `coupon.state` and `payCents` in here are from the render this
+         * press began in — they are what was on the page when the button was
+         * pressed, which is exactly what the new answer has to be compared
+         * against, and exactly what they must not be mistaken for. Reading
+         * `coupon.state` *after* the recheck was the fault: `recheck` had
+         * already set it to "stopped", but this closure still held
+         * "applied", so the guard never fired and a coupon that had been
+         * used up went through at the price it used to make.
+         *
+         * Two things make an answer different: a coupon the server will no
+         * longer take, and any figure that is not the figure on the page —
+         * the second catches a price the owner changed as well. Either way
+         * nothing is charged. The new quote is already in the coupon hook,
+         * so the page redraws with the real price and the real bill, says
+         * what happened, and waits to be pressed again by somebody who has
+         * now seen what they are agreeing to.
+         */
+        const wasApplied = coupon.state === "applied";
+        if ((wasApplied && !fresh.couponApplied) || fresh.payCents !== payCents) {
+          setChanged(true);
+          return;
+        }
 
         if (method === "instapay") {
           openWhatsApp(settings.whatsappHref, {
@@ -260,9 +289,11 @@ export function Pay({ coupon, settings, method, setMethod }: Props) {
                   </i>
                 </button>
 
-                <p className="cp-note" role={trouble ? "alert" : undefined}>
+                <p className="cp-note" role={trouble || changed ? "alert" : undefined}>
                   {trouble ? (
                     t.course.pay.trouble
+                  ) : changed ? (
+                    t.course.pay.priceChanged
                   ) : user === null ? (
                     t.course.pay.hint
                   ) : (
