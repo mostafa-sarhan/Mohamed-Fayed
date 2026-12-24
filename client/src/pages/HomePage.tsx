@@ -1,34 +1,113 @@
 import { useEffect } from "react";
+import { useLocation } from "react-router-dom";
+import { SOCIALS } from "../config/site";
+import { Audiences } from "../features/home/Audiences";
+import { Curriculum } from "../features/home/Curriculum";
+import { Faq } from "../features/home/Faq";
+import { Gallery } from "../features/home/Gallery";
+import { Facts, Hero, Trailer } from "../features/home/Hero";
+import { Mentor } from "../features/home/Mentor";
+import { Price } from "../features/home/Price";
+import { Scene } from "../features/home/Scene";
+import { homeContent } from "../features/home/default-content";
+import { joinCourse } from "../features/auth/destinations";
+import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
-import { SECTION_IDS } from "../routes/sections";
 
 /**
- * The home page is empty until its sections are built. The anchors stay so
- * the links in the chrome scroll somewhere and the active-section highlight
- * has something to watch.
+ * The home page: nine sections, in the order the design has them.
  *
- * Its title is the brand on its own — no "page — brand", because this is the
- * page the brand names. It is still set from the dictionary rather than left
- * to the one in index.html, which is Latin: an Arabic page should say
- * "محمد فايد" in the tab.
+ * **It is the only file that imports the content.** Every section below takes
+ * what it says as a prop and knows nothing about where the words came from,
+ * which is what makes the owner's editor — two stages away — a change to this
+ * one file: `homeContent(lang)` becomes a fetch with `homeContent(lang)` as
+ * its fallback, and not one section is touched.
+ *
+ * The same is true of where the buttons go. Every "Join the course" on the
+ * page is handed a path worked out once, here, by the one function that
+ * decides it everywhere on the site.
  */
 export function HomePage() {
-  const { t } = useI18n();
-  const brand = t.common.brand;
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const { pathname, search } = useLocation();
+  const content = homeContent(lang);
 
+  /*
+   * The title is the brand on its own — no "page — brand", because this is
+   * the page the brand names — and the description is this language's.
+   *
+   * Set here rather than in index.html because index.html is one file and
+   * this site is two languages: an Arabic page whose description is English
+   * is what a search engine and a shared link would both show.
+   */
   useEffect(() => {
-    const previous = document.title;
-    document.title = brand;
+    const previousTitle = document.title;
+    document.title = t.common.brand;
+
+    const tags = [
+      ensureMeta("name", "description"),
+      ensureMeta("property", "og:title"),
+      ensureMeta("property", "og:description"),
+      ensureMeta("property", "og:type"),
+      ensureMeta("property", "og:image"),
+      ensureMeta("name", "twitter:card"),
+    ];
+    const previous = tags.map((tag) => tag.content);
+
+    tags[0]!.content = content.meta.description;
+    tags[1]!.content = content.meta.title;
+    tags[2]!.content = content.meta.description;
+    tags[3]!.content = "website";
+    // An absolute URL: a relative one is not followed by the services that
+    // unfurl a shared link.
+    tags[4]!.content = new URL("/home/trailer.jpg", window.location.origin).href;
+    tags[5]!.content = "summary_large_image";
+
     return () => {
-      document.title = previous;
+      document.title = previousTitle;
+      tags.forEach((tag, index) => {
+        tag.content = previous[index] ?? "";
+      });
     };
-  }, [brand]);
+  }, [t.common.brand, content.meta]);
+
+  const from = pathname + search;
+  const joinHref = joinCourse({ user, lang }, from);
+  /*
+   * "Pay with InstaPay on WhatsApp" and "Contact us" both need a number, and
+   * there is not one yet. A link to nowhere beside a price is worse than no
+   * link, so each is simply not drawn until the number is filled in — the
+   * settings stage puts it in the dashboard, and the same `null` becomes a
+   * string.
+   */
+  const instapayHref = SOCIALS.find((social) => social.name === "whatsapp")?.href ?? null;
 
   return (
     <>
-      {SECTION_IDS.map((id) => (
-        <section key={id} id={id} />
-      ))}
+      <Hero content={content} joinHref={joinHref} instapayHref={instapayHref} />
+      <Trailer content={content} />
+      <Facts facts={content.facts} />
+      <Scene content={content} />
+      <Gallery content={content} />
+      <Audiences content={content} />
+      <Curriculum content={content} />
+      <Mentor content={content} />
+      <Price content={content} joinHref={joinHref} instapayHref={instapayHref} />
+      <Faq content={content} contactHref={instapayHref} />
     </>
   );
+}
+
+/** Finds a meta tag, or makes one, so the page works from any index.html. */
+function ensureMeta(attribute: "name" | "property", value: string): HTMLMetaElement {
+  const existing = document.head.querySelector<HTMLMetaElement>(
+    `meta[${attribute}="${value}"]`,
+  );
+  if (existing) return existing;
+
+  const tag = document.createElement("meta");
+  tag.setAttribute(attribute, value);
+  document.head.append(tag);
+  return tag;
 }

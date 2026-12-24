@@ -2,69 +2,192 @@
   "ar": [
     {
       "title": "المقدمة",
-      "summary": "هتعرف البرنامج معمول إزاي وإزاي تستفيد منه ومن المجتمع الخاص."
+      "summary": "هتعرف البرنامج معمول إزاي وإزاي تستفيد منه ومن المجتمع الخاص.",
+      "points": [
+        "نظرة عامة",
+        "طريقة التعلم",
+        "قواعد المجتمع"
+      ],
+      "outcome": "خطة تعلم واضحة"
     },
     {
       "title": "أساسيات الذكاء الاصطناعي",
-      "summary": "هنفهم الأساسيات والمصطلحات اللي بنسمعها كل يوم."
+      "summary": "هنفهم الأساسيات والمصطلحات اللي بنسمعها كل يوم.",
+      "points": [
+        "LLMs",
+        "Image Models",
+        "Video Models",
+        "البرومبت والتعليمات"
+      ],
+      "outcome": "فهم واضح للتقنيات"
     },
     {
       "title": "أدوات الذكاء الاصطناعي",
-      "summary": "هتعرف الفرق بين المنصات والاشتراكات وإمتى تختار كل أداة."
+      "summary": "هتعرف الفرق بين المنصات والاشتراكات وإمتى تختار كل أداة.",
+      "points": [
+        "Claude",
+        "ChatGPT",
+        "Magnific",
+        "Higgsfield"
+      ],
+      "outcome": "مجموعة أدوات مناسبة لشغلك"
     },
     {
       "title": "إنتاج الصور بالذكاء الاصطناعي",
-      "summary": "هنطبق على مشاريع تجارية متنوعة من الفكرة لحد الصورة النهائية."
+      "summary": "هنطبق على مشاريع تجارية متنوعة من الفكرة لحد الصورة النهائية.",
+      "points": [
+        "حملتين للمنتجات",
+        "صور المواقع",
+        "إعلانات ثابتة",
+        "فوتوشوت",
+        "تعديل الصور",
+        "مقارنة الموديلات"
+      ],
+      "outcome": "صور وحملات إعلانية"
     },
     {
       "title": "إنتاج الفيديو بالذكاء الاصطناعي",
-      "summary": "هتتعلم طرق صناعة الفيديو من أبسط توليد لحد الإعلانات المعتمدة على مراجع متعددة."
+      "summary": "هتتعلم طرق صناعة الفيديو من أبسط توليد لحد الإعلانات المعتمدة على مراجع متعددة.",
+      "points": [
+        "Text to Video",
+        "مراجع المنتجات",
+        "Start Frame",
+        "Start & End Frame",
+        "Multiple References",
+        "3D to AI",
+        "حركة الكاميرا"
+      ],
+      "outcome": "إعلان فيديو متكامل"
     },
     {
       "title": "إزاي تجيب عملاء",
-      "summary": "هتتعلم تحدد خدماتك وتوصل للعملاء وتبني نظام Outreach باستخدام Claude."
+      "summary": "هتتعلم تحدد خدماتك وتوصل للعملاء وتبني نظام Outreach باستخدام Claude.",
+      "points": [
+        "اختيار التخصص",
+        "الفريلانس",
+        "التواصل",
+        "التسعير وإغلاق الاتفاقات"
+      ],
+      "outcome": "خطة للوصول للعملاء"
     },
     {
       "title": "شرح المشاريع",
-      "summary": "هنفكك مشاريع حقيقية من شغلي ونفهم القرارات اللي ورا كل مرحلة."
+      "summary": "هنفكك مشاريع حقيقية من شغلي ونفهم القرارات اللي ورا كل مرحلة.",
+      "points": [
+        "البحث",
+        "الفكرة",
+        "التوجيه الإبداعي",
+        "التنفيذ والتسليم"
+      ],
+      "outcome": "خبرة من مشاريع حقيقية"
     },
     {
       "title": "Bonus — محتوى إضافي",
-      "summary": "نصائح وتطبيقات تساعدك تبني حضورك وتطور طريقة شغلك."
+      "summary": "نصائح وتطبيقات تساعدك تبني حضورك وتطور طريقة شغلك.",
+      "points": [
+        "موقع البورتفوليو",
+        "صناعة المحتوى",
+        "نصائح الفريلانس وSeedance",
+        "التعامل مع العملاء"
+      ],
+      "outcome": "أدوات تساعدك في شغلك"
     }
   ],
   "en": [
     {
       "title": "Introduction",
-      "summary": "Get to know the program, how to learn effectively, and how to make the most of the community."
+      "summary": "Get to know the program, how to learn effectively, and how to make the most of the community.",
+      "points": [
+        "Program overview",
+        "learning approach",
+        "community guidelines"
+      ],
+      "outcome": "Your learning roadmap"
     },
     {
       "title": "AI Fundamentals",
-      "summary": "Understand the basics of generative AI and the terminology behind it."
+      "summary": "Understand the basics of generative AI and the terminology behind it.",
+      "points": [
+        "LLMs",
+        "image models",
+        "video models",
+        "prompts and instructions"
+      ],
+      "outcome": "A clear understanding of AI"
     },
     {
       "title": "AI Tools",
-      "summary": "Compare platforms, subscription plans and tools, and learn which to choose for each task."
+      "summary": "Compare platforms, subscription plans and tools, and learn which to choose for each task.",
+      "points": [
+        "Claude",
+        "ChatGPT",
+        "Magnific",
+        "Higgsfield",
+        "platform walkthroughs"
+      ],
+      "outcome": "Your AI toolkit"
     },
     {
       "title": "AI Image Production",
-      "summary": "Create professional commercial images through practical projects and structured workflows."
+      "summary": "Create professional commercial images through practical projects and structured workflows.",
+      "points": [
+        "Two product campaigns",
+        "web visuals",
+        "static ads",
+        "AI photoshoots",
+        "image editing",
+        "image model benchmark"
+      ],
+      "outcome": "Product campaigns and commercial visuals"
     },
     {
       "title": "AI Video Production",
-      "summary": "Explore the different ways to produce AI videos, from simple generations to advanced reference-driven commercials."
+      "summary": "Explore the different ways to produce AI videos, from simple generations to advanced reference-driven commercials.",
+      "points": [
+        "Text to video",
+        "product references",
+        "start frames",
+        "start and end frames",
+        "multiple references",
+        "3D-to-AI workflows",
+        "camera and motion control"
+      ],
+      "outcome": "A finished commercial"
     },
     {
       "title": "How to Get Clients",
-      "summary": "Learn how to position your services, find prospects and build an outreach system using Claude."
+      "summary": "Learn how to position your services, find prospects and build an outreach system using Claude.",
+      "points": [
+        "Niche selection",
+        "freelance tips",
+        "outreach",
+        "freelance platforms",
+        "pricing and closing deals"
+      ],
+      "outcome": "Your client acquisition plan"
     },
     {
       "title": "Project Breakdowns",
-      "summary": "Explore my real commercial projects and the decisions behind them, from brief to final delivery."
+      "summary": "Explore my real commercial projects and the decisions behind them, from brief to final delivery.",
+      "points": [
+        "Research",
+        "creative concepts",
+        "art direction",
+        "production and final results"
+      ],
+      "outcome": "Insights from real projects"
     },
     {
       "title": "Bonus",
-      "summary": "Practical resources to help you build your presence and work more effectively."
+      "summary": "Practical resources to help you build your presence and work more effectively.",
+      "points": [
+        "Portfolio website",
+        "content creation",
+        "freelancing tips",
+        "Seedance tips and tricks",
+        "client communication"
+      ],
+      "outcome": "Your professional toolkit"
     }
   ]
 }

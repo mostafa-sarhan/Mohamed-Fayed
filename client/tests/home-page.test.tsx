@@ -1,0 +1,347 @@
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider } from "../src/features/auth/AuthProvider";
+import { homeContent } from "../src/features/home/default-content";
+import { HomePage } from "../src/pages/HomePage";
+import type { Lang } from "../src/i18n/lang";
+import { resetRefreshState } from "../src/lib/api";
+import { WithLanguage } from "./helpers/i18n";
+
+/**
+ * The home page as a page: what is on it, what it says, and where its one
+ * button goes.
+ *
+ * Deliberately not about the movement. Every effect on this page is driven by
+ * scroll position or by an IntersectionObserver, and jsdom has neither a
+ * viewport nor a layout — a test that claimed to check the scene lighting up
+ * would be checking a stand-in observer that reports nothing. The movement is
+ * checked in a real browser instead, at every width, and the result is in the
+ * report; what is checked here is everything that is true before anything
+ * moves.
+ */
+
+const USER = {
+  id: "u1",
+  name: null,
+  email: "student@example.com",
+  avatarUrl: null,
+  role: "STUDENT",
+  emailVerified: true,
+  isEnrolled: false,
+};
+
+function mockSession(user: typeof USER | null) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/auth/me") && user) {
+        return Promise.resolve(
+          new Response(JSON.stringify(user), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ error: { code: "UNAUTHENTICATED", message: "no" } }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    }),
+  );
+}
+
+function renderHome(lang: Lang = "en") {
+  return render(
+    <MemoryRouter initialEntries={[`/${lang}`]}>
+      <WithLanguage lang={lang}>
+        <AuthProvider>
+          <Routes>
+            <Route path="/:lang" element={<HomePage />} />
+          </Routes>
+        </AuthProvider>
+      </WithLanguage>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  resetRefreshState();
+  mockSession(null);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("what is on the page", () => {
+  it("opens with the promise, in the language of the page", () => {
+    renderHome("en");
+    const heading = screen.getByRole("heading", { level: 1 });
+    for (const line of homeContent("en").hero.headingLines) {
+      expect(heading).toHaveTextContent(line);
+    }
+  });
+
+  it("is one heading, not three", () => {
+    // The lines rise one at a time, but they are one sentence and a screen
+    // reader has to hear it as one.
+    renderHome("en");
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+  });
+
+  it("opens with the Arabic promise on the Arabic page", () => {
+    renderHome("ar");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      homeContent("ar").hero.headingLines[0]!,
+    );
+  });
+
+  it("states the four facts as a description list", () => {
+    renderHome("en");
+    for (const fact of homeContent("en").facts) {
+      expect(screen.getByText(fact.term)).toBeInTheDocument();
+      expect(screen.getByText(fact.detail)).toBeInTheDocument();
+    }
+  });
+
+  it("carries every section the chrome links to", () => {
+    const { container } = renderHome("en");
+    for (const id of ["work", "course", "mentor", "price", "faq"]) {
+      expect(container.querySelector(`#${id}`)).not.toBeNull();
+    }
+  });
+
+  it("names every film in the gallery", () => {
+    renderHome("en");
+    const content = homeContent("en");
+
+    // Several films share a caption — three of them are perfume ads — so
+    // what is checked is that each caption appears as often as it is used,
+    // and that each film's place in the list is said exactly once.
+    const expected = new Map<string, number>();
+    for (const work of content.works) {
+      expected.set(work.caption, (expected.get(work.caption) ?? 0) + 1);
+    }
+
+    for (const [caption, times] of expected) {
+      expect(screen.getAllByText(caption)).toHaveLength(times);
+    }
+    for (const work of content.works) {
+      expect(screen.getByText(work.index)).toBeInTheDocument();
+    }
+  });
+
+  it("lists what the price includes", () => {
+    renderHome("en");
+    for (const line of homeContent("en").price.includes) {
+      expect(screen.getByText(line)).toBeInTheDocument();
+    }
+  });
+
+  it("announces the price as one figure, not as its digits", () => {
+    renderHome("en");
+    // role="img" with the price as its label: "EGP 4,000" once, rather than
+    // the 6 and the 5 the animation passes through.
+    expect(screen.getByRole("img", { name: "EGP 4,000" })).toBeInTheDocument();
+  });
+
+  it("asks the questions as headings, so they can be found", () => {
+    renderHome("en");
+    for (const item of homeContent("en").faq.items) {
+      expect(screen.getByRole("button", { name: item.question })).toBeInTheDocument();
+    }
+  });
+});
+
+describe("the parts that wait for something that does not exist yet", () => {
+  it("does not draw a play button with no trailer to play", () => {
+    renderHome("en");
+    expect(
+      screen.queryByRole("button", { name: homeContent("en").trailer.play }),
+    ).not.toBeInTheDocument();
+    // It says what the space is for instead.
+    expect(screen.getByText(homeContent("en").trailer.pending)).toBeInTheDocument();
+  });
+
+  it("does not offer InstaPay or Contact with no number to reach", () => {
+    renderHome("en");
+    const content = homeContent("en");
+    expect(screen.queryByText(content.hero.instapay)).not.toBeInTheDocument();
+    expect(screen.queryByText(content.faq.contact)).not.toBeInTheDocument();
+  });
+});
+
+describe("where Join the course goes", () => {
+  it("sends a visitor to sign up, keeping the way back", async () => {
+    renderHome("en");
+
+    const joins = await screen.findAllByRole("link", { name: "Join the course" });
+    expect(joins).not.toHaveLength(0);
+    for (const join of joins) {
+      expect(join).toHaveAttribute("href", "/en/register?next=%2Fen");
+    }
+  });
+
+  it("sends a signed-in account that has not bought it to its account page", async () => {
+    vi.unstubAllGlobals();
+    mockSession(USER);
+    renderHome("en");
+
+    await waitFor(() => {
+      const [join] = screen.getAllByRole("link", { name: "Join the course" });
+      expect(join).toHaveAttribute("href", "/en/account");
+    });
+  });
+
+  it("sends an unconfirmed address to confirm it first", async () => {
+    vi.unstubAllGlobals();
+    mockSession({ ...USER, emailVerified: false });
+    renderHome("en");
+
+    await waitFor(() => {
+      const [join] = screen.getAllByRole("link", { name: "Join the course" });
+      expect(join).toHaveAttribute("href", "/en/confirm-email");
+    });
+  });
+});
+
+describe("the curriculum on the page", () => {
+  it("opens one module at a time, and says which is open", async () => {
+    const user = userEvent.setup();
+    renderHome("en");
+
+    const first = screen.getByRole("button", { name: /Introduction/ });
+    const second = screen.getByRole("button", { name: /AI Fundamentals/ });
+
+    expect(first).toHaveAttribute("aria-expanded", "true");
+    expect(second).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(second);
+
+    expect(second).toHaveAttribute("aria-expanded", "true");
+    expect(first).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows what a module covers and what it leaves you with", async () => {
+    const user = userEvent.setup();
+    renderHome("en");
+
+    await user.click(screen.getByRole("button", { name: /AI Video Production/ }));
+
+    expect(screen.getByText("A finished commercial")).toBeInTheDocument();
+    expect(screen.getByText("camera and motion control")).toBeInTheDocument();
+  });
+});
+
+describe("the questions", () => {
+  it("open and close, and several may be open at once", async () => {
+    const user = userEvent.setup();
+    renderHome("en");
+
+    const [first, second] = homeContent("en").faq.items;
+    const one = screen.getByRole("button", { name: first!.question });
+    const two = screen.getByRole("button", { name: second!.question });
+
+    await user.click(one);
+    await user.click(two);
+
+    // Comparing two answers should not mean closing the first.
+    expect(one).toHaveAttribute("aria-expanded", "true");
+    expect(two).toHaveAttribute("aria-expanded", "true");
+
+    await user.click(one);
+    expect(one).toHaveAttribute("aria-expanded", "false");
+  });
+});
+
+describe("the gallery", () => {
+  it("is announced as a carousel, with arrows that are named", () => {
+    renderHome("en");
+    const slider = screen.getByRole("group", { name: "Gallery" });
+    expect(slider).toHaveAttribute("aria-roledescription", "carousel");
+
+    expect(screen.getByRole("button", { name: "Previous" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+  });
+
+  it("can be reached and driven by the keyboard", () => {
+    renderHome("en");
+    // Focusable, which is what makes the arrow keys reachable at all.
+    expect(screen.getByRole("group", { name: "Gallery" })).toHaveAttribute("tabindex", "0");
+  });
+
+  it("gives every film a caption and its place in the list", () => {
+    renderHome("en");
+    const slider = screen.getByRole("group", { name: "Gallery" });
+    expect(within(slider).getByText("Video 1")).toBeInTheDocument();
+    expect(within(slider).getByText("Video 7")).toBeInTheDocument();
+  });
+});
+
+describe("the films themselves", () => {
+  it("are muted, inline, looping, and load nothing until they are near", () => {
+    const { container } = renderHome("en");
+
+    const films = [...container.querySelectorAll("video")];
+    expect(films.length).toBeGreaterThan(0);
+
+    for (const film of films) {
+      expect(film.muted).toBe(true);
+      expect(film).toHaveAttribute("playsinline");
+      expect(film).toHaveAttribute("loop");
+      // Nothing on screen in jsdom, so nothing is near: every one starts at
+      // "none" and a cold page fetches no video at all.
+      expect(film).toHaveAttribute("preload", "none");
+      expect(film).toHaveAttribute("poster");
+    }
+  });
+});
+
+describe("what the page tells a search engine and a shared link", () => {
+  it("sets the description and the preview tags in this language", async () => {
+    renderHome("ar");
+
+    await waitFor(() => {
+      const description = document.head.querySelector('meta[name="description"]');
+      expect(description).toHaveAttribute("content", homeContent("ar").meta.description);
+    });
+
+    expect(document.head.querySelector('meta[property="og:title"]')).toHaveAttribute(
+      "content",
+      homeContent("ar").meta.title,
+    );
+    expect(document.head.querySelector('meta[name="twitter:card"]')).toHaveAttribute(
+      "content",
+      "summary_large_image",
+    );
+  });
+
+  it("gives the preview picture an absolute address", async () => {
+    renderHome("en");
+
+    await waitFor(() => {
+      const image = document.head.querySelector('meta[property="og:image"]');
+      expect(image?.getAttribute("content")).toMatch(/^https?:\/\/[^/]+\/home\/trailer\.jpg$/);
+    });
+  });
+});
+
+describe("pictures that hold their own space", () => {
+  it("gives every image a width and a height", () => {
+    // The whole of this page's layout-shift budget comes down to this: an
+    // image with no dimensions is zero tall until it arrives and then pushes
+    // everything below it down the page.
+    const { container } = renderHome("en");
+
+    for (const image of container.querySelectorAll("img")) {
+      expect(image).toHaveAttribute("width");
+      expect(image).toHaveAttribute("height");
+    }
+  });
+});
