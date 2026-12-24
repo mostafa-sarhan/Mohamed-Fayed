@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
+import { OfferProvider } from "../src/features/offer/OfferProvider";
 import { homeContent } from "../src/features/home/default-content";
 import { HomePage } from "../src/pages/HomePage";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
 import { WithLanguage } from "./helpers/i18n";
+import { isOfferRequest, offerResponse } from "./helpers/offer";
 
 /**
  * The home page as a page: what is on it, what it says, and where its one
@@ -37,6 +39,10 @@ function mockSession(user: typeof USER | null) {
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+      // The price section reads the figure from the server now.
+      if (isOfferRequest(input)) return Promise.resolve(offerResponse());
+
       if (url.endsWith("/auth/me") && user) {
         return Promise.resolve(
           new Response(JSON.stringify(user), {
@@ -60,9 +66,12 @@ function renderHome(lang: Lang = "en") {
     <MemoryRouter initialEntries={[`/${lang}`]}>
       <WithLanguage lang={lang}>
         <AuthProvider>
-          <Routes>
-            <Route path="/:lang" element={<HomePage />} />
-          </Routes>
+          {/* `SiteLayout` puts this around the page in the real application. */}
+          <OfferProvider>
+            <Routes>
+              <Route path="/:lang" element={<HomePage />} />
+            </Routes>
+          </OfferProvider>
         </AuthProvider>
       </WithLanguage>
     </MemoryRouter>,
@@ -144,11 +153,14 @@ describe("what is on the page", () => {
     }
   });
 
-  it("announces the price as one figure, not as its digits", () => {
+  it("announces the price as one figure, not as its digits", async () => {
     renderHome("en");
     // role="img" with the price as its label: "EGP 4,000" once, rather than
     // the 6 and the 5 the animation passes through.
-    expect(screen.getByRole("img", { name: "EGP 4,000" })).toBeInTheDocument();
+    //
+    // Found rather than got: the figure comes from the server now, and until
+    // it arrives the section holds the space without naming a price.
+    expect(await screen.findByRole("img", { name: "EGP 4,000" })).toBeInTheDocument();
   });
 
   it("asks the questions as headings, so they can be found", () => {

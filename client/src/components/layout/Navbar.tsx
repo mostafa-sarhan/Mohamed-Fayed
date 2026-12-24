@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { OFFER } from "../../config/site";
+import { useOfferFigures } from "../../features/offer/useOffer";
 import { isLearner, joinCourse } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
@@ -78,6 +78,7 @@ function EnrolButton({
 
 export function Navbar() {
   const { t, locale } = useI18n();
+  const figures = useOfferFigures();
   const { to, section } = useLinks();
   const location = useLocation();
   const navigate = useNavigate();
@@ -392,14 +393,27 @@ export function Navbar() {
         {selling ? (
           <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
             <div className="min-w-0 flex-1">
+              {/*
+                Non-breaking spaces while the price is on its way, so the bar
+                is the same height before and after — it is fixed to the
+                bottom of a phone screen with a thumb on it, and a bar that
+                grew by a line would move the button out from under that
+                thumb.
+              */}
               <b className="block text-[17px] font-semibold leading-[1.35] xs:text-[19px]">
-                {t.nav.money(formatNumber(OFFER.price, locale))}
+                {figures.price === null
+                  ? "\u00A0"
+                  : t.nav.money(formatNumber(figures.price, locale))}
               </b>
               <small className="block truncate text-[12px] text-muted xs:text-[13px]">
-                <del className="opacity-75">
-                  {formatNumber(OFFER.oldPrice, locale)}
-                </del>{" "}
-                {t.nav.offer.tail(formatNumber(OFFER.seats, locale))}
+                {figures.offerIsRunning && figures.oldPrice !== null ? (
+                  <>
+                    <del className="opacity-75">{formatNumber(figures.oldPrice, locale)}</del>{" "}
+                    {t.nav.offer.tail(formatNumber(figures.seats ?? 0, locale))}
+                  </>
+                ) : (
+                  "\u00A0"
+                )}
               </small>
             </div>
             <EnrolButton className="h-[50px] flex-none rounded-xl pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base" />

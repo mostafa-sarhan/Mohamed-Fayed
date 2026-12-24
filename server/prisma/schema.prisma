@@ -155,6 +155,7 @@ model User {
   uploadedAssets     Asset[]
   payments           Payment[]              @relation("PaymentPayer")
   recordedPayments   Payment[]              @relation("PaymentRecorder")
+  couponsCreated     Coupon[]               @relation("CouponAuthor")
   enrollments        Enrollment[]           @relation("EnrollmentStudent")
   grantedEnrollments Enrollment[]           @relation("EnrollmentGranter")
   auditEntries       AuditLog[]
@@ -386,19 +387,38 @@ model EmailToken {
 
 /// A course. The platform is built around one, but nothing here assumes that.
 model Course {
-  id               String   @id @default(cuid())
-  slug             String   @unique
+  id               String  @id @default(cuid())
+  slug             String  @unique
   title            String
   subtitle         String?
   description      String?
-  /// Piastres. 0 means the price is not set yet, not that it is free.
+  /// The full price, in piastres. 0 means the price is not set yet, not that
+  /// it is free. Every amount in this model is piastres and a whole number:
+  /// money in a floating-point type is how 4000.00 becomes 3999.9999994.
   priceCents       Int
-  currency         String   @default("EGP")
-  isPublished      Boolean  @default(false)
+  currency         String  @default("EGP")
+  isPublished      Boolean @default(false)
   /// Lets the owner close enrolment without unpublishing the course.
-  isEnrollmentOpen Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  isEnrollmentOpen Boolean @default(true)
+
+  /// The launch price, in piastres. Lower than `priceCents` and above zero,
+  /// which the service enforces — the database cannot, and a course with an
+  /// offer dearer than its full price would quietly charge more to the
+  /// people it was meant to reward.
+  offerPriceCents Int?
+  /// How many places the launch price covers. A place is taken by a
+  /// non-revoked enrolment with a paid payment behind it, made since the
+  /// offer started; a free grant takes none.
+  offerSeats      Int?
+  /// Whether the offer is being shown. Off is a pause, not an ending: the
+  /// price and the seat count stay, so turning it back on resumes.
+  offerIsOn       Boolean   @default(false)
+  /// When it started. Payments before this do not count against the seats —
+  /// without it, raising a second offer would find its places already gone.
+  offerStartedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   modules     Module[]
   payments    Payment[]
@@ -542,31 +562,41 @@ model LessonProgress {
 /// An attempt to pay for a course, by card or InstaPay or recorded by hand.
 /// Rows are kept whatever the outcome: a payment is the audit trail for access.
 model Payment {
-  id           String          @id @default(cuid())
-  userId       String
-  courseId     String
-  provider     PaymentProvider
+  id             String          @id @default(cuid())
+  userId         String
+  courseId       String
+  provider       PaymentProvider
   /// The provider's own id for the transaction. Unique, so a replayed webhook
   /// cannot create a second payment.
-  providerRef  String?         @unique
+  providerRef    String?         @unique
   /// Piastres.
-  amountCents  Int
-  currency     String          @default("EGP")
-  status       PaymentStatus   @default(PENDING)
-  paidAt       DateTime?
+  amountCents    Int
+  currency       String          @default("EGP")
+  status         PaymentStatus   @default(PENDING)
+  paidAt         DateTime?
   /// Free text for a manual or InstaPay payment, e.g. the transfer reference.
-  note         String?
+  note           String?
+  /// The coupon used, if any. Kept so a coupon's uses can be counted from
+  /// the payments themselves rather than from a tally that can drift.
+  couponId       String?
+  /// What the price was before any discount, in piastres. Stored rather than
+  /// recomputed: the course's price changes, and a receipt has to keep
+  /// saying what was charged on the day.
+  listPriceCents Int?
+  /// What the coupon took off, in piastres.
+  discountCents  Int?
   /// The untouched provider webhook or callback, for dispute resolution.
-  rawPayload   Json?
+  rawPayload     Json?
   /// The admin who recorded a manual or InstaPay payment; null for card.
-  recordedById String?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  recordedById   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   user       User        @relation("PaymentPayer", fields: [userId], references: [id], onDelete: Restrict)
   course     Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
   recordedBy User?       @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
   enrollment Enrollment?
+  coupon     Coupon?     @relation(fields: [couponId], references: [id], onDelete: Restrict)
 
   // The payments screen: by status and date, one student's history, the queue
   // of InstaPay transfers waiting on a course.
@@ -575,6 +605,38 @@ model Payment {
   @@index([courseId, status])
   @@index([recordedById])
   @@index([paidAt])
+  @@index([couponId])
+}
+
+/// A discount code.
+///
+/// Never deleted. A coupon is part of the record of what a student was
+/// charged and why, and a deleted one turns every payment that used it into
+/// an unexplained amount. Switching it off is what "removing" one means.
+model Coupon {
+  id          String    @id @default(cuid())
+  /// Upper case, 3–20 letters and digits. Unique, and stored as it is
+  /// compared, so "launch10" and "LAUNCH10" cannot both exist.
+  code        String    @unique
+  /// A percentage, 1–99. Exactly one of this and `amountCents` is set.
+  percentOff  Int?
+  /// A flat amount off, in piastres.
+  amountCents Int?
+  /// How many times it may be used. Null means no limit. Uses are counted
+  /// from paid payments, so the count cannot drift from what was charged.
+  maxUses     Int?
+  /// The last day it works, kept as the instant that day ends in Cairo.
+  endsAt      DateTime?
+  isActive    Boolean   @default(true)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User      @relation("CouponAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  payments  Payment[]
+
+  @@index([isActive])
+  @@index([createdById])
 }
 
 /// Access to a course. One per student per course, revoked rather than deleted

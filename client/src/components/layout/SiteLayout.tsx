@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
 import { isLearner } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
+import { OfferProvider } from "../../features/offer/OfferProvider";
 import { prefersReducedMotion } from "../../lib/motion";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
@@ -32,17 +33,24 @@ export function SiteLayout() {
     // who has the course, for whom the bar is not drawn at all. Reserving
     // space for a bar that is not there would leave 86px of nothing under
     // every footer.
-    <div
-      className={`flex min-h-dvh flex-col nav:pb-0 ${isLearner(user) ? "" : "pb-[86px]"}`}
-    >
-      <Navbar />
-      {/* Directly under the bar, full width, and nothing at all unless the
-          signed-in account still has an address to confirm. */}
-      <ConfirmEmailBar />
-      <main className="flex-1">
-        <Outlet />
-      </main>
-      <Footer />
-    </div>
+    /*
+     * One fetch for the price, around the whole frame.
+     *
+     * The navbar, the launch strip and the home page's price section each
+     * name a figure, and they have to name the same one. Put here rather
+     * than in the page, because the bar and the strip are outside it.
+     */
+    <OfferProvider>
+      <div className={`flex min-h-dvh flex-col nav:pb-0 ${isLearner(user) ? "" : "pb-[86px]"}`}>
+        <Navbar />
+        {/* Directly under the bar, full width, and nothing at all unless the
+            signed-in account still has an address to confirm. */}
+        <ConfirmEmailBar />
+        <main className="flex-1">
+          <Outlet />
+        </main>
+        <Footer />
+      </div>
+    </OfferProvider>
   );
 }

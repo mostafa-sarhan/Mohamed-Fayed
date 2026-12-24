@@ -5,6 +5,7 @@ import { adminAuthRoutes } from "./routes/auth.routes.js";
 import { adminSetupRoutes } from "./routes/setup.routes.js";
 import { adminCourseRoutes } from "./routes/course.routes.js";
 import { adminStudentRoutes } from "./routes/students.routes.js";
+import { adminCouponRoutes, adminPricingRoutes } from "./routes/pricing.routes.js";
 
 /**
  * Everything under /api/admin.
@@ -37,3 +38,5 @@ adminRoutes.use("/auth", adminAuthRoutes);
 adminRoutes.use("/account", requireAdmin, adminAccountRoutes);
 adminRoutes.use("/students", requireAdmin, adminStudentRoutes);
 adminRoutes.use("/course", requireAdmin, adminCourseRoutes);
+adminRoutes.use("/pricing", requireAdmin, adminPricingRoutes);
+adminRoutes.use("/coupons", requireAdmin, adminCouponRoutes);

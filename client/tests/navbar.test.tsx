@@ -5,10 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Footer } from "../src/components/layout/Footer";
 import { Navbar } from "../src/components/layout/Navbar";
 import { AuthProvider } from "../src/features/auth/AuthProvider";
+import { OfferProvider } from "../src/features/offer/OfferProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
 import { WithLanguage } from "./helpers/i18n";
+import { isOfferRequest, offerResponse } from "./helpers/offer";
 
 /** Both states of the bar: a visitor, and someone signed in. */
 
@@ -30,6 +32,10 @@ function mockSession(user: typeof USER | null) {
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+      // The bar states the launch price, which it now reads from the server.
+      if (isOfferRequest(input)) return Promise.resolve(offerResponse());
+
       if (url.endsWith("/auth/me") && user) {
         return Promise.resolve(
           new Response(JSON.stringify(user), {
@@ -54,8 +60,17 @@ function renderChrome(lang: Lang = "en", at = `/${lang}`) {
       <ThemeProvider>
         <WithLanguage lang={lang}>
           <AuthProvider>
-            <Navbar />
-            <Footer />
+            {/*
+              The price comes from the server now, and `SiteLayout` is what
+              puts this provider around the bar in the real application.
+              Rendering the bar on its own without it is what a page would
+              look like before the answer arrives: correct, and silent about
+              the figures.
+            */}
+            <OfferProvider>
+              <Navbar />
+              <Footer />
+            </OfferProvider>
             <Routes>
               <Route path="/:lang" element={<p>home</p>} />
               <Route path="/:lang/login" element={<p>sign in</p>} />

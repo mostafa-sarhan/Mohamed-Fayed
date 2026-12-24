@@ -75,6 +75,14 @@ export const RATE_LIMITS = {
   videoKeyPerUser: { limit: 100, windowMs: QUARTER_HOUR },
 
   /**
+   * Per user. A student checks a coupon a handful of times; thirty in a
+   * quarter of an hour is somebody working through a list of guesses. The
+   * answer is the same for every code that does not work, so there is
+   * nothing to learn from one try — this is what stops ten thousand of them.
+   */
+  checkoutQuotePerUser: { limit: 30, windowMs: QUARTER_HOUR },
+
+  /**
    * Per session. A tab refreshes about every fifteen minutes; several tabs or
    * a reconnecting client can bunch up, and thirty leaves room for that while
    * still catching a client stuck in a loop.
@@ -303,6 +311,18 @@ export const deviceResolveUserLimiter = makeLimiter(RATE_LIMITS.deviceResolvePer
  */
 export const videoKeyLimiter = makeLimiter(RATE_LIMITS.videoKeyPerUser, (req) =>
   req.rateSubject === undefined ? undefined : `videokey:${req.rateSubject}`,
+);
+
+/**
+ * Coupon guesses, counted per student.
+ *
+ * `identifyAuthUser` sets the subject, so this is mounted after `requireAuth`.
+ * Per user rather than per IP on purpose: a classroom or an office behind one
+ * address should not lock each other out, and an account is what a guesser
+ * has to spend.
+ */
+export const checkoutQuoteLimiter = makeLimiter(RATE_LIMITS.checkoutQuotePerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `quote:${req.rateSubject}`,
 );
 
 /* -- the email limiters --------------------------------------------------- */

@@ -1,5 +1,5 @@
 
-import { OFFER } from "../../config/site";
+import { useOfferFigures } from "../offer/useOffer";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
 import type { HomeContent } from "./content.types";
@@ -32,7 +32,19 @@ export function Price({
   const { price } = content;
   const { ref, seen } = useSeen<HTMLElement>({ margin: "0px 0px -25% 0px" });
 
-  const old = t.nav.money(formatNumber(OFFER.oldPrice, locale));
+  const figures = useOfferFigures();
+
+  /*
+   * Non-breaking spaces while the price is on its way.
+   *
+   * The sentence keeps its shape and the section keeps its height, so nothing
+   * below it jumps when the figure lands. Showing a remembered price here and
+   * correcting it a moment later would be the one kind of wrong this page
+   * cannot afford.
+   */
+  const old =
+    figures.oldPrice === null ? "\u00A0" : t.nav.money(formatNumber(figures.oldPrice, locale));
+  const seatCount = figures.seats === null ? "\u00A0" : formatNumber(figures.seats, locale);
 
   return (
     <section
@@ -49,7 +61,7 @@ export function Price({
       <div className="mt-[clamp(28px,4vw,56px)] grid gap-x-12 gap-y-9 nav:grid-cols-[1.1fr_1fr]">
         <div>
           <p className="text-[clamp(17px,1.4vw,21px)] leading-[1.6]">
-            {price.lead(formatNumber(OFFER.seats, locale))}{" "}
+            {price.lead(seatCount)}{" "}
             <span className="text-muted">{price.instead(old)}</span>
           </p>
           <p className="mt-3.5 text-[clamp(15px,1.15vw,17px)] leading-[1.6] text-muted">
@@ -114,9 +126,28 @@ export function Price({
  */
 function BigPrice({ falling }: { falling: boolean }) {
   const { t, locale } = useI18n();
+  const figures = useOfferFigures();
 
-  const now = formatNumber(OFFER.price, locale);
-  const before = formatNumber(OFFER.oldPrice, locale);
+  /*
+   * The space the price will fill, held while it is on its way.
+   *
+   * `aria-hidden`, because there is nothing to announce yet, and an empty
+   * `role="img"` would be announced as an unnamed image. The height is the
+   * same as the real thing's, so the sections below do not move when it
+   * arrives — which on this page, where everything slides as you scroll,
+   * would be the most visible jump on the site.
+   */
+  if (figures.price === null || figures.oldPrice === null) {
+    return (
+      <div
+        aria-hidden="true"
+        className="mt-[clamp(18px,2.4vw,34px)] h-[clamp(96px,17vw,250px)]"
+      />
+    );
+  }
+
+  const now = formatNumber(figures.price, locale);
+  const before = formatNumber(figures.oldPrice, locale);
 
   /*
    * The digits it falls through, from the old leading digit to the new.

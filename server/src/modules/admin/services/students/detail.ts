@@ -8,6 +8,7 @@ import {
   SessionKind,
 } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
+import { currentOffer } from "../../../offer/services/offer.service.js";
 import { cooldownEndsAt, DEVICE_LIMIT } from "../../../../lib/auth/devices.js";
 import {
   accessOf,
@@ -94,6 +95,7 @@ export type StudentDetail = {
    * student paid — a transfer can be short, or a discount agreed by phone —
    * so the owner can type over it.
    */
+  /** The course, with what a student pays today — not necessarily its full price. */
   course: { title: string; priceCents: number; currency: string } | null;
 };
 
@@ -157,13 +159,20 @@ export async function getStudent(id: string): Promise<StudentDetail> {
 
     flaggedAmong([id]),
 
-    // The one course, for the grant dialog's starting amount. Read outside a
-    // transaction because nothing here depends on it being the same row the
-    // grant later locks: it is a suggestion in a field, not a decision.
-    prisma.course.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { title: true, priceCents: true, currency: true },
-    }),
+    /*
+     * The one course, for the grant dialog's starting amount.
+     *
+     * `currentOffer()` rather than the course's own `priceCents`, which is
+     * the full price: while a launch offer is running, what a student
+     * actually pays is the offer price, and suggesting 6,000 for somebody
+     * who transferred 4,000 is a figure the owner has to correct every
+     * single time.
+     *
+     * Read outside a transaction because nothing here depends on it being
+     * the same row the grant later locks: it is a suggestion in a field, not
+     * a decision.
+     */
+    courseForGrant(),
   ]);
 
   /*
@@ -283,4 +292,25 @@ async function deviceStats(id: string): Promise<{ distinctDevices: number; refus
   ]);
 
   return { distinctDevices: rows[0]?.devices ?? 0, refusedAttempts: refused };
+}
+
+/**
+ * The course and what it costs right now, for the grant dialog.
+ *
+ * Null when there is no course yet, which is the state the dashboard starts
+ * in; the dialog leaves its amount field empty for that.
+ */
+async function courseForGrant(): Promise<{
+  title: string;
+  priceCents: number;
+  currency: string;
+} | null> {
+  const course = await prisma.course.findFirst({
+    orderBy: { createdAt: "asc" },
+    select: { title: true },
+  });
+  if (course === null) return null;
+
+  const offer = await currentOffer();
+  return { title: course.title, priceCents: offer.priceCents, currency: offer.currency };
 }

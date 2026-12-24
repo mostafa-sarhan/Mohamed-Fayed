@@ -9,7 +9,13 @@ import { initialsOf } from "./initials";
  * the green pill from the red one, and "Enrolled" and "Suspended" are not a
  * distinction to leave to hue.
  */
-function Tag({ tone, children }: { tone: "ok" | "danger" | "warn" | "muted"; children: ReactNode }) {
+export function Tag({
+  tone,
+  children,
+}: {
+  tone: "ok" | "danger" | "warn" | "muted";
+  children: ReactNode;
+}) {
   const colours = {
     ok: "bg-ok-bg text-ok",
     danger: "bg-danger-bg text-danger",

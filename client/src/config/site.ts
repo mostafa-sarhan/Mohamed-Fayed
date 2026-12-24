@@ -1,24 +1,11 @@
-/**
- * The few facts about the offer that the chrome states out loud.
+/*
+ * The price used to be three constants here.
  *
- * They are here, in one file, because they are the owner's to change and
- * because they are about to stop being constants: the next stage reads them
- * from the dashboard's settings, and when it does, this file is the only
- * thing that has to become a fetch. Nothing else in the client knows the
- * price.
- *
- * Amounts are plain numbers in Egyptian pounds. Formatting them — the
- * separators, the digits, where the currency sits — belongs to the language,
- * not here, so it happens in the dictionaries.
+ * It is not any more: the owner sets it in the dashboard and the site reads
+ * it from `GET /api/offer`, through `features/offer/OfferProvider`. The note
+ * is left because the absence is the point — if a price ever reappears in
+ * this file, the site and the till have started disagreeing.
  */
-export const OFFER = {
-  /** What the course costs today. */
-  price: 4000,
-  /** What it will cost after the launch; shown struck through beside it. */
-  oldPrice: 6000,
-  /** How many places the launch price covers. */
-  seats: 50,
-};
 
 /** How many modules the curriculum menu lists. Read from the menu itself. */
 export const CURRICULUM_MODULE_COUNT = 8;
