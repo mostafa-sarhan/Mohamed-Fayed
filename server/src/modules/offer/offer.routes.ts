@@ -12,10 +12,18 @@ import { optionalAuth } from "../../middlewares/optional-auth.js";
 import {
   checkoutQuoteIpLimiter,
   checkoutQuoteLimiter,
+  checkoutStartLimiter,
 } from "../../middlewares/rate-limit.js";
 import { identifyOptionalAuthUser } from "../../middlewares/rate-subject.js";
+import { requireAuth } from "../../middlewares/require-auth.js";
+import { requireVerifiedEmail } from "../../middlewares/require-verified-email.js";
 import { validate } from "../../middlewares/validate.js";
+import * as checkoutController from "./controllers/checkout.controller.js";
 import * as offerController from "./controllers/offer.controller.js";
+import {
+  cardCheckoutSchema,
+  instapayCheckoutSchema,
+} from "./schemas/checkout.schema.js";
 import { quoteSchema } from "./schemas/offer.schema.js";
 
 /** GET /api/offer — what the course costs today. Public. */
@@ -57,4 +65,48 @@ checkoutRoutes.post(
   checkoutQuoteIpLimiter,
   validate({ body: quoteSchema }),
   offerController.quote,
+);
+
+/*
+ * The two routes that start a payment, and the one the return page asks.
+ *
+ * `requireAuth` and `requireVerifiedEmail` both, and the service checks the
+ * same two facts again from the database. That is not belt and braces for its
+ * own sake: the guard proves who is asking, and the service's own read is
+ * what makes a suspension applied one second ago count against a request that
+ * was already in flight. Money is the one place that distinction is worth the
+ * second query.
+ *
+ * Neither route accepts an amount. See `checkout.schema.ts` for the `.strict()`
+ * that turns an attempt to send one into a 400 rather than a silent drop.
+ */
+checkoutRoutes.post(
+  "/card",
+  requireAuth,
+  requireVerifiedEmail,
+  checkoutStartLimiter,
+  validate({ body: cardCheckoutSchema }),
+  checkoutController.card,
+);
+
+checkoutRoutes.post(
+  "/instapay",
+  requireAuth,
+  requireVerifiedEmail,
+  checkoutStartLimiter,
+  validate({ body: instapayCheckoutSchema }),
+  checkoutController.instapay,
+);
+
+/**
+ * How is my payment going?
+ *
+ * Signed in, and a student only ever sees his own — the owner is part of the
+ * query rather than a comparison after it, so another student's session id is
+ * indistinguishable from one that never existed.
+ */
+checkoutRoutes.get(
+  "/payment/:sessionId",
+  requireAuth,
+  checkoutController.paymentStatus,
 );

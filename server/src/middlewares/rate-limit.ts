@@ -30,6 +30,27 @@ export const RATE_LIMITS = {
   registerPerIp: { limit: 30, windowMs: HOUR },
 
   /**
+   * Starting a payment, per account.
+   *
+   * Low, because each attempt costs a real request to XPay and takes a
+   * launch place for half an hour. Not *too* low: pressing the button again
+   * after a failure is the normal thing to do, and the first few presses
+   * return the same session rather than making new ones.
+   */
+  checkoutStartPerUser: { limit: 10, windowMs: HOUR },
+
+  /**
+   * The webhook, per address.
+   *
+   * Its own limit, nothing to do with the student ones: the caller is XPay,
+   * and XPay legitimately sends thirteen retries of each event plus every
+   * event of every payment. Generous enough never to refuse real traffic,
+   * and still a ceiling on somebody firing forged bodies at the endpoint to
+   * make the server compute HMACs all day.
+   */
+  webhookPerIp: { limit: 600, windowMs: 5 * 60 * 1000 },
+
+  /**
    * Per email address, everywhere. This is the one that matters: it caps how
    * often anyone can hammer sign-up for one address, and the address is the
    * thing being attacked, not the network it came from.
@@ -465,3 +486,22 @@ export const adminVerifyAccountLimiter = makeLimiter(RATE_LIMITS.adminVerifyPerA
 export async function resetRateLimits(): Promise<void> {
   await Promise.all(stores.map((store) => store.resetAll()));
 }
+
+/* -- paying ---------------------------------------------------------------- */
+
+/** Starting a card or InstaPay payment. Per account; see the limit's note. */
+export const checkoutStartLimiter = makeLimiter(RATE_LIMITS.checkoutStartPerUser, (req) =>
+  req.auth === undefined ? undefined : `checkout:${req.auth.userId}`,
+);
+
+/**
+ * The webhook endpoint.
+ *
+ * Keyed on the address alone, because a webhook has no account and no
+ * session. Deliberately *not* one of the student limiters: those are tuned
+ * for people with browsers, and applying them here would throttle XPay's
+ * perfectly ordinary retry storm into a disabled endpoint.
+ */
+export const webhookLimiter = makeLimiter(RATE_LIMITS.webhookPerIp, (req) =>
+  `webhook:${ipKey(req)}`,
+);

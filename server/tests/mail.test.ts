@@ -511,14 +511,22 @@ describe("the owner's security notices", () => {
 });
 
 /*
- * The three the payment stage will send.
+ * The three the payment stage sends.
  *
- * Written and tested; sent by nothing yet. They take their values as typed
- * arguments — piastres, a Date, a number — rather than strings somebody else
- * formatted, so two messages about one payment cannot disagree.
+ * They take their values as typed arguments — piastres, a Date, a number —
+ * rather than strings somebody else formatted, so two messages about one
+ * payment cannot disagree.
+ *
+ * This block used to assert that nothing called them, which was true until
+ * the payment stage and is the thing that stage was for. The rule it checks
+ * now is the stronger one: each is sent from exactly **one** place. Scattering
+ * `courseOpenedMessage` across a webhook, a return page and an admin action
+ * is how a student ends up with three receipts for one payment, or with one
+ * that says something the others do not — and every one of those callers is a
+ * path that has to be got right separately.
  */
-describe("the three that nothing sends yet", () => {
-  it("is called from nowhere in the application code", async () => {
+describe("the three the payment stage sends", () => {
+  it("is called from exactly one place, which decides for all of them", async () => {
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const run = promisify(execFile);
@@ -528,10 +536,32 @@ describe("the three that nothing sends yet", () => {
       const { stdout } = await run("grep", ["-rl", name, "src"]).catch(
         (error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }),
       );
-      const files = stdout.split("\n").filter((line) => line !== "");
-      // Only where it is defined and where it is exported from.
-      expect(files).toEqual(["src/lib/mail/mail-templates.ts"]);
+      const files = stdout.split("\n").filter((line) => line !== "").sort();
+      // Where it is defined, and the one file that sends it.
+      expect(files, name).toEqual([
+        "src/lib/mail/mail-templates.ts",
+        "src/lib/payments/payment-mail.ts",
+      ]);
     }
+  });
+
+  it("is sent only after the money is settled, never inside the transaction", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const sender = await readFile("src/lib/payments/payment-mail.ts", "utf8");
+
+    /*
+     * A guard on the shape of the one sender, not on its behaviour.
+     *
+     * An email inside a database transaction holds the transaction open for
+     * as long as somebody else's SMTP server feels like taking, and a
+     * failure rolls back a payment that really was taken. The rule is that
+     * this file never opens one — it is handed an already-settled outcome
+     * and reads what it needs.
+     */
+    expect(sender).not.toContain("$transaction");
+    // And it swallows its own failures rather than letting them travel back
+    // to a caller that has already committed.
+    expect(sender).toContain("sendQuietly");
   });
 
   it("writes the receipt from the numbers it was handed", () => {

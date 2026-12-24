@@ -49,3 +49,35 @@ export const paymentListQuerySchema = z.strictObject({
 });
 
 export type PaymentListQuery = z.infer<typeof paymentListQuerySchema>;
+
+/**
+ * **Open course**: an optional transfer reference, and nothing else.
+ *
+ * No amount. What the student is charged was settled when they asked for the
+ * transfer, and is stored on the row — the owner is confirming that the money
+ * arrived, not deciding how much it was. A dashboard that could change the
+ * figure at this point would be a dashboard where the receipt and the bank
+ * statement can disagree.
+ */
+export const approveTransferSchema = z
+  .object({
+    reference: z
+      .string()
+      .trim()
+      .min(3, "A reference is at least 3 characters.")
+      .max(64, "A reference is at most 64 characters.")
+      .nullish()
+      .transform((value) => value ?? null),
+  })
+  .strict();
+
+/** **Did not arrive**: a reason, which the student is told. */
+export const refuseTransferSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(3, "Say why, so the student knows what to do.")
+      .max(300, "Keep the reason short."),
+  })
+  .strict();

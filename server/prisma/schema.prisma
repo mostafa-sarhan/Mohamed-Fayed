@@ -636,6 +636,15 @@ model Payment {
   /// Null means this row holds nothing — every settled payment, and every
   /// transfer past its 48 hours.
   holdsUntil     DateTime?
+  /// Which language the student was reading when they paid.
+  ///
+  /// Kept on the payment rather than on the account, because it is a fact
+  /// about this purchase: the receipt has to be in the language the person
+  /// was actually using at the till, and a student who reads the Arabic site
+  /// today may well have read the English one last month. There is no
+  /// language column on User to fall back on, and inventing one would be
+  /// claiming to know something about the person that nobody ever asked them.
+  lang           String          @default("ar")
   /// Something the owner should look at: a payment that arrived for the
   /// wrong amount, a second payment from somebody already enrolled, money
   /// from a suspended student. Never blocks anything; it is a flag on the
