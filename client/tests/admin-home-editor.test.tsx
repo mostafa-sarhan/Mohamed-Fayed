@@ -45,6 +45,15 @@ const SITE = {
     mentorRole: pair("", ""),
     mentorBio: pair("", ""),
     footerDescription: pair("From your first prompt.", "من أول برومبت."),
+    galleryLead: pair("Real work, every lesson.", "شغل حقيقي في كل درس."),
+    audiences: [
+      { heading: pair("Beginners", "المبتدئين"), body: pair("Start here.", "ابدأ من هنا.") },
+      { heading: pair("Designers", "المصممين"), body: pair("Go further.", "كمّل أبعد.") },
+    ],
+    numbers: [
+      { value: 150, suffix: "+", label: pair("Brands", "براند") },
+      { value: 320, suffix: "+", label: pair("Projects", "مشروع") },
+    ],
     trailerSrc: null,
     trailerPosterSrc: null,
     mentorPhotoSrc: null,
@@ -67,6 +76,7 @@ const SITE = {
     isRegistrationOpen: true,
     isCardPaymentOn: true,
     isInstapayOn: true,
+    address: pair("", ""),
     socials: [],
   },
 };

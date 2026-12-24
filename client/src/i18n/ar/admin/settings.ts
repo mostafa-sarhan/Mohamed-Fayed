@@ -34,13 +34,16 @@ export const settings = {
   },
 
   contact: {
-    title: "واتساب والإيميل",
+    title: "واتساب والإيميل والعنوان",
     description: "الطلاب بيوصلوا لك منين.",
     whatsapp: "رقم الواتساب",
     whatsappPlaceholder: "+20 10 1234 5678",
     whatsappHint: "بالصيغة الدولية، بكود الدولة. دي الصيغة الوحيدة اللي wa.me بيفهمها.",
     email: "إيميل الدعم",
     emailPlaceholder: "hello@yourdomain.com",
+    addressEn: "العنوان بالإنجليزي",
+    addressAr: "العنوان بالعربي",
+    addressHint: "اختياري. لو سيبته فاضي مش هيظهر في صفحة اللغة دي.",
   },
 
   instapay: {

@@ -54,6 +54,7 @@ export function ContactCards() {
         setDraft({
           whatsappNumber: site.settings.whatsappNumber,
           supportEmail: site.settings.supportEmail,
+          address: site.settings.address,
           instapayHandle: site.settings.instapayHandle,
           replyTime: site.settings.replyTime,
           isRegistrationOpen: site.settings.isRegistrationOpen,
@@ -169,6 +170,28 @@ export function ContactCards() {
             value={draft.supportEmail ?? ""}
             onChange={(supportEmail) => change((c) => ({ ...c, supportEmail }))}
           />
+
+          {/*
+            * The address, in each language, and both optional.
+            *
+            * Two boxes rather than one, because this appears on an Arabic
+            * page and an English one and a single box would put the wrong
+            * script on one of them. Either may be left empty: an empty one
+            * draws nothing on that language's page, which is how an owner
+            * who does not want an address published says so.
+            */}
+          {(["en", "ar"] as const).map((which) => (
+            <Field
+              key={which}
+              id={`address-${which}`}
+              label={which === "en" ? words.contact.addressEn : words.contact.addressAr}
+              {...(which === "en" ? { hint: words.contact.addressHint } : {})}
+              value={draft.address[which]}
+              onChange={(value) =>
+                change((c) => ({ ...c, address: { ...c.address, [which]: value } }))
+              }
+            />
+          ))}
         </div>
       </section>
 

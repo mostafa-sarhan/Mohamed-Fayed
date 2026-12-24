@@ -1,3 +1,4 @@
+import { useI18n } from "../../i18n/useI18n";
 import { useEffect, useState } from "react";
 import { getSite, type SavedSettings } from "./site.api";
 
@@ -182,10 +183,20 @@ export type ContactDetails = {
   whatsappHref: string | null;
   supportEmail: string | null;
   emailHref: string | null;
+  /**
+   * Where the business is, in the language being read, or null.
+   *
+   * Null covers two cases that the page treats alike and should: the owner
+   * has given no address at all, and he has given one in the other language
+   * only. An Arabic page is not improved by an English address appearing in
+   * the middle of it, and the row simply does not show.
+   */
+  address: string | null;
 };
 
 export function useContactDetails(): ContactDetails {
   const settings = useSettings();
+  const { lang } = useI18n();
   const number = blankToNull(settings?.whatsappNumber);
   const email = blankToNull(settings?.supportEmail);
 
@@ -194,5 +205,6 @@ export function useContactDetails(): ContactDetails {
     whatsappHref: whatsAppHref(number),
     supportEmail: email,
     emailHref: mailHref(email),
+    address: blankToNull(settings?.address?.[lang]),
   };
 }

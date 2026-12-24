@@ -60,6 +60,36 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
 
   const logos = saved.logos.filter((row) => row.isVisible && row.src !== null);
 
+  /**
+   * One of the two figures, kept only when it is whole.
+   *
+   * A figure with no value is how the owner removes one, and a figure whose
+   * label is empty in this language would draw "150+" with nothing under it
+   * — a number on a page saying nothing. Either way the built-in one is
+   * used instead, for the same reason an empty headline falls back: a gap is
+   * never the kinder of the two outcomes.
+   */
+  const numberAt = (at: 0 | 1) => {
+    const figure = saved.numbers[at];
+    const label = pick(figure.label);
+    const fallback = built.mentor.numbers[at];
+    if (figure.value === null || label === null || fallback === undefined) return fallback;
+    return { id: fallback.id, value: figure.value, suffix: figure.suffix, label };
+  };
+
+  const numbers = [numberAt(0), numberAt(1)].filter((row) => row !== undefined);
+
+  const audienceAt = (at: 0 | 1) => {
+    const panel = saved.audiences[at];
+    const heading = pick(panel.heading);
+    const body = pick(panel.body);
+    const fallback = built.audiences.items[at];
+    if (heading === null || body === null || fallback === undefined) return fallback;
+    return { id: fallback.id, heading, body };
+  };
+
+  const audiences = [audienceAt(0), audienceAt(1)].filter((row) => row !== undefined);
+
   return {
     ...built,
 
@@ -78,6 +108,16 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
 
     works,
 
+    gallery: {
+      ...built.gallery,
+      lead: pick(saved.galleryLead) ?? built.gallery.lead,
+    },
+
+    audiences: {
+      ...built.audiences,
+      items: audiences.length === 0 ? built.audiences.items : audiences,
+    },
+
     scene: {
       ...built.scene,
       // Only when the owner has marked exactly the three the scene needs.
@@ -92,6 +132,7 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
       nameLines: linesOf(pick(saved.mentorName)) ?? built.mentor.nameLines,
       body: pick(saved.mentorBio) ?? built.mentor.body,
       photo: saved.mentorPhotoSrc ?? built.mentor.photo,
+      numbers: numbers.length === 0 ? built.mentor.numbers : numbers,
     },
 
     logos:

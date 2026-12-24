@@ -42,7 +42,7 @@ export const settings = {
   },
 
   contact: {
-    title: "WhatsApp and email",
+    title: "WhatsApp, email and address",
     description: "Where students reach you.",
     whatsapp: "WhatsApp number",
     whatsappPlaceholder: "+20 10 1234 5678",
@@ -50,6 +50,9 @@ export const settings = {
       "In international form, with the country code. That is the only form wa.me understands.",
     email: "Support email",
     emailPlaceholder: "hello@yourdomain.com",
+    addressEn: "Address, in English",
+    addressAr: "Address, in Arabic",
+    addressHint: "Optional. An empty one is simply not shown on that language\u2019s page.",
   },
 
   instapay: {

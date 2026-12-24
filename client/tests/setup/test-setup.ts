@@ -1,3 +1,4 @@
+import { configure } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
@@ -59,3 +60,14 @@ if (typeof window !== "undefined" && typeof window.matchMedia !== "function") {
       dispatchEvent: () => false,
     }) as MediaQueryList;
 }
+
+
+/*
+ * How long `findBy*` and `waitFor` may wait before giving up.
+ *
+ * Testing Library's own default is one second, which is generous for a
+ * render and tight for one happening while six other test files are
+ * building jsdom environments on the same cores. See the note in
+ * vitest.config.ts: this changes no assertion, only the patience of a wait.
+ */
+configure({ asyncUtilTimeout: 5000 });

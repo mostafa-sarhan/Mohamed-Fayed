@@ -16,15 +16,15 @@ import { useContactDetails } from "../home/use-site-settings";
  * link, so the policy block and the footer cannot come to different
  * conclusions about the same number.
  *
- * **The address has no setting yet.** Its row is written out below and kept
- * null on purpose, so that adding `addressLine` to the site settings is one
- * line here and nothing else — no new markup, no new words, no new column in
- * the grid. Nothing is invented to fill it in the meantime, and the server is
- * not touched.
+ * The address joined them when the home page editor landed, and took the
+ * single line its row was left waiting for. Like the other two it is drawn
+ * only when it has something in it, and like the other two it is read per
+ * language: an address given in English only does not appear on the Arabic
+ * page.
  */
 export function ContactBlock() {
   const { t } = useI18n();
-  const { whatsappNumber, whatsappHref, supportEmail, emailHref } = useContactDetails();
+  const { whatsappNumber, whatsappHref, supportEmail, emailHref, address } = useContactDetails();
   const words = t.policies.contact;
 
   const rows = [
@@ -45,11 +45,9 @@ export function ContactBlock() {
         emailHref === null ? null : { href: emailHref, label: words.sendEmail, external: false },
     },
     {
-      /* Waiting on a setting. See the note above: give `value` a string and
-         the row appears, in both languages, with no other change. */
       key: "address",
       label: words.address,
-      value: null as string | null,
+      value: address,
       action: null,
     },
   ].filter((row): row is typeof row & { value: string } => row.value !== null);

@@ -28,6 +28,16 @@ const SAVED = {
   mentorRole: pair("", ""),
   mentorBio: pair("", ""),
   footerDescription: pair("A sentence.", "جملة."),
+  galleryLead: pair("", ""),
+  audiences: [
+    { heading: pair("", ""), body: pair("", "") },
+    { heading: pair("", ""), body: pair("", "") },
+  ],
+  numbers: [
+    { value: null, suffix: "", label: pair("", "") },
+    { value: null, suffix: "", label: pair("", "") },
+  ],
+
   trailerSrc: null,
   trailerPosterSrc: null,
   mentorPhotoSrc: null,

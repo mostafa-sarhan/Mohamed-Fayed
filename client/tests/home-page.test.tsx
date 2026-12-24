@@ -323,6 +323,15 @@ describe("the way through WhatsApp", () => {
         mentorRole: empty,
         mentorBio: empty,
         footerDescription: empty,
+        galleryLead: empty,
+        audiences: [
+          { heading: empty, body: empty },
+          { heading: empty, body: empty },
+        ],
+        numbers: [
+          { value: null, suffix: "", label: empty },
+          { value: null, suffix: "", label: empty },
+        ],
         trailerSrc: null,
         trailerPosterSrc: null,
         mentorPhotoSrc: null,

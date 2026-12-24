@@ -20,3 +20,11 @@ adminSiteRoutes.put("/settings", validate({ body: saveSettingsSchema }), site.wr
  * costs one round trip rather than the whole transfer.
  */
 adminSiteRoutes.post("/media/:slot", validate({ params: mediaSlotParams }), site.uploadMedia);
+
+/*
+ * The same file back, for the editor's preview, before the page is saved.
+ *
+ * Below the POST, and a different shape, so the two cannot collide: that
+ * one takes a slot ("logo"), this one takes an asset id.
+ */
+adminSiteRoutes.get("/media/:assetId", site.previewMedia);

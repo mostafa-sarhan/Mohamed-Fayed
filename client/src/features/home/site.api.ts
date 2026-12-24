@@ -28,6 +28,12 @@ export type SavedQuestion = {
   isVisible: boolean;
 };
 
+/** One of the two "who it is for" panels. */
+export type SavedAudience = { heading: Pair; body: Pair };
+
+/** One of the two figures beside the mentor. Only the label is translated. */
+export type SavedNumber = { value: number | null; suffix: string; label: Pair };
+
 export type SavedHome = {
   heroKicker: Pair;
   heroTitle: Pair;
@@ -37,6 +43,12 @@ export type SavedHome = {
   mentorRole: Pair;
   mentorBio: Pair;
   footerDescription: Pair;
+  /** The line above the strip of films. */
+  galleryLead: Pair;
+  /** Exactly two panels, as the design has. */
+  audiences: [SavedAudience, SavedAudience];
+  /** Exactly two figures, as the design has. */
+  numbers: [SavedNumber, SavedNumber];
   trailerSrc: string | null;
   trailerPosterSrc: string | null;
   mentorPhotoSrc: string | null;
@@ -61,6 +73,8 @@ export type SavedSettings = {
    */
   cardPaymentAvailable: boolean;
   isInstapayOn: boolean;
+  /** Where the business is, per language. Empty means nothing is drawn. */
+  address: Pair;
   socials: { platform: string; url: string; isVisible: boolean }[];
 };
 

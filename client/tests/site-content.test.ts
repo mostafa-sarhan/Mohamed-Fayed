@@ -9,7 +9,13 @@
 import { describe, expect, it } from "vitest";
 import { homeContent } from "../src/features/home/default-content";
 import { linesOf, mergeHomeContent } from "../src/features/home/merge-content";
-import { whatIsMissing, assetIdOf, SCENE_FILMS } from "../src/features/admin/site.api";
+import {
+  whatIsMissing,
+  assetIdOf,
+  SCENE_FILMS,
+  type EditAudience,
+  type EditNumber,
+} from "../src/features/admin/site.api";
 import { en } from "../src/i18n/en";
 import { localeOf } from "../src/i18n/lang";
 
@@ -29,6 +35,16 @@ const EMPTY: SavedHome = {
   mentorRole: pair("", ""),
   mentorBio: pair("", ""),
   footerDescription: pair("", ""),
+  galleryLead: pair("", ""),
+  audiences: [
+    { heading: pair("", ""), body: pair("", "") },
+    { heading: pair("", ""), body: pair("", "") },
+  ],
+  numbers: [
+    { value: null, suffix: "", label: pair("", "") },
+    { value: null, suffix: "", label: pair("", "") },
+  ],
+
   trailerSrc: null,
   trailerPosterSrc: null,
   mentorPhotoSrc: null,
@@ -194,11 +210,22 @@ describe("what stops a page being saved", () => {
     mentorRole: pair("", ""),
     mentorBio: pair("", ""),
     footerDescription: pair("A sentence", "جملة"),
+    galleryLead: pair("Real work", "شغل حقيقي"),
+    audiences: [
+      { heading: pair("Beginners", "المبتدئين"), body: pair("Start.", "ابدأ.") },
+      { heading: pair("Designers", "المصممين"), body: pair("Further.", "أبعد.") },
+    ] as [EditAudience, EditAudience],
+    numbers: [
+      { value: 150, suffix: "+", label: pair("Brands", "براند") },
+      { value: 320, suffix: "+", label: pair("Projects", "مشروع") },
+    ] as [EditNumber, EditNumber],
     trailerAssetId: null,
     trailerPosterAssetId: null,
     mentorPhotoAssetId: null,
     films: ["a", "b", "c"].map((id) => ({
+      rowId: id,
       id,
+      assetId: null,
       caption: pair("A film", "فيلم"),
       isVisible: true,
       isInScene: true,

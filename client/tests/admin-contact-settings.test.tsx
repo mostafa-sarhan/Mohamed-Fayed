@@ -34,6 +34,8 @@ const SETTINGS = {
   isRegistrationOpen: true,
   isCardPaymentOn: true,
   isInstapayOn: true,
+  // No address given, which is the state most owners start in.
+  address: { en: "", ar: "" },
   // As the seed leaves them: one row per platform, no address yet.
   socials: [
     { platform: "INSTAGRAM", url: "", isVisible: true },

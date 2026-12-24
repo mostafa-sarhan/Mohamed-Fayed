@@ -18,6 +18,7 @@ import { pipeline } from "node:stream/promises";
 import type { Response } from "express";
 import { prisma } from "../../../config/prisma.js";
 import { storage } from "../../../lib/storage/storage.js";
+import { isSiteMediaKey } from "./site-media.js";
 import { AppError } from "../../../utils/app-error.js";
 
 /**
@@ -92,6 +93,38 @@ export async function assetsOnTheHomePage(): Promise<Set<string>> {
  * nothing has to be invalidated and nothing can go stale.
  */
 /**
+ * The same file, for the owner, before the page points at it.
+ *
+ * The public route asks "does a row on the home page point at this?", which
+ * is the right question for a visitor and the wrong one for the editor: a
+ * file uploaded a second ago has no row yet, and will not until the page is
+ * saved. Without this the editor's preview would show a broken picture for
+ * every change the owner has not yet committed to the public site.
+ *
+ * It asks a different question, and a narrow one: **is this one of the home
+ * page's own files?** — the `site-media` prefix, minted by the server and
+ * never sent by a browser. So it cannot serve a lesson's video either, and
+ * it is behind `requireAdmin` besides. Never cached: the owner may replace
+ * a picture and must see the new one.
+ */
+export async function serveMediaToOwner(
+  assetId: string,
+  res: Response,
+  range?: string,
+): Promise<void> {
+  const asset = await prisma.asset.findUnique({
+    where: { id: assetId },
+    select: { storageKey: true, mimeType: true },
+  });
+
+  if (asset === null || !isSiteMediaKey(asset.storageKey)) {
+    throw new AppError(404, "NOT_FOUND", "No such picture.");
+  }
+
+  await sendFile(asset, res, range, "no-store");
+}
+
+/**
  * The still that belongs to a film.
  *
  * Needed because `storageKey` is the film and `posterKey` is the picture
@@ -148,9 +181,28 @@ export async function servePublicAsset(assetId: string, res: Response, range?: s
   });
   if (asset === null) throw new AppError(404, "NOT_FOUND", "No such picture.");
 
-  // A row on the home page pointing at something that is not a picture or a
-  // film is a mistake somewhere else; this is not the place to improvise a
-  // content type for it.
+  // A year, immutable: the id in the URL changes when the file does.
+  await sendFile(asset, res, range, "public, max-age=31536000, immutable");
+}
+
+/**
+ * The bytes, with ranges, once somebody has decided this file may be sent.
+ *
+ * Shared by the public route and the owner's preview, which differ only in
+ * **who may ask** and in how long the answer may be kept. Keeping the
+ * sending in one place is what stops the two drifting — a range bug fixed
+ * on one and not the other would be a film that plays for a visitor and not
+ * for the owner, or the other way round.
+ */
+async function sendFile(
+  asset: { storageKey: string; mimeType: string },
+  res: Response,
+  range: string | undefined,
+  cacheControl: string,
+): Promise<void> {
+  // A row pointing at something that is not a picture or a film is a
+  // mistake somewhere else; this is not the place to improvise a content
+  // type for it.
   const type = asset.mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
   if (!PUBLIC_TYPES.has(type)) {
     throw new AppError(404, "NOT_FOUND", "No such picture.");
@@ -162,8 +214,7 @@ export async function servePublicAsset(assetId: string, res: Response, range?: s
   res.setHeader("Content-Type", type);
   res.setHeader("Accept-Ranges", "bytes");
   res.setHeader("X-Content-Type-Options", "nosniff");
-  // A year, immutable: the id in the URL changes when the file does.
-  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.setHeader("Cache-Control", cacheControl);
 
   const asked = parseRange(range, size);
 

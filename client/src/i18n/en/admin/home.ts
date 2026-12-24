@@ -43,6 +43,10 @@ export const home = {
     caption: "Caption",
     showOnPage: "Show on the page",
     inScene: "In the dark scene",
+    lead: "Line above the films",
+    add: "Add a film",
+    preparing: "Preparing this film\u2026",
+    delete: "Remove this film",
   },
 
   mentor: {
@@ -59,11 +63,37 @@ export const home = {
     untitled: "Untitled",
     whose: "Whose mark it is",
     showOnPage: "Show on the page",
+    add: "Add a mark",
+    delete: "Remove this mark",
+  },
+
+  /** The two panels under the films. */
+  audiences: {
+    title: "Who it is for",
+    note: "Two panels, side by side on the page.",
+    heading: "Heading",
+    body: "What it says",
+    first: "First panel",
+    second: "Second panel",
+  },
+
+  /** The two figures beside the mentor. */
+  numbers: {
+    title: "The two figures",
+    note: "Shown beside the mentor. Leave the number empty to drop one.",
+    value: "The number",
+    suffix: "After it",
+    suffixHint: "A plus sign, usually. Left as it is in both languages.",
+    label: "What it counts",
+    first: "First figure",
+    second: "Second figure",
   },
 
   questions: {
     title: "Questions",
     note: "Drag to reorder.",
+    add: "Add a question",
+    delete: "Remove this question",
     untitled: "Untitled question",
     question: "Question",
     answer: "Answer",
@@ -86,9 +116,31 @@ export const home = {
     emptyEnglish: (what: string) => `${what} is empty in English.`,
     emptyArabic: (what: string) => `${what} is empty in Arabic.`,
     filmCaption: "A film has no caption in one of the languages.",
+    filmNeedsFile: "A film has been added with no video chosen.",
+    logoNeedsFile: "A client mark has been added with no picture chosen.",
     questionWording: "A question is missing its wording in one of the languages.",
     sceneCount: (wanted: string, marked: string) =>
       `The dark scene lights up exactly ${wanted} films; ${marked} are marked.`,
+  },
+
+  /** Choosing, sending and failing to send a file. */
+  upload: {
+    choose: "Choose a file",
+    drop: "or drop one here",
+    sending: (percent: string) => `Sending\u2026 ${percent}`,
+    cancel: "Stop sending",
+    retry: "Try again",
+    replace: "Replace",
+    remove: "Remove",
+    film: "Film",
+    trailer: "The trailer",
+    poster: "The still over the trailer",
+    photo: "The mentor\u2019s photo",
+    logo: "A client\u2019s mark",
+    pictureHint: "PNG, JPEG or WebP, up to 10 MB.",
+    filmHint: "MP4, MOV, M4V, WebM or MKV.",
+    failed: "That didn\u2019t send.",
+    stopped: "Stopped.",
   },
 
   savedElsewhere: "This page was saved somewhere else while you had it open. Reload to see it.",

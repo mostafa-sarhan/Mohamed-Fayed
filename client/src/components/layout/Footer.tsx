@@ -1,3 +1,4 @@
+import { useContactDetails } from "../../features/home/use-site-settings";
 import { Link } from "react-router-dom";
 import { LEGAL_LINKS } from "../../config/site";
 import { useSocialLinks } from "../../features/home/use-site-settings";
@@ -32,6 +33,9 @@ export function Footer() {
   // language. Both designs print 2026, not 2,026.
   const year = String(new Date().getFullYear());
   const f = t.nav.footer;
+  // The same source the policy pages' contact block reads, so the two can
+  // never come to different conclusions about the same address.
+  const { address } = useContactDetails();
 
   /**
    * The three columns, with anything that has nowhere to go left out.
@@ -95,6 +99,20 @@ export function Footer() {
               {t.common.brand}
             </Link>
             <p className="mt-2.5 max-w-[38ch] text-base leading-[1.5] text-muted">{f.description}</p>
+            {/*
+              * Where the business is, when the owner has said.
+              *
+              * Drawn only when there is one in this language, like every
+              * other optional detail in this footer. `<address>` because
+              * that is what the element is for, and `bdi` because an
+              * address is read left to right inside an Arabic line that is
+              * not. Not a link: a map link would be a guess at a place.
+              */}
+            {address !== null && (
+              <address className="mt-2.5 max-w-[38ch] text-base not-italic leading-[1.5] text-muted">
+                <bdi>{address}</bdi>
+              </address>
+            )}
             <Socials dict={t} />
           </div>
 

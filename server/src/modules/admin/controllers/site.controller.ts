@@ -11,6 +11,7 @@ import { requestOrigin, writeAuditLog } from "../../../lib/audit.js";
 import { getAdmin } from "../../../types/request-admin.js";
 import type { SaveSettingsInput, SaveSiteInput } from "../../site/schemas/site.input.js";
 import { readSite, saveSettings, saveSite } from "../../site/services/site.service.js";
+import { serveMediaToOwner } from "../../site/services/public-media.js";
 import type { MediaSlotParams } from "../../site/schemas/site-media.schema.js";
 import {
   describeMedia,
@@ -119,6 +120,19 @@ export const uploadMedia: RequestHandler = async (req, res) => {
   });
 
   res.status(201).json(media);
+};
+
+/**
+ * One of the home page's files, for the editor's preview.
+ *
+ * The public route answers only for a file the saved page points at; the
+ * editor needs to show one that was uploaded a second ago and has no row
+ * yet. Same narrow rule either way — it must be one of the home page's own
+ * files — and this one is behind `requireAdmin` as well.
+ */
+export const previewMedia: RequestHandler = async (req, res) => {
+  const { assetId } = req.params as { assetId: string };
+  await serveMediaToOwner(assetId, res, req.headers.range);
 };
 
 /** `Content-Length`, when it is a number. */
