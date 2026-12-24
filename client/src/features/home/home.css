@@ -133,7 +133,7 @@
 
 /* -- the dark studio ------------------------------------------------------- */
 
-.hm-scene { position: relative; height: 220vh; background: #000; }
+.hm-scene { position: relative; background: #000; }
 .hm-pin { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: clip; color: #fff; }
 .hm-panels { position: absolute; inset: 0; display: flex; }
 .hm-panel { position: relative; flex: 1; overflow: clip; background: #000; }
@@ -141,6 +141,8 @@
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
   transform: scale(calc(1.16 - 0.16 * var(--near, 0)));
 }
+.hm-scene .hm-pin { position: relative; }
+.hm-turn { display: none; }
 .hm-scene .hm-pin::after {
   content: ""; position: absolute; inset: 55% 0 0;
   background: linear-gradient(transparent, #000b); pointer-events: none;
@@ -426,7 +428,10 @@
   .hm-facts { grid-template-columns: 1fr 1fr; gap: 26px 18px; }
   .hm-facts dd { font-size: 16.5px; }
 
-  .hm-panel:not(:nth-child(2)) { display: none; }
+  .hm-panel:not(.is-shown) { display: none; }
+  .hm-panel.is-shown { animation: hm-turned 0.5s var(--ease); }
+  .hm-turn { display: contents; }
+  .hm-turn .hm-arrow { top: 50%; }
   .hm .hm-scene h2 { bottom: clamp(92px, 8vh, 96px); }
 
   .hm-slider { --card: 66%; margin-inline: calc(-1 * var(--gutter)); }
@@ -467,12 +472,14 @@
   .hm-includes li { padding-block: 13px; border-bottom: 1px solid var(--line); }
 }
 
+@keyframes hm-turned { from { opacity: 0.2; } }
+
 /* -- less movement: everything lit, open and still ------------------------- */
 
 @media (prefers-reduced-motion: reduce) {
   .hm { --open: 1; --light: 1; --near: 1; --title: 1; }
-  .hm-scene,
   .hm-mentor { height: auto; }
+  .hm-panel.is-shown { animation: none; }
   .hm-audiences p span { opacity: 1; }
   .hm-logos ul { flex-wrap: wrap; justify-content: center; width: auto; padding-inline: var(--gutter); }
   .hm-logos [aria-hidden] { display: none; }

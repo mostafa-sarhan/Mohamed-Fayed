@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "../../lib/motion";
 import type { HomeContent, Work } from "./content.types";
+import { Arrow } from "./parts";
 import { useFilm } from "./use-film";
 
 /** How long each film holds the middle. */
@@ -244,35 +245,5 @@ function Card({
         <span>{work.index}</span>
       </figcaption>
     </figure>
-  );
-}
-
-function Arrow({
-  side,
-  label,
-  onClick,
-}: {
-  side: "previous" | "next";
-  label: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      // Its own press, not the start of a swipe.
-      onPointerDown={(event) => event.stopPropagation()}
-      aria-label={label}
-      className={`hm-arrow is-${side}`}
-    >
-      <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-        <path
-          d={side === "previous" ? "M12.5 4 6.5 10l6 6" : "M7.5 4l6 6-6 6"}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-        />
-      </svg>
-    </button>
   );
 }

@@ -294,8 +294,8 @@ describe("the gallery", () => {
     const slider = screen.getByRole("group", { name: "Gallery" });
     expect(slider).toHaveAttribute("aria-roledescription", "carousel");
 
-    expect(screen.getByRole("button", { name: "Previous" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(within(slider).getByRole("button", { name: "Previous" })).toBeInTheDocument();
+    expect(within(slider).getByRole("button", { name: "Next" })).toBeInTheDocument();
   });
 
   it("can be reached and driven by the keyboard", () => {
