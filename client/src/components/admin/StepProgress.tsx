@@ -1,3 +1,5 @@
+import { useI18n } from "../../i18n/useI18n";
+
 const TOTAL = 3;
 
 /**
@@ -8,6 +10,9 @@ const TOTAL = 3;
  * decorations next to a sentence that already says it.
  */
 export function StepProgress({ step }: { step: number }) {
+  const { t, locale } = useI18n();
+  const numbers = new Intl.NumberFormat(locale);
+
   return (
     <div className="mb-5 flex items-center gap-3 text-[13px] font-medium text-muted">
       <div aria-hidden="true" className="flex gap-1.5">
@@ -18,9 +23,7 @@ export function StepProgress({ step }: { step: number }) {
           />
         ))}
       </div>
-      <span>
-        Step {step} of {TOTAL}
-      </span>
+      <span>{t.admin.door.setup.step(numbers.format(step), numbers.format(TOTAL))}</span>
     </div>
   );
 }

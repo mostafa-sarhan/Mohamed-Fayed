@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useI18n } from "../../i18n/useI18n";
 import { ApiError } from "../../lib/http";
 import { describeAccountError } from "./account-errors";
 import {
@@ -44,6 +45,9 @@ function readPage(raw: string | null): number {
  * aborted, so it usually never arrives at all.
  */
 export function useStudentList() {
+  const { t } = useI18n();
+  const words = t.admin.errors;
+
   const [params, setParams] = useSearchParams();
 
   const filter = readFilter(params.get("filter"));
@@ -89,11 +93,11 @@ export function useStudentList() {
     } catch (thrown) {
       // An abort is this hook's own doing, not a failure to report.
       if (controller.signal.aborted || ticket !== latest.current) return;
-      setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+      setProblem(describeAccountError(thrown, words).message ?? words.generic);
     } finally {
       if (ticket === latest.current) setLoading(false);
     }
-  }, []);
+  }, [words]);
 
   useEffect(() => {
     void load({ filter, q, page });

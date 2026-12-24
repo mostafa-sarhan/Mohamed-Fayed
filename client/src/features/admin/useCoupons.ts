@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useI18n } from "../../i18n/useI18n";
 import { describeAccountError } from "./account-errors";
 import { getCoupons, patchCoupon, postCoupon, type Coupon, type NewCoupon } from "./pricing.api";
 
@@ -11,6 +12,9 @@ import { getCoupons, patchCoupon, postCoupon, type Coupon, type NewCoupon } from
  * a table ends up disagreeing with the database it is showing.
  */
 export function useCoupons() {
+  const { t } = useI18n();
+  const words = t.admin.errors;
+
   const [coupons, setCoupons] = useState<Coupon[] | null>(null);
   const [currentPriceCents, setCurrentPriceCents] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -35,9 +39,9 @@ export function useCoupons() {
       );
       setProblem(null);
     } catch (error) {
-      setProblem(describeAccountError(error).message ?? "Something went wrong.");
+      setProblem(describeAccountError(error, words).message ?? words.generic);
     }
-  }, []);
+  }, [words]);
 
   useEffect(() => {
     void load();
@@ -61,12 +65,12 @@ export function useCoupons() {
         );
         setProblem(null);
       } catch (error) {
-        setProblem(describeAccountError(error).message ?? "Something went wrong.");
+        setProblem(describeAccountError(error, words).message ?? words.generic);
       } finally {
         setBusyId(null);
       }
     },
-    [],
+    [words],
   );
 
   return { coupons, currentPriceCents, problem, busyId, add, setActive, reload: load };

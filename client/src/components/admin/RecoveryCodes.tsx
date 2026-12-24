@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ERROR_TEXT } from "../auth/field-styles";
-import { BRAND_NAME } from "../layout/nav-links";
+import { useI18n } from "../../i18n/useI18n";
+import type { Dictionary } from "../../i18n/types";
 import { copyText, downloadText } from "../../lib/clipboard";
 import { PillButton } from "./PillButton";
 
@@ -20,19 +21,25 @@ import { PillButton } from "./PillButton";
  * to refuse to close until `saved` is true.
  */
 
+/**
+ * The filename stays Latin in both languages.
+ *
+ * It is handed to a filesystem and typed back at a terminal months later;
+ * an Arabic one would be correct and would still be the wrong thing to give
+ * somebody looking for it in a downloads folder.
+ */
 const FILENAME = "mohamed-fayed-recovery-codes.txt";
 const COPIED_FOR_MS = 2000;
 
-const LEAVE_WARNING =
-  "Your recovery codes are on this page and will not be shown again. Save them first.";
-
 /** What goes in the file: the codes, and enough around them to be found later. */
-function recoveryCodesFile(codes: string[]): string {
+function recoveryCodesFile(codes: string[], t: Dictionary): string {
+  const words = t.admin.door.recoveryCodes.file;
+
   return [
-    `${BRAND_NAME} — dashboard recovery codes`,
+    words.heading(t.common.brand),
     "",
-    "Each code signs you in once if you lose your phone.",
-    "Keep this file somewhere other than your phone.",
+    words.line1,
+    words.line2,
     "",
     ...codes.map((code) => code.toUpperCase()),
     "",
@@ -51,6 +58,9 @@ export function RecoveryCodes({
   /** Tighter spacing, for inside a dialog rather than down a setup page. */
   compact?: boolean;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.door.recoveryCodes;
+
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -63,12 +73,12 @@ export function RecoveryCodes({
       event.preventDefault();
       // Browsers show their own wording and ignore this, but a non-empty
       // value is still what some of them check for.
-      event.returnValue = LEAVE_WARNING;
+      event.returnValue = words.leaveWarning;
     }
 
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [saved]);
+  }, [saved, words.leaveWarning]);
 
   async function onCopyAll(): Promise<void> {
     const ok = await copyText(codes.map((code) => code.toUpperCase()).join("\n"));
@@ -78,14 +88,17 @@ export function RecoveryCodes({
       setProblem(null);
       setTimeout(() => setCopied(false), COPIED_FOR_MS);
     } else {
-      setProblem("Couldn’t copy. Download the file instead, or write the codes down.");
+      setProblem(words.copyFailed);
     }
   }
 
   return (
     <>
       <ul
+        dir="ltr"
         className={[
+          // The codes are Latin and read left to right whatever the page is
+          // set in, so the grid keeps its own direction.
           "grid list-none grid-cols-2 gap-x-6 rounded-[16px] border border-line bg-surface",
           "font-mono font-medium tracking-[0.08em] text-ink",
           compact ? "gap-y-2 px-4 py-4 text-[14px]" : "mt-6 gap-y-2.5 px-6 py-5 text-[15px]",
@@ -98,13 +111,13 @@ export function RecoveryCodes({
 
       <div className="mt-3 flex gap-2.5">
         <PillButton onClick={() => void onCopyAll()} icon={<CopyIcon />}>
-          {copied ? "Copied" : "Copy all"}
+          {copied ? t.admin.common.copied : words.copyAll}
         </PillButton>
         <PillButton
-          onClick={() => downloadText(FILENAME, recoveryCodesFile(codes))}
+          onClick={() => downloadText(FILENAME, recoveryCodesFile(codes, t))}
           icon={<DownloadIcon />}
         >
-          Download .txt
+          {words.download}
         </PillButton>
       </div>
 
@@ -142,7 +155,7 @@ export function RecoveryCodes({
             />
           </svg>
         </span>
-        I&rsquo;ve saved these codes somewhere safe. I understand they won&rsquo;t be shown again.
+        {words.confirm}
       </label>
     </>
   );

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { postRevokeAccess, type StudentDetail } from "../../features/admin/students.api";
+import { useI18n } from "../../i18n/useI18n";
 import { ReasonField } from "./ReasonField";
 import { useStudentAction } from "./useStudentAction";
 
@@ -22,6 +23,9 @@ export function RemoveAccessDialog({
   onDone: (updated: StudentDetail, said: string) => void;
   onClash: (said: string) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.students.removeAccess;
+
   const [reason, setReason] = useState("");
   const action = useStudentAction({ studentName: student.name, onDone, onClash });
 
@@ -29,40 +33,37 @@ export function RemoveAccessDialog({
     event.preventDefault();
     void action.run(
       () => postRevokeAccess(student.id, reason.trim()),
-      `${student.name} no longer has access.`,
+      words.done(student.name),
     );
   }
 
   return (
     <Dialog
-      title={`Remove ${student.name}'s access?`}
+      title={words.title(student.name)}
       onClose={onClose}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             form="remove-access"
             tone="danger"
             pending={action.pending}
-            pendingLabel="Removing…"
+            pendingLabel={words.pending}
             disabled={reason.trim().length === 0}
           >
-            Remove access
+            {words.submit}
           </DialogPrimary>
         </>
       }
     >
       <form id="remove-access" onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <p className="m-0 text-[14px] leading-[1.5] text-muted">
-          They'll lose the course straight away. The payment record stays as it is — removing
-          access is not a refund.
-        </p>
+        <p className="m-0 text-[14px] leading-[1.5] text-muted">{words.body}</p>
 
         <ReasonField
           id="remove-reason"
           value={reason}
           onChange={setReason}
-          placeholder="Refunded by bank transfer."
+          placeholder={words.placeholder}
         />
 
         {action.problem !== null && (

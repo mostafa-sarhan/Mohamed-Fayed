@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/http";
 import { formatEgp, parseEgp } from "../../features/admin/money";
 import { previewOf } from "../../features/admin/coupon-preview";
 import type { NewCoupon } from "../../features/admin/pricing.api";
+import { useI18n } from "../../i18n/useI18n";
 
 import type { CouponKind } from "../../features/admin/coupon-preview";
 
@@ -31,6 +32,9 @@ export function NewCouponDialog({
   onClose: () => void;
   onDone: (coupon: NewCoupon) => Promise<void>;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.coupons.make;
+
   const [kind, setKind] = useState<Kind>("percent");
   const [code, setCode] = useState("");
   const [percent, setPercent] = useState("10");
@@ -61,7 +65,7 @@ export function NewCouponDialog({
 
     const cleanCode = code.trim().toUpperCase();
     if (!/^[A-Z0-9]{3,20}$/u.test(cleanCode)) {
-      setCodeProblem("A code is 3 to 20 letters and digits, with no spaces.");
+      setCodeProblem(words.badCode);
       return;
     }
 
@@ -71,18 +75,18 @@ export function NewCouponDialog({
     if (kind === "percent") {
       const asNumber = Number(percent.trim());
       if (!Number.isInteger(asNumber) || asNumber < 1 || asNumber > 99) {
-        setValueProblem("A percentage between 1 and 99.");
+        setValueProblem(words.badPercent);
         return;
       }
       percentOff = asNumber;
     } else {
       const parsed = parseEgp(amount);
       if (!("piastres" in parsed)) {
-        setValueProblem("Enter an amount, like 500.");
+        setValueProblem(words.badAmount);
         return;
       }
       if (parsed.piastres % 100 !== 0) {
-        setValueProblem("A whole number of pounds.");
+        setValueProblem(words.wholePounds);
         return;
       }
       amountPounds = parsed.piastres / 100;
@@ -92,7 +96,7 @@ export function NewCouponDialog({
     if (limit.trim() !== "") {
       const asNumber = Number(limit.trim());
       if (!Number.isInteger(asNumber) || asNumber < 1) {
-        setProblem("A limit is a whole number of uses, or leave it empty.");
+        setProblem(words.badLimit);
         return;
       }
       maxUses = asNumber;
@@ -111,25 +115,25 @@ export function NewCouponDialog({
     } catch (thrown) {
       setPending(false);
       if (thrown instanceof ApiError && thrown.code === "COUPON_EXISTS") {
-        setCodeProblem("There is already a coupon with that code.");
+        setCodeProblem(words.exists);
         return;
       }
-      setProblem("That didn’t save. Try again.");
+      setProblem(words.failed);
     }
   }
 
   return (
     <Dialog
-      title="New coupon"
+      title={words.title}
       onClose={onClose}
       dismissable={!pending}
       footer={
         <>
-          <DialogPrimary form="new-coupon" pending={pending} pendingLabel="Saving…">
-            Make the coupon
+          <DialogPrimary form="new-coupon" pending={pending} pendingLabel={words.pending}>
+            {words.submit}
           </DialogPrimary>
           <DialogSecondary onClick={onClose} disabled={pending}>
-            Cancel
+            {t.admin.common.cancel}
           </DialogSecondary>
         </>
       }
@@ -137,20 +141,20 @@ export function NewCouponDialog({
       <form id="new-coupon" onSubmit={(event) => void submit(event)} className="grid gap-4">
         <TextField
           id="coupon-code"
-          label="Code"
+          label={words.code}
           value={code}
           onChange={(event) => setCode(event.target.value)}
           error={codeProblem}
           autoComplete="off"
           spellCheck={false}
-          hint="Letters and digits. Students may type it in any case."
+          hint={words.codeHint}
         />
 
         {/* -- percentage or amount ---------------------------------------- */}
         <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-2 text-[13px] font-semibold text-ink">Discount</legend>
+          <legend className="mb-2 text-[13px] font-semibold text-ink">{words.discount}</legend>
 
-          <div className="flex gap-2" role="radiogroup" aria-label="Discount">
+          <div className="flex gap-2" role="radiogroup" aria-label={words.discount}>
             {(["percent", "amount"] as const).map((option) => (
               <button
                 key={option}
@@ -165,7 +169,7 @@ export function NewCouponDialog({
                   kind === option ? "bg-ink text-paper" : "bg-chip text-ink hover:bg-line"
                 }`}
               >
-                {option === "percent" ? "A percentage" : "An amount"}
+                {option === "percent" ? words.percentChoice : words.amountChoice}
               </button>
             ))}
           </div>
@@ -174,7 +178,7 @@ export function NewCouponDialog({
             {kind === "percent" ? (
               <TextField
                 id="coupon-percent"
-                label="Percent off"
+                label={words.percent}
                 value={percent}
                 onChange={(event) => setPercent(event.target.value)}
                 error={valueProblem}
@@ -184,7 +188,7 @@ export function NewCouponDialog({
             ) : (
               <TextField
                 id="coupon-amount"
-                label={`Amount off (${currency})`}
+                label={words.amount(currency)}
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 error={valueProblem}
@@ -201,32 +205,34 @@ export function NewCouponDialog({
           <p className="mt-2 min-h-5 text-[13px] text-muted">
             {preview === null
               ? "\u00A0"
-              : `A student pays ${formatEgp(preview, currency)} instead of ${formatEgp(
-                  currentPriceCents,
-                  currency,
-                )}.`}
+              : words.preview(
+                  formatEgp(preview, t.admin.common, currency),
+                  formatEgp(currentPriceCents, t.admin.common, currency),
+                )}
           </p>
         </fieldset>
 
         <TextField
           id="coupon-limit"
-          label="Limit (optional)"
+          label={words.limit}
           value={limit}
           onChange={(event) => setLimit(event.target.value)}
           inputMode="numeric"
           autoComplete="off"
-          hint="How many times it may be used. Empty means no limit."
+          hint={words.limitHint}
         />
 
         <label className="grid gap-1.5">
-          <span className="text-[13px] font-semibold text-ink">Last day (optional)</span>
+          <span className="text-[13px] font-semibold text-ink">{words.lastDay}</span>
+          {/* A date input draws its own calendar, and it follows the
+              document's language rather than needing one of ours. */}
           <input
             type="date"
             value={endsOn}
             onChange={(event) => setEndsOn(event.target.value)}
             className="h-11 rounded-xl border border-line bg-paper px-3 text-[14px] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           />
-          <span className="text-[13px] text-muted">It works all through that day, Cairo time.</span>
+          <span className="text-[13px] text-muted">{words.lastDayHint}</span>
         </label>
 
         {problem === null ? null : (

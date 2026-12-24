@@ -16,8 +16,26 @@ export type Lang = (typeof LANGS)[number];
  */
 export const DEFAULT_LANG: Lang = "ar";
 
-/** The dashboard is English only, in one direction, whatever the site is in. */
-export const ADMIN_LANG: Lang = "en";
+/**
+ * What the dashboard opens in before anybody has chosen.
+ *
+ * The same answer as the site's, and for the same reason: the person reading
+ * it works in Arabic. The dashboard's own addresses carry no language — they
+ * are bookmarked and shared as they are — so the choice is remembered in this
+ * browser instead; see `rememberedAdminLang` in ./storage.
+ */
+export const ADMIN_DEFAULT_LANG: Lang = DEFAULT_LANG;
+
+/**
+ * The language a component rendered with no provider above it falls back to.
+ *
+ * English, deliberately, and it is not the dashboard's default: a component
+ * mounted bare — which in practice means one mounted by a test — should read
+ * in the language its assertions are written in. Every real dashboard page
+ * has `AdminDocument` above it, which supplies the remembered language or
+ * `ADMIN_DEFAULT_LANG`, so this value is never what a person sees.
+ */
+export const FALLBACK_LANG: Lang = "en";
 
 export function isLang(value: unknown): value is Lang {
   return value === "ar" || value === "en";

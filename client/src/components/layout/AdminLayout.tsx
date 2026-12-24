@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { Outlet } from "react-router-dom";
 import { useRobotsNoindex } from "../../lib/use-robots-noindex";
-import { BRAND_NAME } from "./nav-links";
+import { LanguageToggle } from "../admin/LanguageToggle";
+import { useI18n } from "../../i18n/useI18n";
 import { ThemeToggle } from "./ThemeToggle";
 
 /**
@@ -21,15 +22,26 @@ import { ThemeToggle } from "./ThemeToggle";
  *
  * The brand is plain text rather than a link home, for the same reason the
  * "Back to site" link is gone.
+ *
+ * The language switch is here, beside the theme switch, because the door is
+ * read before there is any dashboard to change it from — somebody opening a
+ * setup link in the wrong language has nowhere else to go.
  */
 export function AdminLayout({ children }: { children?: ReactNode }) {
   useRobotsNoindex();
+  const { t } = useI18n();
 
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex h-[68px] flex-none items-center justify-between px-5 nav:h-[76px] nav:px-[72px]">
-        <span className="text-[18px] font-semibold tracking-[-0.025em] text-ink">{BRAND_NAME}</span>
-        <ThemeToggle />
+        <span className="text-[18px] font-semibold tracking-[-0.025em] text-ink rtl:tracking-normal">
+          {t.common.brand}
+        </span>
+
+        <div className="flex items-center gap-2">
+          <LanguageToggle />
+          <ThemeToggle label={t.common.darkTheme} />
+        </div>
       </header>
 
       {/* Top-aligned on phones, centred from 900px up: centring a tall step

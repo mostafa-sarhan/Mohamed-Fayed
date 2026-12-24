@@ -7,6 +7,7 @@ import type { StudentDetail } from "../src/features/admin/students.api";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
+import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
 
 /**
  * The students list and one student's page.
@@ -106,6 +107,7 @@ const base =
   (handler: Handler): Handler =>
   (url, init) => {
     if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+    if (isOverview(url)) return json(200, QUIET_OVERVIEW);
     if (url.includes("/admin/students")) return handler(url, init);
     return json(200, OWNER);
   };

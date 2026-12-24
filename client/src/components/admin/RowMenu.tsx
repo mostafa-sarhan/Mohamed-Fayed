@@ -82,7 +82,9 @@ export function RowMenu({
         <div
           id={panelId}
           className={`absolute top-[calc(100%+4px)] z-20 flex min-w-[190px] flex-col rounded-[14px] border border-line bg-surface p-1.5 shadow-[0_16px_40px_-16px_var(--shadow)] ${
-            align === "right" ? "right-0" : "left-0"
+            // Pinned to the row's trailing edge, which follows the writing
+            // direction rather than always being the right.
+            align === "right" ? "end-0" : "start-0"
           }`}
         >
           {children(close)}
@@ -106,7 +108,7 @@ export function RowMenuItem({
     <button
       type="button"
       onClick={onClick}
-      className={`flex h-10 cursor-pointer items-center rounded-[10px] border-0 bg-transparent px-3 text-left text-[14px] font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
+      className={`flex h-10 cursor-pointer items-center rounded-[10px] border-0 bg-transparent px-3 text-start text-[14px] font-medium transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
         danger ? "text-danger hover:bg-danger-bg" : "text-ink hover:bg-chip"
       }`}
     >

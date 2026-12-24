@@ -1,3 +1,5 @@
+import { useI18n } from "../../i18n/useI18n";
+
 const MAX = 500;
 
 /**
@@ -18,12 +20,15 @@ export function ReasonField({
   onChange: (next: string) => void;
   placeholder: string;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.students.reason;
+
   const left = MAX - value.length;
 
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-[13.5px] font-medium text-ink">
-        Reason <span className="font-normal text-muted">(only you see this)</span>
+        {words.label} <span className="font-normal text-muted">{words.onlyYou}</span>
       </label>
 
       <textarea
@@ -41,8 +46,8 @@ export function ReasonField({
       {/* Only once it is worth knowing: a counter that is always there is
           a counter nobody reads. */}
       {left <= 80 && (
-        <p className="text-right text-[12px] text-muted" aria-live="polite">
-          {left} left
+        <p className="text-end text-[12px] text-muted" aria-live="polite">
+          {words.left(new Intl.NumberFormat(locale).format(left))}
         </p>
       )}
     </div>

@@ -6,13 +6,13 @@ import { PasswordField } from "../../components/auth/PasswordField";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { TextField } from "../../components/auth/TextField";
 import { CodeInput } from "../../components/admin/CodeInput";
-import { BRAND_NAME } from "../../components/layout/nav-links";
 import { ERROR_TEXT } from "../../components/auth/field-styles";
 import { ApiError } from "../../lib/http";
 import { postAdminLogin, postAdminVerify } from "../../features/admin/admin.api";
 import { clearCodeStep, codeStepIsLive, markCodeStep } from "../../features/admin/admin-storage";
 import { describeAdminError, isAboutTheFields } from "../../features/admin/admin-errors";
 import { useAdminSession } from "../../features/admin/useAdminSession";
+import { useI18n } from "../../i18n/useI18n";
 import { usePageTitle } from "../../lib/use-page-title";
 
 /**
@@ -23,12 +23,13 @@ import { usePageTitle } from "../../lib/use-page-title";
  */
 const MAX_CODE_ATTEMPTS = 5;
 
-const TOO_MANY = "Too many wrong codes. Start again with your password.";
-
 type Step = "password" | "code" | "recovery";
 
 export function AdminLoginPage() {
-  usePageTitle("Sign in to your dashboard");
+  const { t } = useI18n();
+  const words = t.admin.door.login;
+
+  usePageTitle(words.title);
 
   const { reload, noteRecoveryCodesLeft, signOutNotice, dismissSignOutNotice } =
     useAdminSession();
@@ -83,7 +84,7 @@ export function AdminLoginPage() {
   }, [step]);
 
   function fail(error: unknown, at: Step): void {
-    setMessage(describeAdminError(error, at === "recovery" ? "recoveryCode" : at));
+    setMessage(describeAdminError(error, at === "recovery" ? "recoveryCode" : at, t.admin.errors));
     // Whether the fields themselves are in question, which is not the same as
     // whether something went wrong: see isAboutTheFields.
     setRefused(isAboutTheFields(error));
@@ -150,7 +151,7 @@ export function AdminLoginPage() {
         clearCodeStep();
         setCode("");
         setPassword("");
-        setMessage(TOO_MANY);
+        setMessage(words.tooMany);
         setStep("password");
         return;
       }
@@ -184,20 +185,20 @@ export function AdminLoginPage() {
     return (
       <>
         <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-          Sign in to your dashboard
+          {words.title}
         </h1>
-        <p className={AUTH_SUBHEADING}>For the course owner only.</p>
+        <p className={AUTH_SUBHEADING}>{words.subtitle}</p>
 
         <form onSubmit={(event) => void submitPassword(event)} noValidate className="mt-8">
           <ErrorBanner message={message ?? arrivalNotice} />
 
           <TextField
             id="admin-email"
-            label="Email"
+            label={words.email}
             type="email"
             inputMode="email"
             autoComplete="username"
-            placeholder="you@example.com"
+            placeholder={words.emailPlaceholder}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             // Marked without a message of its own: the banner explains it
@@ -210,9 +211,9 @@ export function AdminLoginPage() {
           <div className="mt-5">
             <PasswordField
               id="admin-password"
-              label="Password"
+              label={words.password}
               autoComplete="current-password"
-              placeholder="Your password"
+              placeholder={words.passwordPlaceholder}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               error={refused ? "" : undefined}
@@ -222,10 +223,10 @@ export function AdminLoginPage() {
           <div className="mt-6">
             <SubmitButton
               pending={pending}
-              pendingLabel="Checking…"
+              pendingLabel={words.checking}
               disabled={!email.trim() || !password}
             >
-              Continue
+              {words.continue}
             </SubmitButton>
           </div>
         </form>
@@ -239,12 +240,9 @@ export function AdminLoginPage() {
     return (
       <>
         <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-          Use a recovery code
+          {words.recovery.title}
         </h1>
-        <p className={AUTH_SUBHEADING}>
-          Enter one of the recovery codes you saved when you set up your dashboard. Each code
-          works once.
-        </p>
+        <p className={AUTH_SUBHEADING}>{words.recovery.subtitle}</p>
 
         <form
           onSubmit={(event) => {
@@ -257,20 +255,20 @@ export function AdminLoginPage() {
           <TextField
             id="admin-recovery-code"
             ref={recoveryField}
-            label="Recovery code"
+            label={words.recovery.label}
             autoComplete="one-time-code"
             autoCapitalize="none"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="xxxx-xxxx"
+            placeholder={words.recovery.placeholder}
             value={code}
             onChange={(event) => setCode(event.target.value)}
             error={message ?? undefined}
           />
 
           <div className="mt-6">
-            <SubmitButton pending={pending} pendingLabel="Checking…" disabled={!code.trim()}>
-              Sign in
+            <SubmitButton pending={pending} pendingLabel={words.checking} disabled={!code.trim()}>
+              {words.recovery.submit}
             </SubmitButton>
           </div>
         </form>
@@ -280,13 +278,10 @@ export function AdminLoginPage() {
           onClick={() => toStep("code")}
           className="mt-5 flex h-11 cursor-pointer items-center border-0 bg-transparent p-0 text-[14px] font-medium text-muted transition-colors duration-200 hover:text-ink"
         >
-          ← Use your authenticator app
+          {words.recovery.useApp}
         </button>
 
-        <InfoNote>
-          Lost your phone? After you sign in, connect your new phone from Account &rarr; Security.
-          That also gives you a fresh set of codes.
-        </InfoNote>
+        <InfoNote>{words.recovery.lostPhone}</InfoNote>
       </>
     );
   }
@@ -296,11 +291,9 @@ export function AdminLoginPage() {
   return (
     <>
       <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-        Enter your code
+        {words.code.title}
       </h1>
-      <p className={AUTH_SUBHEADING}>
-        Open your authenticator app and type the 6-digit code for {BRAND_NAME}.
-      </p>
+      <p className={AUTH_SUBHEADING}>{words.code.subtitle(t.common.brand)}</p>
 
       <form
         onSubmit={(event) => {
@@ -313,7 +306,7 @@ export function AdminLoginPage() {
         <CodeInput
           id="admin-code"
           ref={codeField}
-          label="6-digit code"
+          label={words.code.label}
           value={code}
           onChange={setCode}
           onComplete={(value) => void verify(value)}
@@ -327,8 +320,8 @@ export function AdminLoginPage() {
           {message}
         </p>
 
-        <SubmitButton pending={pending} pendingLabel="Checking…" disabled={code.length < 6}>
-          Verify and sign in
+        <SubmitButton pending={pending} pendingLabel={words.checking} disabled={code.length < 6}>
+          {words.code.submit}
         </SubmitButton>
       </form>
 
@@ -338,14 +331,14 @@ export function AdminLoginPage() {
           onClick={back}
           className="flex h-11 cursor-pointer items-center border-0 bg-transparent p-0 text-[14px] font-medium text-muted transition-colors duration-200 hover:text-ink"
         >
-          ← Back
+          {words.code.back}
         </button>
         <button
           type="button"
           onClick={() => toStep("recovery")}
           className="flex h-11 cursor-pointer items-center border-0 bg-transparent p-0 text-[14px] font-medium text-muted transition-colors duration-200 hover:text-ink"
         >
-          Use a recovery code
+          {words.code.useRecovery}
         </button>
       </div>
     </>

@@ -1,6 +1,10 @@
 import { ApiError } from "../../lib/http";
+import type { Dictionary } from "../../i18n/types";
 import { adminRequest } from "./admin.api";
 import type { LessonDetail } from "./course.api";
+
+/** The wording, in whichever language the page is being read in. */
+type FileFailureWords = Dictionary["admin"]["lesson"]["files"]["failures"];
 
 /**
  * Uploading one lesson file.
@@ -17,7 +21,8 @@ import type { LessonDetail } from "./course.api";
  * boundaries — and, in the usual implementations, the file.
  */
 
-export const MAX_FILE_BYTES = 200 * 1024 * 1024;
+export const MAX_FILE_MB = 200;
+export const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 export const MAX_FILES_PER_LESSON = 20;
 
 /** What the server will take. Also what the file picker offers. */
@@ -155,28 +160,33 @@ function errorFromXhr(xhr: XMLHttpRequest): ApiError {
  * broken, because "that didn't work" leaves the owner to guess between a file
  * that is too big, a kind that is not allowed, and a lesson that is full.
  */
-export function describeUploadFailure(failure: unknown, fileName: string): string {
-  if (!(failure instanceof ApiError)) return `${fileName} could not be uploaded.`;
+export function describeUploadFailure(
+  failure: unknown,
+  fileName: string,
+  words: FileFailureWords,
+  locale: string,
+): string {
+  if (!(failure instanceof ApiError)) return words.generic(fileName);
+
+  const numbers = new Intl.NumberFormat(locale);
 
   switch (failure.code) {
     case "FILE_TOO_LARGE":
-      return `${fileName} is over 200 MB, which is the largest a file can be.`;
+      return words.tooLarge(fileName, numbers.format(MAX_FILE_MB));
     case "FILE_TYPE_REFUSED":
-      return `${fileName} isn’t a kind of file students can be given. Allowed: ${ALLOWED_EXTENSIONS.join(", ")}.`;
+      return words.typeRefused(fileName, ALLOWED_EXTENSIONS.join(", "));
     case "FILE_CONTENT_MISMATCH":
-      return `${fileName} isn’t really the kind of file its name says it is.`;
+      return words.contentMismatch(fileName);
     case "TOO_MANY_FILES":
-      return `This lesson already has ${String(MAX_FILES_PER_LESSON)} files, which is the most it can have.`;
+      return words.tooMany(numbers.format(MAX_FILES_PER_LESSON));
     case "FILE_NAME_MISSING":
-      return "That file has no name the server could read.";
+      return words.noName;
     case "LESSON_NOT_FOUND":
-      return "This lesson is no longer there, so the file wasn’t saved.";
+      return words.lessonGone;
     case UPLOAD_CANCELLED:
-      return `${fileName} was cancelled.`;
+      return words.cancelled(fileName);
     default:
-      return failure.isUnreachable
-        ? `${fileName} couldn’t be uploaded — the server didn’t answer.`
-        : `${fileName} could not be uploaded.`;
+      return failure.isUnreachable ? words.unreachable(fileName) : words.generic(fileName);
   }
 }
 

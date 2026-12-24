@@ -6,5 +6,6 @@ import { account } from "./account";
 import { devices } from "./devices";
 import { errors } from "./errors";
 import { learn } from "./learn";
+import { admin } from "./admin";
 
-export const ar: Dictionary = { common, nav, auth, account, devices, errors, learn };
+export const ar: Dictionary = { common, nav, auth, account, devices, errors, learn, admin };

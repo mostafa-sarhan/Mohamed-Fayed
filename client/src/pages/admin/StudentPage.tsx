@@ -6,6 +6,7 @@ import { describeAccountError } from "../../features/admin/account-errors";
 import { formatLastSeen, formatShortDay } from "../../features/admin/format-date";
 import { getStudent, type StudentDetail } from "../../features/admin/students.api";
 import { isMissing } from "../../features/admin/useStudentList";
+import { useI18n } from "../../i18n/useI18n";
 import { GrantAccessDialog } from "./GrantAccessDialog";
 import { RemoveAccessDialog } from "./RemoveAccessDialog";
 import { ResetDevicesDialog } from "./ResetDevicesDialog";
@@ -26,6 +27,10 @@ type OpenDialog = "grant" | "remove" | "suspend" | "reset" | null;
  * about one of them.
  */
 export function StudentPage() {
+  const { t, locale } = useI18n();
+  const words = t.admin.students.one;
+  const clock = t.admin.time;
+
   const { studentId = "" } = useParams();
   const { search } = useLocation();
 
@@ -58,9 +63,12 @@ export function StudentPage() {
       // that says so. And it must never be read as "signed out" — `http.ts`
       // only ends the session on a second 401, which is what makes this safe.
       if (isMissing(thrown)) setMissing(true);
-      else setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+      else
+        setProblem(
+          describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic,
+        );
     }
-  }, [studentId]);
+  }, [studentId, t.admin.errors]);
 
   useEffect(() => {
     void load();
@@ -100,16 +108,15 @@ export function StudentPage() {
   if (missing) {
     return (
       <div className="pt-4 nav:pt-5">
-        <BackLink to={backToList} />
+        <BackLink to={backToList} label={words.back} />
         <h1
           tabIndex={-1}
-          className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+          className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
         >
-          Student not found
+          {words.notFound}
         </h1>
         <p className="mt-3 max-w-[52ch] text-[14px] leading-relaxed text-muted">
-          There is no student with that address. They may have been removed, or the link may be
-          out of date.
+          {words.notFoundBody}
         </p>
       </div>
     );
@@ -118,12 +125,12 @@ export function StudentPage() {
   if (problem !== null) {
     return (
       <div className="pt-4 nav:pt-5">
-        <BackLink to={backToList} />
+        <BackLink to={backToList} label={words.back} />
         <h1
           tabIndex={-1}
-          className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+          className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
         >
-          Student
+          {words.heading}
         </h1>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p role="alert" className="flex-1 text-[14px] text-danger">
@@ -137,7 +144,7 @@ export function StudentPage() {
             }}
             className="h-11 cursor-pointer rounded-full border-0 bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line nav:h-[34px]"
           >
-            Try again
+            {t.admin.common.tryAgain}
           </button>
         </div>
       </div>
@@ -147,16 +154,16 @@ export function StudentPage() {
   if (student === null) {
     return (
       <div className="pt-4 nav:pt-5">
-        <BackLink to={backToList} />
+        <BackLink to={backToList} label={words.back} />
         <h1
           tabIndex={-1}
-          className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+          className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
         >
-          Student
+          {words.heading}
         </h1>
         <p className="mt-4 flex items-center gap-2.5 text-[14px] text-muted">
           <Spinner className="h-4 w-4" />
-          Loading…
+          {words.loading}
         </p>
       </div>
     );
@@ -166,7 +173,7 @@ export function StudentPage() {
 
   return (
     <div className="pt-4 nav:pt-5">
-      <BackLink to={backToList} />
+      <BackLink to={backToList} label={words.back} />
 
       {/* Every success and failure is read out once, from one place. */}
       <p role="status" aria-live="polite" className="sr-only">
@@ -182,7 +189,8 @@ export function StudentPage() {
             <h1
               ref={heading}
               tabIndex={-1}
-              className="m-0 break-words text-[26px] font-medium leading-tight tracking-[-0.04em] text-ink focus:outline-none nav:text-[30px]"
+              dir="auto"
+              className="m-0 break-words text-start text-[26px] font-medium leading-tight tracking-[-0.04em] text-ink focus:outline-none rtl:tracking-normal nav:text-[30px]"
             >
               {student.name}
             </h1>
@@ -190,19 +198,20 @@ export function StudentPage() {
             {student.flagged && <FlaggedTag />}
           </div>
 
-          <p className="mt-1.5 break-words text-[14px] text-muted">
-            {student.email}
+          <p className="mt-1.5 break-words text-start text-[14px] text-muted">
+            <span dir="ltr">{student.email}</span>
             {!student.emailConfirmed && (
-              <span className="ml-2 inline-flex h-6 items-center rounded-full bg-warn-bg px-2.5 text-[12px] font-semibold text-warn">
-                Email not confirmed
+              <span className="ms-2 inline-flex h-6 items-center rounded-full bg-warn-bg px-2.5 text-[12px] font-semibold text-warn">
+                {words.emailNotConfirmed}
               </span>
             )}
             <span className="hidden nav:inline">
-              {" · "}joined {formatShortDay(student.joinedAt) ?? "recently"}
-              {" · "}
+              {words.separator}
+              {words.joined(formatShortDay(student.joinedAt, locale) ?? clock.recently)}
+              {words.separator}
               {student.lastActiveAt === null
-                ? "never signed in"
-                : `last ${formatLastSeen(student.lastActiveAt)}`}
+                ? clock.neverSignedIn
+                : clock.lastActive(formatLastSeen(student.lastActiveAt, locale, clock))}
             </span>
           </p>
         </div>
@@ -210,13 +219,13 @@ export function StudentPage() {
         <div className="flex w-full flex-wrap gap-2 nav:w-auto nav:flex-none">
           {student.access === "unpaid" && (
             <ActionButton tone="primary" onClick={() => setDialog("grant")}>
-              Grant access
+              {words.grantAccess}
             </ActionButton>
           )}
 
           {!suspended && (
             <ActionButton tone="quiet" onClick={() => setDialog("reset")}>
-              Reset devices
+              {words.resetDevices}
             </ActionButton>
           )}
 
@@ -227,11 +236,11 @@ export function StudentPage() {
                 setDialog("suspend");
               }}
             >
-              Lift suspension
+              {words.liftSuspension}
             </ActionButton>
           ) : (
             <ActionButton tone="danger" onClick={() => setDialog("suspend")}>
-              Suspend
+              {words.suspend}
             </ActionButton>
           )}
         </div>
@@ -291,13 +300,24 @@ export function StudentPage() {
   );
 }
 
-function BackLink({ to }: { to: { pathname: string; search: string } }) {
+function BackLink({
+  to,
+  label,
+}: {
+  to: { pathname: string; search: string };
+  label: string;
+}) {
+  const arrow = useI18n().t.admin.common.backArrow;
+
   return (
     <Link
       to={to}
       className="inline-flex items-center gap-1.5 rounded-[6px] text-[14px] text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
-      <span aria-hidden="true">←</span> All students
+      {/* Decoration, and it points the way the reader came from — which is
+          the other way round in Arabic, so the character is in the
+          dictionary rather than here. */}
+      <span aria-hidden="true">{arrow}</span> {label}
     </Link>
   );
 }
@@ -333,7 +353,7 @@ export function DetailRow({ label, children }: { label: string; children: React.
   return (
     <div className="flex items-start justify-between gap-4 py-2 nav:justify-start">
       <dt className="w-[108px] flex-none text-[14px] text-muted">{label}</dt>
-      <dd className="m-0 min-w-0 flex-1 text-right text-[14px] font-medium text-ink nav:text-left">
+      <dd className="m-0 min-w-0 flex-1 text-end text-[14px] font-medium text-ink nav:text-start">
         {children}
       </dd>
     </div>

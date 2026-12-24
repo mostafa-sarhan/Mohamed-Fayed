@@ -6,6 +6,7 @@ import {
   fileSize,
   MAX_FILES_PER_LESSON,
 } from "../../features/admin/upload";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * The files that come with a lesson.
@@ -37,6 +38,10 @@ export function LessonFilesCard({
   onRemove: (file: LessonFile) => void;
   onDismiss: () => void;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.lesson.files;
+  const numbers = new Intl.NumberFormat(locale);
+
   const picker = useRef<HTMLInputElement>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
@@ -49,7 +54,7 @@ export function LessonFilesCard({
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id="files-heading" className="m-0 text-[15px] font-semibold text-ink">
-          Files for this lesson
+          {words.title}
         </h2>
 
         <button
@@ -58,7 +63,7 @@ export function LessonFilesCard({
           onClick={() => picker.current?.click()}
           className="h-[34px] flex-none cursor-pointer rounded-full border-0 bg-chip px-3.5 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Add file
+          {words.add}
         </button>
       </div>
 
@@ -73,7 +78,7 @@ export function LessonFilesCard({
         type="file"
         accept={ACCEPT_ATTRIBUTE}
         className="sr-only"
-        aria-label="Choose a file to add to this lesson"
+        aria-label={words.choose}
         onChange={(event) => {
           const chosen = event.target.files?.[0];
           event.target.value = "";
@@ -83,30 +88,31 @@ export function LessonFilesCard({
 
       {full ? (
         <p className="m-0 mt-3 text-[13px] text-muted">
-          This lesson has the most files it can have ({String(MAX_FILES_PER_LESSON)}). Remove one to
-          add another.
+          {words.full(numbers.format(MAX_FILES_PER_LESSON))}
         </p>
       ) : null}
 
       {uploading === null ? null : (
         <div className="mt-4">
           <div className="flex items-center justify-between gap-3 text-[13px]">
-            <span className="min-w-0 flex-1 truncate font-medium text-ink">{uploading}</span>
-            <span className="flex-none tabular-nums text-muted">
-              {String(Math.round(progress * 100))}%
+            <span dir="auto" className="min-w-0 flex-1 truncate text-start font-medium text-ink">
+              {uploading}
+            </span>
+            <span dir="ltr" className="flex-none tabular-nums text-muted">
+              {numbers.format(Math.round(progress * 100))}%
             </span>
             <button
               type="button"
               onClick={onCancel}
               className="flex-none cursor-pointer border-0 bg-transparent p-0 text-[13px] text-muted underline underline-offset-2 transition-colors duration-200 hover:text-ink"
             >
-              Cancel
+              {t.admin.common.cancel}
             </button>
           </div>
 
           <div
             role="progressbar"
-            aria-label={`Uploading ${uploading}`}
+            aria-label={words.uploadingLabel(uploading)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={Math.round(progress * 100)}
@@ -129,7 +135,7 @@ export function LessonFilesCard({
           <button
             type="button"
             onClick={onDismiss}
-            aria-label="Dismiss"
+            aria-label={t.admin.course.dismiss}
             className="-m-1 flex-none cursor-pointer rounded-[8px] border-0 bg-transparent p-1 text-current transition-opacity duration-200 hover:opacity-70"
           >
             <svg
@@ -149,10 +155,7 @@ export function LessonFilesCard({
       )}
 
       {lesson.files.length === 0 && uploading === null ? (
-        <p className="m-0 mt-4 text-[13.5px] leading-relaxed text-muted">
-          Nothing yet. Worksheets, prompt templates, reference packs &mdash; anything a student
-          should be able to download.
-        </p>
+        <p className="m-0 mt-4 text-[13.5px] leading-relaxed text-muted">{words.empty}</p>
       ) : (
         <ul className="m-0 mt-2 flex list-none flex-col p-0">
           {lesson.files.map((file) => (
@@ -185,11 +188,15 @@ export function LessonFilesCard({
                   // the name the browser suggests, not the thing that makes it
                   // a download.
                   download={file.originalName}
-                  className="block truncate rounded-[4px] text-[14px] font-medium text-ink underline decoration-transparent underline-offset-[3px] transition-[text-decoration-color] duration-200 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+                  dir="auto"
+                  className="block truncate rounded-[4px] text-start text-[14px] font-medium text-ink underline decoration-transparent underline-offset-[3px] transition-[text-decoration-color] duration-200 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
                   {file.title}
                 </a>
-                <span className="block text-[13px] text-muted">{fileSize(file.sizeBytes)}</span>
+                {/* KB, MB: the same units in both languages. */}
+                <span dir="ltr" className="block text-start text-[13px] text-muted">
+                  {fileSize(file.sizeBytes)}
+                </span>
               </span>
 
               <button
@@ -198,7 +205,7 @@ export function LessonFilesCard({
                 // screen-reader-only file name reads as "RemovePrompt
                 // template.pdf", because the name computation collapses the
                 // whitespace between the two elements.
-                aria-label={`Remove ${file.title}`}
+                aria-label={words.removeFile(file.title)}
                 disabled={busy || removing === file.id}
                 onClick={() => {
                   setRemoving(file.id);
@@ -207,7 +214,7 @@ export function LessonFilesCard({
                 className="flex flex-none cursor-pointer items-center gap-2 border-0 bg-transparent p-0 text-[13px] text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {removing === file.id ? <Spinner className="h-3.5 w-3.5" /> : null}
-                <span aria-hidden="true">Remove</span>
+                <span aria-hidden="true">{words.remove}</span>
               </button>
             </li>
           ))}

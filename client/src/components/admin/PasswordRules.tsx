@@ -13,6 +13,8 @@
  * not when the password changes: two sentences over the whole field, which is
  * the same information a sighted owner gets from the tick appearing.
  */
+import { useI18n } from "../../i18n/useI18n";
+
 export function PasswordRules({
   id,
   longEnough,
@@ -24,21 +26,27 @@ export function PasswordRules({
   impersonal: boolean;
   minLength: number;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.door.setup.password.rules;
+
   return (
     <ul
       id={id}
       aria-live="polite"
-      aria-label="Password rules"
+      aria-label={words.label}
       className="mt-2.5 flex list-none flex-col gap-1.5 p-0 text-[13px]"
     >
-      <Rule met={longEnough}>{`At least ${String(minLength)} characters`}</Rule>
-      <Rule met={impersonal}>Not your email or name</Rule>
+      <Rule met={longEnough}>{words.longEnough(new Intl.NumberFormat(locale).format(minLength))}</Rule>
+      <Rule met={impersonal}>{words.impersonal}</Rule>
     </ul>
   );
 }
 
 /** One rule, with the tick the design shows once it is met. */
 function Rule({ met, children }: { met: boolean; children: string }) {
+  const { t } = useI18n();
+  const words = t.admin.door.setup.password.rules;
+
   return (
     <li className={`flex items-center gap-2 ${met ? "text-ink" : "text-muted"}`}>
       <span
@@ -60,7 +68,7 @@ function Rule({ met, children }: { met: boolean; children: string }) {
       </span>
       {/* Read before the rule, so the state arrives with it rather than after
           it: "Met: at least 12 characters". */}
-      <span className="sr-only">{met ? "Met: " : "Not met: "}</span>
+      <span className="sr-only">{met ? words.met : words.notMet}</span>
       {children}
     </li>
   );

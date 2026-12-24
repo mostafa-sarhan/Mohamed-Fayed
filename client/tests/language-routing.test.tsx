@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, matchRoutes, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
-import { LANG_STORAGE_KEY } from "../src/i18n/storage";
+import { ADMIN_LANG_STORAGE_KEY, LANG_STORAGE_KEY } from "../src/i18n/storage";
 import { resetRefreshState } from "../src/lib/api";
 import { PAGES, PAGE_KEYS } from "../src/routes/paths";
 import { routes } from "../src/router";
@@ -166,7 +166,25 @@ describe("<html>", () => {
     });
   });
 
-  it("stays English and left-to-right on the dashboard", async () => {
+  /*
+   * The dashboard is Arabic unless its owner says otherwise.
+   *
+   * Its addresses carry no language — /admin/students is /admin/students in
+   * both — so the choice lives in storage, and with nothing stored the
+   * dashboard opens in the language the site itself opens in.
+   */
+  it("opens the dashboard in Arabic, right to left", async () => {
+    openAt("/admin");
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe("ar");
+      expect(document.documentElement.dir).toBe("rtl");
+      expect(document.documentElement.dataset["area"]).toBe("admin");
+    });
+  });
+
+  it("opens it in English once English has been chosen", async () => {
+    window.localStorage.setItem(ADMIN_LANG_STORAGE_KEY, "en");
+
     openAt("/admin");
     await waitFor(() => {
       expect(document.documentElement.lang).toBe("en");

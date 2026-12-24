@@ -18,6 +18,15 @@ import {
   type UploadPhase,
 } from "../src/features/admin/video-upload";
 import { ApiError } from "../src/lib/http";
+import { en } from "../src/i18n/en";
+
+/**
+ * The wording the engine is handed.
+ *
+ * English here, so these assertions read as sentences; the Arabic is checked
+ * key for key in tests/dictionaries.test.ts.
+ */
+const words = en.admin.lesson.video;
 
 /* -- a fake XMLHttpRequest ------------------------------------------------- */
 
@@ -178,6 +187,7 @@ function run(file: File) {
     lessonId: "les_1",
     file,
     onChange: (h) => phases.push(h.phase),
+    words,
   });
   return { handle, phases };
 }
@@ -449,6 +459,7 @@ describe("telling the page that something moved", () => {
       lessonId: "les_1",
       file: fileOf(30),
       onChange: (h) => seen.push(h.phase),
+      words,
     });
     await handle.done;
 
@@ -476,6 +487,7 @@ describe("telling the page that something moved", () => {
       lessonId: "les_1",
       file: fileOf(10),
       onChange: (h) => handles.push(h),
+      words,
     });
     await handle.done;
 
@@ -508,10 +520,10 @@ describe("what the card shows", () => {
    * "about 10 minutes" standing still.
    */
   it("rounds the time left, and says nothing when it cannot tell", () => {
-    expect(timeLeft(0, 1000, null)).toBe("");
-    expect(timeLeft(900, 1000, 100)).toBe("less than a minute left");
-    expect(timeLeft(0, 600, 1)).toBe("about 10 minutes left");
-    expect(timeLeft(0, 7200, 1)).toBe("about 2 hours left");
+    expect(timeLeft(0, 1000, null, words)).toBe("");
+    expect(timeLeft(900, 1000, 100, words)).toBe("less than a minute left");
+    expect(timeLeft(0, 600, 1, words)).toBe("about 10 minutes left");
+    expect(timeLeft(0, 7200, 1, words)).toBe("about 2 hours left");
   });
 
   /**
@@ -539,7 +551,11 @@ describe("what the card shows", () => {
 
   it("names the rule that was broken, rather than saying it did not work", () => {
     const say = (code: string, status = 400) =>
-      describeVideoUploadFailure(new ApiError(status, code, "server words"), "lesson.mp4");
+      describeVideoUploadFailure(
+        new ApiError(status, code, "server words"),
+        "lesson.mp4",
+        words.failures,
+      );
 
     expect(say("VIDEO_TOOLS_MISSING")).toMatch(/ffmpeg is not installed/);
     expect(say("VIDEO_TYPE_REFUSED")).toMatch(/MP4, MOV, M4V, WebM or MKV/);
@@ -563,6 +579,7 @@ describe("what the card shows", () => {
     const checked = describeVideoUploadFailure(
       new ApiError(503, "VIDEO_CHECK_FAILED", "server words"),
       "lesson.mp4",
+      words.failures,
     );
 
     expect(checked).toContain("lesson.mp4");
@@ -574,7 +591,7 @@ describe("what the card shows", () => {
 
   it("passes the server's own words through for the ones it writes best", () => {
     const tooBig = new ApiError(413, "VIDEO_TOO_LARGE", "That video is larger than 10 GB.");
-    expect(describeVideoUploadFailure(tooBig, "lesson.mp4")).toBe(
+    expect(describeVideoUploadFailure(tooBig, "lesson.mp4", words.failures)).toBe(
       "That video is larger than 10 GB.",
     );
   });

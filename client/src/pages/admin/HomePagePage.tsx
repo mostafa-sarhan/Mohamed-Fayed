@@ -4,6 +4,7 @@ import { MoveButtons } from "../../components/admin/MoveButtons";
 import { dropped, moved, useHomeEditor } from "../../features/admin/useHomeEditor";
 import { SCENE_FILMS, type HomeSave } from "../../features/admin/site.api";
 import { PREVIEW_MESSAGE, PREVIEW_READY } from "../../features/home/use-site-content";
+import { useI18n } from "../../i18n/useI18n";
 
 type Home = HomeSave["home"];
 type Lang = "en" | "ar";
@@ -19,6 +20,9 @@ type Lang = "en" | "ar";
  * way instead of drawing a picture of a page.
  */
 export function HomePagePage() {
+  const { t } = useI18n();
+  const words = t.admin.home;
+
   const editor = useHomeEditor();
   const [lang, setLang] = useState<Lang>("en");
   const frame = useRef<HTMLIFrameElement>(null);
@@ -75,17 +79,15 @@ export function HomePagePage() {
             tabIndex={-1}
             className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
           >
-            Home page
+            {words.title}
           </h1>
-          <p className="mt-2 min-h-5 max-w-[62ch] text-[14px] text-muted">
-            What visitors see before they sign up. Both languages, side by side with the page.
-          </p>
+          <p className="mt-2 min-h-5 max-w-[62ch] text-[14px] text-muted">{words.subtitle}</p>
         </div>
 
         <div className="flex flex-none items-center gap-2">
           {/* Announced, not only coloured: the owner may be looking at the frame. */}
           <p role="status" className="m-0 text-[13px] text-muted">
-            {editor.saving ? "Saving…" : editor.dirty ? "Not saved" : "\u00A0"}
+            {editor.saving ? t.admin.common.saving : editor.dirty ? words.notSaved : "\u00A0"}
           </p>
 
           <button
@@ -94,7 +96,7 @@ export function HomePagePage() {
             disabled={!editor.dirty || editor.saving}
             className="inline-flex h-11 items-center rounded-full bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
           >
-            Undo
+            {t.admin.common.undo}
           </button>
           <button
             type="button"
@@ -102,7 +104,7 @@ export function HomePagePage() {
             disabled={draft === null || editor.saving}
             className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[13px] font-semibold text-bg transition-opacity duration-200 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
           >
-            Save
+            {t.admin.common.save}
           </button>
         </div>
       </div>
@@ -114,7 +116,7 @@ export function HomePagePage() {
       )}
 
       {draft === null ? (
-        <p className="mt-6 text-[14px] text-muted">Loading…</p>
+        <p className="mt-6 text-[14px] text-muted">{words.loading}</p>
       ) : (
         <div className="mt-5 grid gap-5 nav:mt-6 nav:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] nav:items-start">
           {/*
@@ -125,34 +127,34 @@ export function HomePagePage() {
             edge of every box simply disappears with nothing to scroll to.
           */}
           <div className="grid min-w-0 grid-cols-1 gap-4">
-            <LanguageTabs lang={lang} onChange={setLang} />
+            <LanguageTabs lang={lang} onChange={setLang} label={words.languageTabs} />
 
-            <Card title="The opening">
+            <Card title={words.opening.title}>
               <Line
                 id="hero-kicker"
-                label="Line above the headline"
+                label={words.opening.kicker}
                 lang={lang}
                 value={draft.home.heroKicker}
                 onChange={(next) => editor.change((home) => ({ ...home, heroKicker: next }))}
               />
               <Block
                 id="hero-title"
-                label="Headline"
-                hint="One line per line. Where it breaks is a decision, not an accident of width."
+                label={words.opening.headline}
+                hint={words.opening.headlineHint}
                 lang={lang}
                 value={draft.home.heroTitle}
                 onChange={(next) => editor.change((home) => ({ ...home, heroTitle: next }))}
               />
               <Line
                 id="hero-sub"
-                label="Line under it (optional)"
+                label={words.opening.under}
                 lang={lang}
                 value={draft.home.heroSubtitle}
                 onChange={(next) => editor.change((home) => ({ ...home, heroSubtitle: next }))}
               />
               <Line
                 id="hero-cta"
-                label="The join button"
+                label={words.opening.joinButton}
                 lang={lang}
                 value={draft.home.heroCtaLabel}
                 onChange={(next) => editor.change((home) => ({ ...home, heroCtaLabel: next }))}
@@ -160,18 +162,18 @@ export function HomePagePage() {
             </Card>
 
             <Card
-              title="The work"
-              note={`Drag to reorder. Exactly ${String(SCENE_FILMS)} films light up in the dark scene.`}
+              title={words.work.title}
+              note={words.work.note(words.filmCount(SCENE_FILMS))}
             >
               <Reorderable
                 rows={draft.home.films}
-                nameOf={(film) => film.caption[lang] || "Untitled film"}
+                nameOf={(film) => film.caption[lang] || words.work.untitled}
                 onReorder={(next) => editor.change((home) => ({ ...home, films: next }))}
                 renderRow={(film, at) => (
                   <>
                     <Line
                       id={`film-${film.id}`}
-                      label="Caption"
+                      label={words.work.caption}
                       lang={lang}
                       value={film.caption}
                       onChange={(next) =>
@@ -185,7 +187,7 @@ export function HomePagePage() {
                     />
                     <div className="mt-2 flex min-w-0 flex-wrap items-center gap-4">
                       <Check
-                        label="Show on the page"
+                        label={words.work.showOnPage}
                         checked={film.isVisible}
                         onChange={(isVisible) =>
                           editor.change((home) => ({
@@ -197,7 +199,7 @@ export function HomePagePage() {
                         }
                       />
                       <Check
-                        label="In the dark scene"
+                        label={words.work.inScene}
                         checked={film.isInScene}
                         onChange={(isInScene) =>
                           editor.change((home) => ({
@@ -215,41 +217,41 @@ export function HomePagePage() {
               <SceneCount films={draft.home.films} />
             </Card>
 
-            <Card title="The mentor">
+            <Card title={words.mentor.title}>
               <Block
                 id="mentor-name"
-                label="Name"
-                hint="One line per line, as the design breaks it."
+                label={words.mentor.name}
+                hint={words.mentor.nameHint}
                 lang={lang}
                 value={draft.home.mentorName}
                 onChange={(next) => editor.change((home) => ({ ...home, mentorName: next }))}
               />
               <Line
                 id="mentor-role"
-                label="What they do (optional)"
+                label={words.mentor.role}
                 lang={lang}
                 value={draft.home.mentorRole}
                 onChange={(next) => editor.change((home) => ({ ...home, mentorRole: next }))}
               />
               <Block
                 id="mentor-bio"
-                label="About them (optional)"
+                label={words.mentor.about}
                 lang={lang}
                 value={draft.home.mentorBio}
                 onChange={(next) => editor.change((home) => ({ ...home, mentorBio: next }))}
               />
             </Card>
 
-            <Card title="Client marks" note="Drag to reorder.">
+            <Card title={words.marks.title} note={words.marks.note}>
               <Reorderable
                 rows={draft.home.logos}
-                nameOf={(logo) => logo.name[lang] || "Untitled"}
+                nameOf={(logo) => logo.name[lang] || words.marks.untitled}
                 onReorder={(next) => editor.change((home) => ({ ...home, logos: next }))}
                 renderRow={(logo, at) => (
                   <>
                     <Line
                       id={`logo-${logo.id}`}
-                      label="Whose mark it is"
+                      label={words.marks.whose}
                       lang={lang}
                       value={logo.name}
                       onChange={(next) =>
@@ -263,7 +265,7 @@ export function HomePagePage() {
                     />
                     <div className="mt-2 min-w-0">
                       <Check
-                        label="Show on the page"
+                        label={words.marks.showOnPage}
                         checked={logo.isVisible}
                         onChange={(isVisible) =>
                           editor.change((home) => ({
@@ -280,16 +282,16 @@ export function HomePagePage() {
               />
             </Card>
 
-            <Card title="Questions" note="Drag to reorder.">
+            <Card title={words.questions.title} note={words.questions.note}>
               <Reorderable
                 rows={draft.home.questions}
-                nameOf={(q) => q.question[lang] || "Untitled question"}
+                nameOf={(q) => q.question[lang] || words.questions.untitled}
                 onReorder={(next) => editor.change((home) => ({ ...home, questions: next }))}
                 renderRow={(question, at) => (
                   <>
                     <Line
                       id={`q-${question.id}`}
-                      label="Question"
+                      label={words.questions.question}
                       lang={lang}
                       value={question.question}
                       onChange={(next) =>
@@ -303,7 +305,7 @@ export function HomePagePage() {
                     />
                     <Block
                       id={`a-${question.id}`}
-                      label="Answer"
+                      label={words.questions.answer}
                       lang={lang}
                       value={question.answer}
                       onChange={(next) =>
@@ -317,7 +319,7 @@ export function HomePagePage() {
                     />
                     <div className="mt-2 min-w-0">
                       <Check
-                        label="Show on the page"
+                        label={words.questions.showOnPage}
                         checked={question.isVisible}
                         onChange={(isVisible) =>
                           editor.change((home) => ({
@@ -334,10 +336,10 @@ export function HomePagePage() {
               />
             </Card>
 
-            <Card title="The footer">
+            <Card title={words.footer.title}>
               <Block
                 id="footer"
-                label="What the site is, in a sentence"
+                label={words.footer.description}
                 lang={lang}
                 value={draft.home.footerDescription}
                 onChange={(next) =>
@@ -354,12 +356,12 @@ export function HomePagePage() {
           <div className="hidden nav:block nav:sticky nav:top-5">
             <div className="overflow-hidden rounded-2xl border border-line bg-surface">
               <p className="border-b border-line px-4 py-2.5 text-[13px] text-muted">
-                The page, as it would be
+                {words.preview}
               </p>
               <iframe
                 ref={frame}
                 onLoad={send}
-                title="The home page, as it would be"
+                title={words.preview}
                 src={`/${lang}`}
                 className="block h-[70vh] w-full border-0 bg-bg"
               />
@@ -395,9 +397,21 @@ const urlOf = (assetId: string | null): string | null =>
 
 /* -- the small pieces ------------------------------------------------------ */
 
-function LanguageTabs({ lang, onChange }: { lang: Lang; onChange: (next: Lang) => void }) {
+function LanguageTabs({
+  lang,
+  onChange,
+  label,
+}: {
+  lang: Lang;
+  onChange: (next: Lang) => void;
+  /*
+   * "Language", in the dashboard's language. The tab labels themselves are
+   * not translated: each names the language it stands for, written in it.
+   */
+  label: string;
+}) {
   return (
-    <div className="flex gap-2" role="tablist" aria-label="Language">
+    <div className="flex gap-2" role="tablist" aria-label={label}>
       {(["en", "ar"] as const).map((option) => (
         <button
           key={option}
@@ -464,6 +478,7 @@ function Line({
   value: { en: string; ar: string };
   onChange: (next: { en: string; ar: string }) => void;
 }) {
+  const nothing = useI18n().t.admin.home.nothingInOther;
   const other: Lang = lang === "en" ? "ar" : "en";
 
   /*
@@ -497,7 +512,7 @@ function Line({
         dir={other === "ar" ? "rtl" : "ltr"}
         className="min-h-5 truncate text-[12px] text-muted"
       >
-        {value[other] === "" ? "Nothing in the other language yet." : value[other]}
+        {value[other] === "" ? nothing : value[other]}
       </span>
     </div>
   );
@@ -518,6 +533,7 @@ function Block({
   value: { en: string; ar: string };
   onChange: (next: { en: string; ar: string }) => void;
 }) {
+  const nothing = useI18n().t.admin.home.nothingInOther;
   const other: Lang = lang === "en" ? "ar" : "en";
 
   // Same reasoning as `Line`: the name is the label, the rest is description.
@@ -542,7 +558,7 @@ function Block({
         dir={other === "ar" ? "rtl" : "ltr"}
         className="min-h-5 text-[12px] text-muted"
       >
-        {value[other] === "" ? "Nothing in the other language yet." : value[other]}
+        {value[other] === "" ? nothing : value[other]}
       </span>
     </div>
   );
@@ -572,16 +588,18 @@ function Check({
 
 /** How many films are marked, and whether that is the number the scene needs. */
 function SceneCount({ films }: { films: Home["films"] }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.home;
+  const numbers = new Intl.NumberFormat(locale);
+
   const marked = films.filter((film) => film.isInScene).length;
   const right = marked === SCENE_FILMS;
+  const total = numbers.format(SCENE_FILMS);
 
   return (
-    <p
-      role="status"
-      className={`m-0 text-[13px] ${right ? "text-muted" : "text-danger"}`}
-    >
-      {marked} of {SCENE_FILMS} marked for the dark scene.
-      {right ? "" : " The page cannot be saved until it is exactly three."}
+    <p role="status" className={`m-0 text-[13px] ${right ? "text-muted" : "text-danger"}`}>
+      {words.sceneMarked(numbers.format(marked), total)}
+      {right ? "" : words.sceneMustBe(total)}
     </p>
   );
 }
@@ -604,10 +622,11 @@ function Reorderable<T extends { id: string }>({
   onReorder: (next: T[]) => void;
   renderRow: (row: T, at: number) => React.ReactNode;
 }) {
+  const nothing = useI18n().t.admin.home.nothingHere;
   const [dragging, setDragging] = useState<string | null>(null);
 
   if (rows.length === 0) {
-    return <p className="m-0 text-[13px] text-muted">Nothing here yet.</p>;
+    return <p className="m-0 text-[13px] text-muted">{nothing}</p>;
   }
 
   return (
@@ -635,7 +654,9 @@ function Reorderable<T extends { id: string }>({
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2">
               <DragHandle />
-              <span className="truncate text-[13px] font-semibold text-ink">{nameOf(row)}</span>
+              <span dir="auto" className="truncate text-start text-[13px] font-semibold text-ink">
+                {nameOf(row)}
+              </span>
             </div>
             <MoveButtons
               label={nameOf(row)}

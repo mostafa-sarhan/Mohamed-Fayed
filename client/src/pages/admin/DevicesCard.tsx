@@ -8,6 +8,7 @@ import {
 } from "../../features/admin/admin.api";
 import { describeAccountError } from "../../features/admin/account-errors";
 import { formatLastSeen, formatShortDay } from "../../features/admin/format-date";
+import { useI18n } from "../../i18n/useI18n";
 import { Card, CardHeader } from "./AccountCards";
 import { SignOutEverywhereDialog } from "./SignOutEverywhereDialog";
 
@@ -32,6 +33,10 @@ export function DevicesCard({
   /** Announced on the page, where one live region serves every card. */
   onMessage: (message: string) => void;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.account.devices;
+  const clock = t.admin.time;
+
   const [devices, setDevices] = useState<AdminDevice[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -52,9 +57,9 @@ export function DevicesCard({
       const { sessions } = await getAdminDevices();
       if (mounted.current) setDevices(sessions);
     } catch (thrown) {
-      if (mounted.current) setProblem(describeAccountError(thrown).message);
+      if (mounted.current) setProblem(describeAccountError(thrown, t.admin.errors).message);
     }
-  }, []);
+  }, [t.admin.errors]);
 
   useEffect(() => {
     void load();
@@ -66,17 +71,17 @@ export function DevicesCard({
 
     try {
       await deleteAdminDevice(device.id);
-      onMessage(`${device.device} was signed out.`);
+      onMessage(words.wasSignedOut(device.device));
     } catch (thrown) {
       // A device that is already gone is the outcome being asked for, not a
       // failure: another browser signed it out, or the thirty days ran out
       // between this list being drawn and the button being pressed. It just
       // leaves the list.
-      const failure = describeAccountError(thrown);
+      const failure = describeAccountError(thrown, t.admin.errors);
       if (failure.message !== undefined && !isGone(thrown)) {
         setProblem(failure.message);
       } else {
-        onMessage(`${device.device} was already signed out.`);
+        onMessage(words.wasAlreadySignedOut(device.device));
       }
     } finally {
       if (mounted.current) setBusyId(null);
@@ -95,8 +100,8 @@ export function DevicesCard({
   return (
     <Card>
       <CardHeader
-        title="Where you’re signed in"
-        description="Each device stays signed in for 30 days. We email you when a new device signs in."
+        title={words.title}
+        description={words.description}
         action={
           // Hidden rather than disabled when there is nothing to sign out:
           // a button whose whole meaning is "the others" has none when there
@@ -107,7 +112,7 @@ export function DevicesCard({
               onClick={() => setConfirming(true)}
               className="h-[34px] flex-none cursor-pointer whitespace-nowrap rounded-full bg-transparent px-3.5 text-[13px] font-semibold text-danger shadow-[inset_0_0_0_1px_var(--danger)] transition-colors duration-200 hover:bg-danger-bg"
             >
-              Sign out everywhere else
+              {words.signOutEverywhere}
             </button>
           ) : null
         }
@@ -118,7 +123,7 @@ export function DevicesCard({
         // change height the moment the list lands.
         <div className="flex h-[66px] items-center gap-3 border-t border-line px-5 text-[14px] text-muted">
           <Spinner className="h-4 w-4" />
-          Loading your devices…
+          {words.loading}
         </div>
       ) : null}
 
@@ -132,7 +137,7 @@ export function DevicesCard({
             onClick={() => void load()}
             className="h-[34px] cursor-pointer rounded-full border-0 bg-chip px-3.5 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line"
           >
-            Try again
+            {t.admin.common.tryAgain}
           </button>
         </div>
       ) : null}
@@ -143,17 +148,21 @@ export function DevicesCard({
           className="flex items-center gap-3 border-t border-line px-5 py-3.5 nav:px-5"
         >
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-semibold text-ink">
+            {/* A device name is whatever the browser reports, which is Latin
+                even on an Arabic page: `dir="auto"` lets it keep its own
+                direction inside an RTL line. */}
+            <p dir="auto" className="text-start text-[14px] font-semibold text-ink">
               {device.device}
               {device.isCurrent && (
-                <span className="ml-1.5 inline-flex h-6 items-center rounded-full bg-chip px-2.5 text-[12px] font-semibold text-muted">
-                  This device
+                <span className="ms-1.5 inline-flex h-6 items-center rounded-full bg-chip px-2.5 text-[12px] font-semibold text-muted">
+                  {words.thisDevice}
                 </span>
               )}
             </p>
             <p className="mt-0.5 text-[13px] text-muted">
-              Signed in {formatShortDay(device.createdAt) ?? "recently"} &middot;{" "}
-              {formatLastSeen(device.lastSeenAt)}
+              {words.signedInOn(formatShortDay(device.createdAt, locale) ?? clock.recently)}
+              {" \u00b7 "}
+              {clock.active(formatLastSeen(device.lastSeenAt, locale, clock))}
             </p>
           </div>
 
@@ -165,7 +174,7 @@ export function DevicesCard({
               // 44px tall on a phone, the design's 34px pill from 900px up.
               className="h-11 flex-none cursor-pointer rounded-full border-0 bg-chip px-3.5 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line disabled:cursor-not-allowed disabled:opacity-50 nav:h-[34px]"
             >
-              {busyId === device.id ? "Signing out…" : "Sign out"}
+              {busyId === device.id ? words.signingOut : words.signOut}
             </button>
           )}
         </div>
@@ -177,11 +186,7 @@ export function DevicesCard({
           onClose={() => setConfirming(false)}
           onDone={(signedOut) => {
             setConfirming(false);
-            onMessage(
-              signedOut === 1
-                ? "1 other device was signed out."
-                : `${String(signedOut)} other devices were signed out.`,
-            );
+            onMessage(words.othersSignedOut(signedOut));
             void load();
           }}
         />

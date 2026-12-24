@@ -1,0 +1,239 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAdminRefreshState } from "../src/features/admin/admin.api";
+import type { PaymentList, PaymentRow } from "../src/features/admin/overview.api";
+import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { AdminApp } from "../src/pages/admin/AdminApp";
+import { resetRefreshState } from "../src/lib/api";
+
+/**
+ * The payments list.
+ *
+ * Like the students list it is driven by the address bar, so most of this is
+ * about the URL. The rest is about what the page must *not* grow: there is
+ * no approving and no refusing here yet, and a test that says so is how it
+ * stays that way until the payment stage arrives.
+ */
+
+const urlOf = (input: RequestInfo | URL): string =>
+  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
+const json = (status: number, body: unknown): Response =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+const OWNER = {
+  name: "Mohamed Fayed",
+  email: "owner@example.com",
+  passwordChangedAt: "2026-12-20T10:00:00.000Z",
+  totpEnabledAt: "2026-12-20T10:05:00.000Z",
+  recoveryCodesLeft: 10,
+};
+
+const PAID: PaymentRow = {
+  id: "pay_1",
+  studentId: "stu_1",
+  name: "First Student",
+  email: "first.student@example.com",
+  amountCents: 250_000,
+  currency: "EGP",
+  provider: "INSTAPAY",
+  couponCode: "TESTCODE",
+  reference: "AB12CD",
+  at: "2026-12-23T09:00:00.000Z",
+  status: "PAID",
+};
+
+const WAITING: PaymentRow = {
+  ...PAID,
+  id: "pay_2",
+  studentId: "stu_2",
+  name: "Second Student",
+  email: "second.student@example.com",
+  provider: "XPAY",
+  couponCode: null,
+  reference: null,
+  status: "PENDING",
+};
+
+const list = (payments: PaymentRow[] = [PAID, WAITING], extra: Partial<PaymentList> = {}): PaymentList => ({
+  payments,
+  total: payments.length,
+  page: 1,
+  pageSize: 25,
+  counts: { all: 2, pending: 1, paid: 1, failed: 0 },
+  month: { takenCents: 250_000, count: 1, currency: "EGP" },
+  ...extra,
+});
+
+type Handler = (url: string) => Response | Promise<Response>;
+
+function serve(handler: Handler) {
+  const asked: string[] = [];
+
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = urlOf(input);
+      if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+      if (url.includes("/admin/payments")) {
+        asked.push(url);
+        return await handler(url);
+      }
+      return json(200, OWNER);
+    }),
+  );
+
+  return asked;
+}
+
+let search = "";
+
+function Here() {
+  const location = useLocation();
+  search = location.search;
+  return null;
+}
+
+function renderAdmin(entry = "/admin/payments") {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <ThemeProvider>
+        <Here />
+        <Routes>
+          <Route path="/admin/*" element={<AdminApp />} />
+        </Routes>
+      </ThemeProvider>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  resetAdminRefreshState();
+  resetRefreshState();
+  sessionStorage.clear();
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
+
+describe("the payments list", () => {
+  it("shows the rows, the month's total and the counts", async () => {
+    serve(() => json(200, list()));
+    renderAdmin();
+
+    await screen.findByRole("heading", { level: 1, name: "Payments" });
+    await screen.findByText("EGP 2,500 in December, from 1 payment.");
+
+    // Table and cards are both in the document, so each row is found twice.
+    expect(screen.getAllByText("first.student@example.com")).toHaveLength(2);
+    expect(screen.getAllByText("EGP 2,500")).not.toHaveLength(0);
+    expect(screen.getByRole("tab", { name: /All/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Paid/ })).toBeInTheDocument();
+  });
+
+  it("writes the tab into the address and asks the server for it", async () => {
+    const user = userEvent.setup();
+    const asked = serve(() => json(200, list()));
+    renderAdmin();
+
+    await screen.findByRole("heading", { level: 1, name: "Payments" });
+    await user.click(screen.getByRole("tab", { name: /Waiting/ }));
+
+    await waitFor(() => {
+      expect(search).toBe("?tab=pending");
+    });
+    expect(asked.at(-1)).toContain("tab=pending");
+  });
+
+  it("waits for the typing to stop before it searches", async () => {
+    const user = userEvent.setup();
+    const asked = serve(() => json(200, list()));
+    renderAdmin();
+
+    await screen.findByRole("heading", { level: 1, name: "Payments" });
+    await user.type(screen.getByRole("searchbox"), "sara");
+
+    await waitFor(() => {
+      expect(search).toBe("?q=sara");
+    });
+
+    // Four keystrokes, one request: the pause did its job.
+    await waitFor(() => {
+      expect(asked.filter((url) => url.includes("q="))).toHaveLength(1);
+    });
+  });
+
+  it("opens the student the payment belongs to", async () => {
+    serve(() => json(200, list([PAID])));
+    renderAdmin();
+
+    const [link] = await screen.findAllByRole("link", { name: "Open first.student@example.com" });
+    expect(link).toHaveAttribute("href", "/admin/students/stu_1");
+  });
+
+  it("says where the money came from, and under which coupon", async () => {
+    serve(() => json(200, list([PAID])));
+    renderAdmin();
+
+    await screen.findAllByText("first.student@example.com");
+    expect(screen.getAllByText("InstaPay").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/TESTCODE/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Paid").length).toBeGreaterThan(0);
+  });
+
+  it("has nothing that approves or refuses a payment", async () => {
+    serve(() => json(200, list()));
+    renderAdmin();
+
+    await screen.findAllByText("first.student@example.com");
+    for (const name of [/approve/i, /refuse/i, /reject/i, /confirm/i, /refund/i]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+  });
+
+  it("says so when a search finds nothing", async () => {
+    serve(() => json(200, list([], { total: 0, counts: { all: 0, pending: 0, paid: 0, failed: 0 } })));
+    renderAdmin("/admin/payments?q=nobody");
+
+    await screen.findByText("Nothing matches that.");
+  });
+
+  it("says so when there are no payments at all", async () => {
+    serve(() => json(200, list([], { total: 0, counts: { all: 0, pending: 0, paid: 0, failed: 0 } })));
+    renderAdmin();
+
+    await screen.findByText("No payments yet. They show up here the moment one lands.");
+  });
+
+  it("pages, and offers another try when the server will not answer", async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    serve(() => {
+      asked += 1;
+      if (asked === 1) return json(500, { error: { code: "SERVER_ERROR" } });
+      return json(200, list([PAID], { total: 30 }));
+    });
+    renderAdmin();
+
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    await screen.findAllByText("first.student@example.com");
+
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => {
+      expect(search).toBe("?page=2");
+    });
+  });
+});

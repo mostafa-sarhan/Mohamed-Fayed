@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Outlet } from "react-router-dom";
+import { useI18n } from "../../i18n/useI18n";
 import { onAdminSignedOut } from "./admin.api";
 import { cancelVideo } from "./video.api";
 import { uploadVideo, type UploadHandle } from "./video-upload";
@@ -43,11 +44,11 @@ type Uploads = {
 
 const UploadsContext = createContext<Uploads | null>(null);
 
-/** The warning shown when a tab with an upload in it is closed. */
-export const LEAVING_WITH_UPLOAD =
-  "A video is still uploading. Closing this tab will stop it.";
-
 export function VideoUploadsProvider({ children }: { children?: ReactNode }) {
+  const { t } = useI18n();
+  const words = t.admin.lesson.video;
+  const leaving = t.admin.lesson.leave.closingTab;
+
   /*
    * A counter nothing reads, and it is load-bearing.
    *
@@ -81,6 +82,7 @@ export function VideoUploadsProvider({ children }: { children?: ReactNode }) {
         lessonId,
         file,
         onChange: bump,
+        words,
       });
 
       // The rejection is handled here so an upload nobody is watching does
@@ -92,7 +94,7 @@ export function VideoUploadsProvider({ children }: { children?: ReactNode }) {
       bump();
       return handle;
     },
-    [bump],
+    [bump, words],
   );
 
   const cancel = useCallback(
@@ -139,15 +141,15 @@ export function VideoUploadsProvider({ children }: { children?: ReactNode }) {
       event.preventDefault();
       // Browsers ignore the text and show their own, but setting it is still
       // what marks the event as wanting a prompt in older ones.
-      event.returnValue = LEAVING_WITH_UPLOAD;
-      return LEAVING_WITH_UPLOAD;
+      event.returnValue = leaving;
+      return leaving;
     };
 
     window.addEventListener("beforeunload", warn);
     return () => {
       window.removeEventListener("beforeunload", warn);
     };
-  }, [busy]);
+  }, [busy, leaving]);
 
   /*
    * Signing out stops everything.

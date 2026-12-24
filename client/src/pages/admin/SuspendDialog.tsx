@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { postSuspend, postUnsuspend, type StudentDetail } from "../../features/admin/students.api";
+import { useI18n } from "../../i18n/useI18n";
 import { ReasonField } from "./ReasonField";
 import { useStudentAction } from "./useStudentAction";
 
@@ -23,6 +24,9 @@ export function SuspendDialog({
   onDone: (updated: StudentDetail, said: string) => void;
   onClash: (said: string) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.students.suspend;
+
   const lifting = student.access === "suspended";
   const [reason, setReason] = useState("");
   const action = useStudentAction({ studentName: student.name, onDone, onClash });
@@ -30,11 +34,11 @@ export function SuspendDialog({
   function submit(event: React.FormEvent): void {
     event.preventDefault();
     if (lifting) {
-      void action.run(() => postUnsuspend(student.id), `${student.name} can sign in again.`);
+      void action.run(() => postUnsuspend(student.id), words.liftDone(student.name));
     } else {
       void action.run(
         () => postSuspend(student.id, reason.trim()),
-        `${student.name} was suspended and signed out of every device.`,
+        words.done(student.name),
       );
     }
   }
@@ -43,28 +47,26 @@ export function SuspendDialog({
 
   return (
     <Dialog
-      title={lifting ? `Lift the suspension on ${student.name}?` : `Suspend ${student.name}?`}
+      title={lifting ? words.liftTitle(student.name) : words.title(student.name)}
       onClose={onClose}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             form="suspend-student"
             tone={lifting ? "accent" : "danger"}
             pending={action.pending}
-            pendingLabel={lifting ? "Lifting…" : "Suspending…"}
+            pendingLabel={lifting ? words.liftPending : words.pending}
             disabled={!ready}
           >
-            {lifting ? "Lift suspension" : "Suspend account"}
+            {lifting ? words.liftSubmit : words.submit}
           </DialogPrimary>
         </>
       }
     >
       <form id="suspend-student" onSubmit={submit} noValidate className="flex flex-col gap-4">
         <p className="m-0 text-[14px] leading-[1.5] text-muted">
-          {lifting
-            ? "They'll be able to sign in again. Their access and payments are unchanged — they were never taken away."
-            : "They'll be signed out of every device and can't sign in until you lift the suspension. Their payment stays as it is."}
+          {lifting ? words.liftBody : words.body}
         </p>
 
         {!lifting && (
@@ -72,7 +74,7 @@ export function SuspendDialog({
             id="suspend-reason"
             value={reason}
             onChange={setReason}
-            placeholder="Account shared — 5 devices in 30 days."
+            placeholder={words.placeholder}
           />
         )}
 

@@ -1,16 +1,12 @@
 import { useState } from "react";
+import { formatDay } from "../../features/admin/format-date";
 import { formatEgp } from "../../features/admin/money";
 import { couponState, type Coupon, type CouponState } from "../../features/admin/pricing.api";
 import { useCoupons } from "../../features/admin/useCoupons";
 import { Tag } from "../../components/admin/StatusTag";
+import { useI18n } from "../../i18n/useI18n";
+import type { Dictionary } from "../../i18n/types";
 import { NewCouponDialog } from "./NewCouponDialog";
-
-const STATE_LABEL: Record<CouponState, string> = {
-  active: "Active",
-  paused: "Paused",
-  "used-up": "Used up",
-  ended: "Ended",
-};
 
 /**
  * The discount codes.
@@ -21,6 +17,9 @@ const STATE_LABEL: Record<CouponState, string> = {
  * payment behind it into an amount nobody can explain.
  */
 export function CouponsPage() {
+  const { t, locale } = useI18n();
+  const words = t.admin.coupons;
+
   const { coupons, currentPriceCents, problem, busyId, add, setActive } = useCoupons();
   const [dialogOpen, setDialogOpen] = useState(false);
 
@@ -30,9 +29,9 @@ export function CouponsPage() {
         <div>
           <h1
             tabIndex={-1}
-            className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+            className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
           >
-            Coupons
+            {words.title}
           </h1>
 
           {/*
@@ -42,7 +41,7 @@ export function CouponsPage() {
           <p className="mt-2 min-h-5 max-w-[62ch] text-[14px] text-muted">
             {currentPriceCents === null
               ? "\u00A0"
-              : `Taken off the current price, ${formatEgp(currentPriceCents)}. Change the price in Settings.`}
+              : words.subtitle(formatEgp(currentPriceCents, t.admin.common))}
           </p>
         </div>
 
@@ -52,7 +51,7 @@ export function CouponsPage() {
           disabled={currentPriceCents === null}
           className="inline-flex h-11 flex-none items-center rounded-full bg-ink px-5 text-[13px] font-semibold text-bg transition-opacity duration-200 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
         >
-          New coupon
+          {words.newCoupon}
         </button>
       </div>
 
@@ -64,25 +63,23 @@ export function CouponsPage() {
 
       <div className="mt-5 overflow-hidden rounded-2xl border border-line bg-surface nav:mt-6">
         {coupons === null ? (
-          <p className="px-5 py-8 text-[14px] text-muted">Loading…</p>
+          <p className="px-5 py-8 text-[14px] text-muted">{words.loading}</p>
         ) : coupons.length === 0 ? (
-          <p className="px-5 py-8 text-[14px] text-muted">
-            No coupons yet. A coupon comes off whatever the course costs at the time.
-          </p>
+          <p className="px-5 py-8 text-[14px] text-muted">{words.empty}</p>
         ) : (
           <>
             {/* The table, from the breakpoint where seven columns fit. */}
-            <table className="hidden w-full border-collapse text-left text-[14px] nav:table">
+            <table className="hidden w-full border-collapse text-start text-[14px] nav:table">
               <thead>
                 <tr className="border-b border-line text-[13px] text-muted">
-                  <th scope="col" className="px-5 py-3 font-normal">Code</th>
-                  <th scope="col" className="px-5 py-3 font-normal">Discount</th>
-                  <th scope="col" className="px-5 py-3 font-normal">Student pays</th>
-                  <th scope="col" className="px-5 py-3 font-normal">Used</th>
-                  <th scope="col" className="px-5 py-3 font-normal">Ends</th>
-                  <th scope="col" className="px-5 py-3 font-normal">Status</th>
+                  <th scope="col" className="px-5 py-3 font-normal">{words.table.code}</th>
+                  <th scope="col" className="px-5 py-3 font-normal">{words.table.discount}</th>
+                  <th scope="col" className="px-5 py-3 font-normal">{words.table.pays}</th>
+                  <th scope="col" className="px-5 py-3 font-normal">{words.table.used}</th>
+                  <th scope="col" className="px-5 py-3 font-normal">{words.table.ends}</th>
+                  <th scope="col" className="px-5 py-3 font-normal">{words.table.status}</th>
                   <th scope="col" className="px-5 py-3 font-normal">
-                    <span className="sr-only">On or off</span>
+                    <span className="sr-only">{words.table.onOrOff}</span>
                   </th>
                 </tr>
               </thead>
@@ -90,22 +87,26 @@ export function CouponsPage() {
                 {coupons.map((coupon) => (
                   <tr key={coupon.id} className="border-b border-line last:border-b-0">
                     <td className="px-5 py-4">
-                      <code className="rounded-md bg-chip px-2 py-1 text-[13px] font-semibold tracking-wide text-ink">
+                      {/* The code is Latin: a student types it off a screen. */}
+                      <code
+                        dir="ltr"
+                        className="inline-block rounded-md bg-chip px-2 py-1 text-[13px] font-semibold tracking-wide text-ink"
+                      >
                         {coupon.code}
                       </code>
                     </td>
-                    <td className="px-5 py-4 text-ink">{discountOf(coupon)}</td>
+                    <td className="px-5 py-4 text-ink">{discountOf(coupon, t)}</td>
                     <td className="px-5 py-4 font-semibold text-ink">
-                      {formatEgp(coupon.payCents)}
+                      {formatEgp(coupon.payCents, t.admin.common)}
                     </td>
                     <td className="px-5 py-4 text-ink">
                       <Used coupon={coupon} />
                     </td>
-                    <td className="px-5 py-4 text-ink">{endsOf(coupon)}</td>
+                    <td className="px-5 py-4 text-ink">{endsOf(coupon, t, locale)}</td>
                     <td className="px-5 py-4">
                       <StateChip state={couponState(coupon)} />
                     </td>
-                    <td className="px-5 py-4 text-right">
+                    <td className="px-5 py-4 text-end">
                       <Switch coupon={coupon} busy={busyId === coupon.id} onChange={setActive} />
                     </td>
                   </tr>
@@ -119,12 +120,15 @@ export function CouponsPage() {
                 <li key={coupon.id} className="border-b border-line p-5 last:border-b-0">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <code className="rounded-md bg-chip px-2 py-1 text-[13px] font-semibold tracking-wide text-ink">
+                      <code
+                        dir="ltr"
+                        className="inline-block rounded-md bg-chip px-2 py-1 text-[13px] font-semibold tracking-wide text-ink"
+                      >
                         {coupon.code}
                       </code>
                       <p className="mt-2 text-[14px] font-semibold text-ink">
-                        {formatEgp(coupon.payCents)}{" "}
-                        <span className="font-normal text-muted">({discountOf(coupon)})</span>
+                        {formatEgp(coupon.payCents, t.admin.common)}{" "}
+                        <span className="font-normal text-muted">({discountOf(coupon, t)})</span>
                       </p>
                     </div>
                     <Switch coupon={coupon} busy={busyId === coupon.id} onChange={setActive} />
@@ -133,9 +137,9 @@ export function CouponsPage() {
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-muted">
                     <StateChip state={couponState(coupon)} />
                     <span>
-                      <Used coupon={coupon} /> used
+                      <Used coupon={coupon} /> {words.usedSuffix}
                     </span>
-                    <span>{endsOf(coupon)}</span>
+                    <span>{endsOf(coupon, t, locale)}</span>
                   </div>
                 </li>
               ))}
@@ -156,30 +160,29 @@ export function CouponsPage() {
   );
 }
 
-function discountOf(coupon: Coupon): string {
+function discountOf(coupon: Coupon, t: Dictionary): string {
   if (coupon.percentOff !== null) return `${String(coupon.percentOff)}%`;
-  if (coupon.amountCents !== null) return formatEgp(coupon.amountCents);
+  if (coupon.amountCents !== null) return formatEgp(coupon.amountCents, t.admin.common);
   return "—";
 }
 
-function endsOf(coupon: Coupon): string {
-  if (coupon.endsAt === null) return "No end date";
-  return new Date(coupon.endsAt).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+function endsOf(coupon: Coupon, t: Dictionary, locale: string): string {
+  if (coupon.endsAt === null) return t.admin.coupons.noEndDate;
+  return formatDay(coupon.endsAt, locale) ?? t.admin.coupons.noEndDate;
 }
 
 /** "12 of 50" with a bar, or just the count when there is no limit. */
 function Used({ coupon }: { coupon: Coupon }) {
-  if (coupon.maxUses === null) return <>{coupon.uses}</>;
+  const { t, locale } = useI18n();
+  const numbers = new Intl.NumberFormat(locale);
+
+  if (coupon.maxUses === null) return <>{numbers.format(coupon.uses)}</>;
 
   const share = Math.min(1, coupon.uses / coupon.maxUses);
   return (
     <span className="inline-flex items-center gap-2">
       <span>
-        {coupon.uses} of {coupon.maxUses}
+        {t.admin.coupons.usedOf(numbers.format(coupon.uses), numbers.format(coupon.maxUses))}
       </span>
       {/*
         Decoration: the numbers beside it already say this, so the bar is
@@ -201,7 +204,8 @@ function Used({ coupon }: { coupon: Coupon }) {
  * coupon's state looks like a student's and reads the same way.
  */
 function StateChip({ state }: { state: CouponState }) {
-  return <Tag tone={state === "active" ? "ok" : "muted"}>{STATE_LABEL[state]}</Tag>;
+  const { t } = useI18n();
+  return <Tag tone={state === "active" ? "ok" : "muted"}>{t.admin.coupons.states[state]}</Tag>;
 }
 
 /**
@@ -225,6 +229,8 @@ function Switch({
   busy: boolean;
   onChange: (id: string, isActive: boolean) => Promise<void>;
 }) {
+  const { t } = useI18n();
+
   const state = couponState(coupon);
   if (state === "ended" || state === "used-up") return null;
 
@@ -233,7 +239,7 @@ function Switch({
       type="button"
       role="switch"
       aria-checked={coupon.isActive}
-      aria-label={`${coupon.code} is on`}
+      aria-label={t.admin.coupons.switchLabel(coupon.code)}
       disabled={busy}
       onClick={() => void onChange(coupon.id, !coupon.isActive)}
       className={`relative inline-flex h-6 w-11 flex-none items-center rounded-full transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 ${

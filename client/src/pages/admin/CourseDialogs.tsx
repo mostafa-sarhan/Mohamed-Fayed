@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { TextField } from "../../components/auth/TextField";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * The questions the course page asks before it changes something.
@@ -32,6 +33,9 @@ export function ModuleNameDialog({
   onClose: () => void;
   onSave: (title: string) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.course.dialogs;
+
   const [title, setTitle] = useState(initial);
   const field = useRef<HTMLInputElement>(null);
 
@@ -51,12 +55,12 @@ export function ModuleNameDialog({
       footer={
         <>
           <DialogSecondary onClick={onClose} disabled={pending}>
-            Cancel
+            {t.admin.common.cancel}
           </DialogSecondary>
           <DialogPrimary
             form="module-name"
             pending={pending}
-            pendingLabel="Saving…"
+            pendingLabel={t.admin.common.saving}
             disabled={title.trim().length === 0}
           >
             {action}
@@ -68,9 +72,9 @@ export function ModuleNameDialog({
         <TextField
           id="module-title"
           ref={field}
-          label="Module title"
+          label={words.moduleTitle}
           maxLength={TITLE_MAX}
-          placeholder="Foundations"
+          placeholder={words.moduleTitlePlaceholder}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           error={failure ?? undefined}
@@ -95,6 +99,9 @@ export function LessonNameDialog({
   onClose: () => void;
   onSave: (title: string) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.course.dialogs;
+
   const [title, setTitle] = useState("");
   const field = useRef<HTMLInputElement>(null);
 
@@ -107,22 +114,22 @@ export function LessonNameDialog({
 
   return (
     <Dialog
-      title="Add lesson"
+      title={words.addLesson}
       onClose={onClose}
       dismissable={!pending}
       initialFocus={field}
       footer={
         <>
           <DialogSecondary onClick={onClose} disabled={pending}>
-            Cancel
+            {t.admin.common.cancel}
           </DialogSecondary>
           <DialogPrimary
             form="lesson-name"
             pending={pending}
-            pendingLabel="Adding…"
+            pendingLabel={words.adding}
             disabled={title.trim().length === 0}
           >
-            Add lesson
+            {words.addLesson}
           </DialogPrimary>
         </>
       }
@@ -131,12 +138,12 @@ export function LessonNameDialog({
         <TextField
           id="lesson-title"
           ref={field}
-          label="Lesson title"
+          label={words.lessonTitle}
           maxLength={TITLE_MAX}
-          placeholder="Your first prompt"
+          placeholder={words.lessonTitlePlaceholder}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          hint={`It goes at the end of ${moduleTitle}, hidden from students until you publish it.`}
+          hint={words.lessonHint(moduleTitle)}
           error={failure ?? undefined}
         />
       </form>
@@ -167,23 +174,31 @@ export function DeleteModuleDialog({
    * server enforces the same rule inside the transaction — this is the
    * courtesy, not the guard.
    */
+  const { t } = useI18n();
+  const words = t.admin.course.dialogs;
+
   const blocked = lessonCount > 0;
 
   return (
     <Dialog
-      title={blocked ? "Move its lessons first" : "Delete this module?"}
+      title={blocked ? words.moveLessonsFirst : words.deleteModuleTitle}
       onClose={onClose}
       dismissable={!pending}
       footer={
         blocked ? (
-          <DialogPrimary onClick={onClose}>Close</DialogPrimary>
+          <DialogPrimary onClick={onClose}>{t.admin.common.close}</DialogPrimary>
         ) : (
           <>
             <DialogSecondary onClick={onClose} disabled={pending}>
-              Cancel
+              {t.admin.common.cancel}
             </DialogSecondary>
-            <DialogPrimary tone="danger" pending={pending} pendingLabel="Deleting…" onClick={onConfirm}>
-              Delete module
+            <DialogPrimary
+              tone="danger"
+              pending={pending}
+              pendingLabel={words.deleting}
+              onClick={onConfirm}
+            >
+              {t.admin.course.module.delete}
             </DialogPrimary>
           </>
         )
@@ -191,14 +206,17 @@ export function DeleteModuleDialog({
     >
       {blocked ? (
         <p className="m-0 text-[14px] leading-relaxed text-muted">
-          <span className="font-semibold text-ink">{title}</span> still has{" "}
-          {lessonCount === 1 ? "1 lesson" : `${String(lessonCount)} lessons`} in it. Move them to
-          another module or delete them, then delete this one.
+          <span dir="auto" className="font-semibold text-ink">
+            {title}
+          </span>{" "}
+          {words.stillHas(t.admin.course.lessons(lessonCount))}
         </p>
       ) : (
         <p className="m-0 text-[14px] leading-relaxed text-muted">
-          <span className="font-semibold text-ink">{title}</span> is empty, so nothing of the
-          course goes with it. This cannot be undone.
+          <span dir="auto" className="font-semibold text-ink">
+            {title}
+          </span>{" "}
+          {words.moduleEmpty}
         </p>
       )}
 
@@ -230,30 +248,37 @@ export function DeleteLessonDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.course.dialogs;
+
   return (
     <Dialog
-      title="Delete this lesson?"
+      title={words.deleteLessonTitle}
       onClose={onClose}
       dismissable={!pending}
       footer={
         <>
           <DialogSecondary onClick={onClose} disabled={pending}>
-            Cancel
+            {t.admin.common.cancel}
           </DialogSecondary>
-          <DialogPrimary tone="danger" pending={pending} pendingLabel="Deleting…" onClick={onConfirm}>
-            Delete lesson
+          <DialogPrimary
+            tone="danger"
+            pending={pending}
+            pendingLabel={words.deleting}
+            onClick={onConfirm}
+          >
+            {words.deleteLesson}
           </DialogPrimary>
         </>
       }
     >
       <p className="m-0 text-[14px] leading-relaxed text-muted">
-        <span className="font-semibold text-ink">{title}</span> goes, and so does its video
-        {fileCount > 0
-          ? fileCount === 1
-            ? " and its 1 file"
-            : ` and its ${String(fileCount)} files`
-          : ""}
-        . This cannot be undone.
+        <span dir="auto" className="font-semibold text-ink">
+          {title}
+        </span>{" "}
+        {words.lessonGoes}
+        {fileCount > 0 ? words.andItsFiles(words.files(fileCount)) : ""}
+        {words.cannotBeUndone}
       </p>
 
       {/* The number the owner needs before they press the button, not after.
@@ -278,11 +303,7 @@ export function DeleteLessonDialog({
             <path d="M10 8v3.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
             <circle cx="10" cy="14.3" r="1" fill="currentColor" />
           </svg>
-          <span>
-            {studentsWithProgress === 1
-              ? "1 student has watched part of this lesson. Their progress in it goes too."
-              : `${String(studentsWithProgress)} students have watched part of this lesson. Their progress in it goes too.`}
-          </span>
+          <span>{words.watchedWarning(words.studentsWatched(studentsWithProgress))}</span>
         </p>
       ) : null}
 
@@ -308,31 +329,29 @@ export function UnpublishCourseDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.course.dialogs;
+
   return (
     <Dialog
-      title="Take the course off the site?"
+      title={words.unpublishTitle}
       onClose={onClose}
       dismissable={!pending}
       footer={
         <>
           <DialogSecondary onClick={onClose} disabled={pending}>
-            Cancel
+            {t.admin.common.cancel}
           </DialogSecondary>
-          <DialogPrimary pending={pending} pendingLabel="Saving…" onClick={onConfirm}>
-            Unpublish
+          <DialogPrimary pending={pending} pendingLabel={t.admin.common.saving} onClick={onConfirm}>
+            {words.unpublish}
           </DialogPrimary>
         </>
       }
     >
       {/* The rule, in the words it is actually implemented in: this closes
           the shop, it does not take anything back from anyone. */}
-      <p className="m-0 text-[14px] leading-relaxed text-muted">
-        New visitors won&rsquo;t see the course and nobody new can buy it.
-      </p>
-      <p className="mt-3 text-[14px] leading-relaxed text-muted">
-        Students who already have access keep everything they have &mdash; every lesson they could
-        watch before, they can still watch. Publishing it again puts it back on the site.
-      </p>
+      <p className="m-0 text-[14px] leading-relaxed text-muted">{words.unpublishBody}</p>
+      <p className="mt-3 text-[14px] leading-relaxed text-muted">{words.unpublishBody2}</p>
 
       {failure === null ? null : (
         <p role="alert" className="mt-4 text-[13px] text-danger">
@@ -364,29 +383,31 @@ export function RemoveVideoDialog({
   onConfirm: () => void;
   failure?: string | null;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.course.dialogs;
+
   return (
     <Dialog
-      title="Remove this video?"
+      title={words.removeVideoTitle}
       onClose={onCancel}
       footer={
         <>
           <DialogSecondary onClick={onCancel} disabled={pending}>
-            Cancel
+            {t.admin.common.cancel}
           </DialogSecondary>
-          <DialogPrimary pending={pending} pendingLabel="Removing…" onClick={onConfirm} tone="danger">
-            Remove video
+          <DialogPrimary
+            pending={pending}
+            pendingLabel={words.removing}
+            onClick={onConfirm}
+            tone="danger"
+          >
+            {words.removeVideo}
           </DialogPrimary>
         </>
       }
     >
-      <p className="m-0 text-[14px] leading-relaxed text-muted">
-        Students will no longer see this lesson: a lesson needs a video that is ready to watch
-        before anybody can see it, published or not.
-      </p>
-      <p className="mt-3 text-[14px] leading-relaxed text-muted">
-        The prepared video is deleted from the server and cannot be brought back. Uploading it
-        again means preparing it again.
-      </p>
+      <p className="m-0 text-[14px] leading-relaxed text-muted">{words.removeVideoBody}</p>
+      <p className="mt-3 text-[14px] leading-relaxed text-muted">{words.removeVideoBody2}</p>
 
       {failure === null ? null : (
         <p role="alert" className="mt-4 text-[13px] text-danger">

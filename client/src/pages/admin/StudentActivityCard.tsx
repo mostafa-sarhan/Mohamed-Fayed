@@ -1,13 +1,32 @@
 import { formatMoment } from "../../features/admin/format-date";
 import type { ActivityOutcome, StudentDetail } from "../../features/admin/students.api";
+import { useI18n } from "../../i18n/useI18n";
+import type { Dictionary } from "../../i18n/types";
 import { Card, CardTitle } from "./AccountCards";
 
-const OUTCOMES: Record<ActivityOutcome, { label: string; tone: string }> = {
-  SIGNED_IN: { label: "Signed in", tone: "bg-chip text-muted" },
-  RESOLVED: { label: "Swapped in", tone: "bg-ok-bg text-ok" },
-  REFUSED: { label: "Refused", tone: "bg-danger-bg text-danger" },
-  COOLDOWN: { label: "Cooldown", tone: "bg-warn-bg text-warn" },
+/** The colour only; the word comes from whichever dictionary is in use. */
+const TONES: Record<ActivityOutcome, string> = {
+  SIGNED_IN: "bg-chip text-muted",
+  RESOLVED: "bg-ok-bg text-ok",
+  REFUSED: "bg-danger-bg text-danger",
+  COOLDOWN: "bg-warn-bg text-warn",
 };
+
+function outcomeName(
+  outcome: ActivityOutcome,
+  words: Dictionary["admin"]["students"]["one"]["activity"],
+): string {
+  switch (outcome) {
+    case "SIGNED_IN":
+      return words.signedIn;
+    case "RESOLVED":
+      return words.swappedIn;
+    case "REFUSED":
+      return words.refused;
+    case "COOLDOWN":
+      return words.cooldown;
+  }
+}
 
 /**
  * Where this account has been signed in from lately.
@@ -18,12 +37,15 @@ const OUTCOMES: Record<ActivityOutcome, { label: string; tone: string }> = {
  * the page's job is to show them the figure, not to reach the verdict.
  */
 export function StudentActivityCard({ student }: { student: StudentDetail }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.students.one.activity;
+
   const { stats, activity, flagged } = student;
 
   return (
     <Card>
       <div className="px-5 pb-3 pt-5">
-        <CardTitle>{`Device activity \u00B7 last ${stats.days} days`}</CardTitle>
+        <CardTitle>{words.title(words.days(stats.days))}</CardTitle>
       </div>
 
       {flagged ? (
@@ -33,18 +55,19 @@ export function StudentActivityCard({ student }: { student: StudentDetail }) {
             <path d="M15.5 7.5h2v7h-5v-2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
           </svg>
           <span>
-            {stats.distinctDevices} different devices and {stats.refusedAttempts} refused sign-ins
-            in {stats.days} days. This account may be shared.
+            {words.flagged(
+              words.differentDevices(stats.distinctDevices),
+              words.refusedSignIns(stats.refusedAttempts),
+              words.days(stats.days),
+            )}
           </span>
         </div>
       ) : (
         <p className="px-5 pb-4 text-[14px] text-muted">
-          Nothing unusual. {stats.distinctDevices}{" "}
-          {stats.distinctDevices === 1 ? "device" : "devices"} used,{" "}
-          {stats.refusedAttempts === 0
-            ? "no refused sign-ins"
-            : `${stats.refusedAttempts} refused sign-ins`}
-          .
+          {words.calm(
+            words.devicesUsed(stats.distinctDevices),
+            words.refusedSignIns(stats.refusedAttempts),
+          )}
         </p>
       )}
 
@@ -52,11 +75,11 @@ export function StudentActivityCard({ student }: { student: StudentDetail }) {
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-t border-line">
-              {["Device", "When", "Result"].map((heading) => (
+              {[words.device, words.when, words.result].map((heading) => (
                 <th
                   key={heading}
                   scope="col"
-                  className="px-5 py-2.5 text-left text-[13px] font-medium text-muted"
+                  className="px-5 py-2.5 text-start text-[13px] font-medium text-muted"
                 >
                   {heading}
                 </th>
@@ -65,24 +88,36 @@ export function StudentActivityCard({ student }: { student: StudentDetail }) {
           </thead>
 
           <tbody>
-            {activity.map((row) => {
-              const outcome = OUTCOMES[row.outcome];
-              return (
-                <tr key={row.id} className="border-t border-line">
-                  <td className="px-5 py-3 text-[14px] text-ink">{row.label}</td>
-                  <td className="whitespace-nowrap px-5 py-3 text-[14px] text-muted">
-                    {formatMoment(row.at)}
-                  </td>
-                  <td className="px-5 py-3">
-                    <span
-                      className={`inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${outcome.tone}`}
-                    >
-                      {outcome.label}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
+            {activity.map((row) => (
+              <tr key={row.id} className="border-t border-line">
+                {/*
+                  The device column is the one that gives way.
+                  `max-w-0` on a cell of a `w-full` table means "take what is
+                  left", which is what lets `truncate` work on it: without it
+                  the three columns add up to more than a 320px phone and the
+                  card, which clips rather than scrolls, cut the third one off.
+                */}
+                <td
+                  dir="auto"
+                  className="max-w-0 truncate px-5 py-3 text-start text-[14px] text-ink"
+                  title={row.label}
+                >
+                  {row.label}
+                </td>
+                <td className="whitespace-nowrap px-5 py-3 text-[14px] text-muted">
+                  {formatMoment(row.at, locale, t.admin.time)}
+                </td>
+                <td className="px-5 py-3">
+                  <span
+                    className={`inline-flex h-6 items-center whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${
+                      TONES[row.outcome]
+                    }`}
+                  >
+                    {outcomeName(row.outcome, words)}
+                  </span>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       )}

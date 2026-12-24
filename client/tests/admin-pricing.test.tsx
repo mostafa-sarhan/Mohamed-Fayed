@@ -8,6 +8,7 @@ import { previewOf } from "../src/features/admin/coupon-preview";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
+import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
 
 /**
  * The owner's price card and coupons page.
@@ -81,6 +82,7 @@ const base =
       if (answer !== undefined) return answer;
     }
     if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+    if (isOverview(url)) return json(200, QUIET_OVERVIEW);
     if (url.includes("/admin/pricing")) return json(200, LAUNCH);
     if (url.includes("/admin/coupons")) {
       return json(200, { coupons: [COUPON], currentPriceCents: 400_000, currency: "EGP" });

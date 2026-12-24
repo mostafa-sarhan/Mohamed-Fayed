@@ -6,6 +6,7 @@ import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
+import { localeOf } from "../src/i18n/lang";
 
 /**
  * The owner's Account page: four dialogs, a device list, and what the server
@@ -794,9 +795,18 @@ describe("five wrong codes", () => {
 
     const said = screen.getByRole("alert").textContent ?? "";
     expect(said).toMatch(/Too many wrong codes, so you were signed out/);
-    // The time is the browser's, formatted for a person, not an ISO string.
+    /*
+     * The time is in the browser's own zone, formatted for a person rather
+     * than as an ISO string — and on a 24-hour clock, in the dashboard's
+     * language rather than whichever one the browser is set to, so that the
+     * owner reads the same clock here as everywhere else on the page.
+     */
     expect(said).toContain(
-      new Date(retryAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }),
+      new Intl.DateTimeFormat(localeOf("en"), {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(retryAt)),
     );
     expect(said).not.toContain(retryAt);
   });

@@ -1,6 +1,7 @@
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { postRevokeOtherDevices } from "../../features/admin/admin.api";
 import { useAccountAction } from "../../features/admin/useAccountAction";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Confirming a sign-out of every other device.
@@ -21,6 +22,9 @@ export function SignOutEverywhereDialog({
   onClose: () => void;
   onDone: (signedOut: number) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.account.signOutEverywhere;
+
   const action = useAccountAction();
 
   function run(): void {
@@ -30,30 +34,25 @@ export function SignOutEverywhereDialog({
     });
   }
 
-  const devices = count === 1 ? "1 other device" : `${String(count)} other devices`;
-
   return (
     <Dialog
-      title="Sign out everywhere else?"
+      title={words.title}
       onClose={onClose}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             tone="danger"
             pending={action.pending}
-            pendingLabel="Signing out…"
+            pendingLabel={words.pending}
             onClick={run}
           >
-            Sign out everywhere else
+            {words.submit}
           </DialogPrimary>
         </>
       }
     >
-      <p className="text-[14px] leading-[1.5] text-muted">
-        {devices} will be signed out of the dashboard. This one stays signed in. Anyone using those
-        devices will need the password and a code to get back in.
-      </p>
+      <p className="text-[14px] leading-[1.5] text-muted">{words.body(words.devices(count))}</p>
 
       {action.failure ? (
         <p role="alert" className="mt-3 text-[13px] text-danger">

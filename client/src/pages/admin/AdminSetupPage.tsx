@@ -13,6 +13,7 @@ import {
 import { clearSetup, readSetup, writeSetup } from "../../features/admin/admin-storage";
 import { isTokenInvalid } from "../../features/admin/admin-errors";
 import { ApiError } from "../../lib/http";
+import { useI18n } from "../../i18n/useI18n";
 import { useLinkToken } from "../../lib/use-link-token";
 import { useNoReferrer } from "../../lib/use-no-referrer";
 import { usePageTitle } from "../../lib/use-page-title";
@@ -53,7 +54,10 @@ function linkInvalid(): Error {
  * the QR code already sitting in the owner's authenticator app.
  */
 export function AdminSetupPage() {
-  usePageTitle("Set up your dashboard");
+  const { t } = useI18n();
+  const words = t.admin.door.setup;
+
+  usePageTitle(words.title);
   useNoReferrer();
 
   const navigate = useNavigate();
@@ -218,11 +222,9 @@ export function AdminSetupPage() {
     return (
       <>
         <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-          Can&rsquo;t reach the server
+          {t.admin.door.unreachable.heading}
         </h1>
-        <p className={AUTH_SUBHEADING}>
-          Check your connection and try again. Your setup link is still good.
-        </p>
+        <p className={AUTH_SUBHEADING}>{t.admin.door.unreachable.setupBody}</p>
 
         <div className="mt-7">
           <SubmitButton
@@ -234,7 +236,7 @@ export function AdminSetupPage() {
               setAttempt((previous) => previous + 1);
             }}
           >
-            Try again
+            {t.admin.common.tryAgain}
           </SubmitButton>
         </div>
       </>
@@ -246,16 +248,14 @@ export function AdminSetupPage() {
       <>
         <StatusBadge icon="clock" />
         <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-          This link has expired
+          {words.expired.title}
         </h1>
-        <p className={AUTH_SUBHEADING}>
-          Ask for a new setup link. They work once, for 30 minutes.
-        </p>
+        <p className={AUTH_SUBHEADING}>{words.expired.body}</p>
 
         <p className={`mt-7 ${AUTH_SUBHEADING}`}>
-          Already finished?{" "}
+          {words.expired.finishedLead}{" "}
           <Link to="/admin/login" className={AUTH_INLINE_LINK}>
-            Sign in
+            {words.expired.signIn}
           </Link>
         </p>
       </>

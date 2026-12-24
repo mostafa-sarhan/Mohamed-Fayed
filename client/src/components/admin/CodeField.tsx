@@ -1,4 +1,5 @@
 import { forwardRef } from "react";
+import { useI18n } from "../../i18n/useI18n";
 import { ERROR_TEXT, LABEL_ROW } from "../auth/field-styles";
 import { TextField } from "../auth/TextField";
 import { CodeInput } from "./CodeInput";
@@ -29,6 +30,9 @@ export const CodeField = forwardRef<
     disabled?: boolean;
   }
 >(function CodeField({ id, label, value, onChange, onComplete, error, recovery, disabled }, ref) {
+  const { t } = useI18n();
+  const words = t.admin.account.codeField;
+
   const messageId = `${id}-message`;
   const usingRecovery = recovery?.using ?? false;
 
@@ -38,7 +42,7 @@ export const CodeField = forwardRef<
       onClick={recovery.onToggle}
       className="text-[13px] font-normal text-muted transition-colors duration-200 hover:text-ink"
     >
-      {usingRecovery ? "Use your authenticator app" : "Use a recovery code instead"}
+      {usingRecovery ? words.useApp : words.useRecovery}
     </button>
   );
 
@@ -47,11 +51,11 @@ export const CodeField = forwardRef<
       <TextField
         id={id}
         ref={ref}
-        label="Recovery code"
+        label={words.recoveryLabel}
         labelAction={toggle}
         autoComplete="off"
         spellCheck={false}
-        placeholder="xxxx-xxxx"
+        placeholder={words.recoveryPlaceholder}
         maxLength={9}
         value={value}
         onChange={(event) => onChange(event.target.value)}

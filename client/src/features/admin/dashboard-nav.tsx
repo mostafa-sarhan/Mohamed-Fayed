@@ -9,6 +9,7 @@ import {
   SettingsIcon,
   StudentsIcon,
 } from "../../components/admin/nav-icons";
+import type { Dictionary } from "../../i18n/types";
 
 /**
  * Every section of the dashboard, once.
@@ -19,25 +20,28 @@ import {
  * there is no second list to forget. A label changed here changes in all four
  * places at once, which is the only way four places stay in step.
  *
- * Most of the pages behind these entries are placeholders today: each says
- * what it will hold and nothing more. They are real routes all the same —
- * they have an address, they survive a reload, they can be bookmarked — so
- * the navigation is honest about where it goes even before the pages fill in.
+ * What the entries do *not* hold is their own words. A section's name is in
+ * both dictionaries under `admin.nav.sectionNames`, and an entry carries the
+ * key rather than the English: the list is a module-level constant, so a
+ * string in it would be fixed at import time and could never be Arabic.
  */
 
 export type NavSection = "main" | "site";
+
+/** The key into `admin.nav.sectionNames`, which both languages fill in. */
+export type NavName = keyof Dictionary["admin"]["nav"]["sectionNames"];
 
 export type NavEntry = {
   /**
    * The full path. Spelled out rather than built from a fragment, because
    * this is what `NavLink` wants and what the route table must agree with,
    * and a path you can grep for is worth more than one assembled at runtime.
+   *
+   * No language in it, now or ever: see `AdminDocument`.
    */
   to: string;
-  /** In the sidebar and the drawer. */
-  label: string;
-  /** In the top bar and the browser tab, when they differ from the label. */
-  title: string;
+  /** Its name, in the sidebar, the drawer, the top bar and the tab. */
+  name: NavName;
   section: NavSection;
   icon: ReactNode;
   /**
@@ -52,28 +56,15 @@ export type NavEntry = {
   exact?: boolean;
 };
 
-/** The heading above the second group, as the design has it. */
-export const SECTION_LABELS: Record<NavSection, string | null> = {
-  main: null,
-  site: "Site",
-};
-
 export const DASHBOARD_NAV: NavEntry[] = [
-  {
-    to: "/admin",
-    label: "Overview",
-    title: "Overview",
-    section: "main",
-    icon: <OverviewIcon />,
-    exact: true,
-  },
-  { to: "/admin/students", label: "Students", title: "Students", section: "main", icon: <StudentsIcon /> },
-  { to: "/admin/payments", label: "Payments", title: "Payments", section: "main", icon: <PaymentsIcon /> },
-  { to: "/admin/course", label: "Course", title: "Course", section: "main", icon: <CourseIcon /> },
-  { to: "/admin/coupons", label: "Coupons", title: "Coupons", section: "main", icon: <CouponsIcon /> },
-  { to: "/admin/home-page", label: "Home page", title: "Home page", section: "main", icon: <HomePageIcon /> },
-  { to: "/admin/settings", label: "Settings", title: "Settings", section: "site", icon: <SettingsIcon /> },
-  { to: "/admin/account", label: "Account", title: "Account", section: "site", icon: <PersonIcon /> },
+  { to: "/admin", name: "overview", section: "main", icon: <OverviewIcon />, exact: true },
+  { to: "/admin/students", name: "students", section: "main", icon: <StudentsIcon /> },
+  { to: "/admin/payments", name: "payments", section: "main", icon: <PaymentsIcon /> },
+  { to: "/admin/course", name: "course", section: "main", icon: <CourseIcon /> },
+  { to: "/admin/coupons", name: "coupons", section: "main", icon: <CouponsIcon /> },
+  { to: "/admin/home-page", name: "homePage", section: "main", icon: <HomePageIcon /> },
+  { to: "/admin/settings", name: "settings", section: "site", icon: <SettingsIcon /> },
+  { to: "/admin/account", name: "account", section: "site", icon: <PersonIcon /> },
 ];
 
 /** Where /admin itself lands, and where an unknown /admin path goes. */
@@ -86,9 +77,9 @@ export const DASHBOARD_HOME = "/admin";
  * the menu, so they have no entry — but the top bar and the tab still need
  * something to say.
  */
-const CHILD_TITLES: { prefix: string; title: string }[] = [
-  { prefix: "/admin/students/", title: "Student" },
-  { prefix: "/admin/course/lessons/", title: "Edit lesson" },
+const CHILD_TITLES: { prefix: string; name: keyof Dictionary["admin"]["nav"]["childTitles"] }[] = [
+  { prefix: "/admin/students/", name: "student" },
+  { prefix: "/admin/course/lessons/", name: "lesson" },
 ];
 
 /**
@@ -97,13 +88,14 @@ const CHILD_TITLES: { prefix: string; title: string }[] = [
  * Longest match first, so `/admin/students/123` is answered by Students and
  * not by Overview at `/admin`, which is a prefix of everything.
  */
-export function titleForPath(pathname: string): string {
+export function titleForPath(pathname: string, t: Dictionary): string {
   const child = CHILD_TITLES.find((entry) => pathname.startsWith(entry.prefix));
-  if (child) return child.title;
+  if (child) return t.admin.nav.childTitles[child.name];
 
   const matches = DASHBOARD_NAV.filter((entry) =>
     entry.exact ? pathname === entry.to : pathname === entry.to || pathname.startsWith(`${entry.to}/`),
   );
 
-  return matches.sort((a, b) => b.to.length - a.to.length)[0]?.title ?? "";
+  const best = matches.sort((a, b) => b.to.length - a.to.length)[0];
+  return best === undefined ? "" : t.admin.nav.sectionNames[best.name];
 }

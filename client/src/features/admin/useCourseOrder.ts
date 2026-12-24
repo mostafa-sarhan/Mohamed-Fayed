@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { ApiError } from "../../lib/http";
+import { useI18n } from "../../i18n/useI18n";
 import { type CourseOverview, orderOf, putOrder } from "./course.api";
 
 /**
@@ -43,6 +44,11 @@ export function useCourseOrder(options: {
 }) {
   const { course, onCourse, onCourseChanged } = options;
 
+  // Read inside rather than taken as an argument: the wording changes with
+  // the dashboard's language, and the two sentences below are the only ones
+  // this hook ever shows.
+  const words = useI18n().t.admin.course;
+
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -54,8 +60,8 @@ export function useCourseOrder(options: {
 
   // Read through a ref so the callbacks below do not have to be rebuilt on
   // every render — they are handed to every row on the page.
-  const latest = useRef({ onCourse, onCourseChanged });
-  latest.current = { onCourse, onCourseChanged };
+  const latest = useRef({ onCourse, onCourseChanged, words });
+  latest.current = { onCourse, onCourseChanged, words };
 
   const run = useCallback(async (next: CourseOverview): Promise<void> => {
     if (inFlight.current) {
@@ -103,8 +109,8 @@ export function useCourseOrder(options: {
 
       setFailure(
         error instanceof ApiError && error.isUnreachable
-          ? "The new order wasn’t saved — the server didn’t answer. Put back as it was."
-          : "The new order wasn’t saved. Put back as it was.",
+          ? latest.current.words.orderNotSavedOffline
+          : latest.current.words.orderNotSaved,
       );
     } finally {
       inFlight.current = false;

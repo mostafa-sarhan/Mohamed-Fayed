@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Playing the owner's own encrypted HLS.
@@ -31,6 +32,7 @@ type Props = {
 type LoadState = "idle" | "loading" | "ready" | "failed";
 
 export function VideoPlayer({ src, poster, label }: Props) {
+  const words = useI18n().t.admin.lesson.video;
   const video = useRef<HTMLVideoElement | null>(null);
   const [state, setState] = useState<LoadState>("idle");
 
@@ -125,12 +127,12 @@ export function VideoPlayer({ src, poster, label }: Props) {
         {/* A track element with no captions is still the right place for the
             browser to put its own, and its absence is what makes some screen
             readers announce the video as having none. */}
-        Your browser cannot play this video.
+        {words.noPlayer}
       </video>
 
       {state === "failed" ? (
         <p role="alert" className="m-0 px-3 py-2 text-[13px] text-danger">
-          This video could not be played in this browser.
+          {words.cannotPlay}
         </p>
       ) : null}
     </div>

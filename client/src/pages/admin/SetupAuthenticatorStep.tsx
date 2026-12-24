@@ -4,12 +4,13 @@ import { ERROR_TEXT } from "../../components/auth/field-styles";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { QrImage, SecretKeyChip } from "../../components/admin/AuthenticatorKey";
 import { CodeInput } from "../../components/admin/CodeInput";
-import { EXPIRED_QR_MESSAGE, ExpiredQrNotice } from "../../components/admin/ExpiredQrNotice";
+import { ExpiredQrNotice } from "../../components/admin/ExpiredQrNotice";
 import { PillButton } from "../../components/admin/PillButton";
 import { QrSheet } from "../../components/admin/QrSheet";
 import { StepProgress } from "../../components/admin/StepProgress";
 import { describeAdminError, isApiCode } from "../../features/admin/admin-errors";
 import type { TotpEnrolment } from "../../features/admin/admin.api";
+import { useI18n } from "../../i18n/useI18n";
 import { copyText } from "../../lib/clipboard";
 
 const COPIED_FOR_MS = 2000;
@@ -64,6 +65,10 @@ export function SetupAuthenticatorStep({
   onRestart: () => void;
   confirm: (code: string) => Promise<string[]>;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.door.setup.authenticator;
+  const numbers = new Intl.NumberFormat(locale);
+
   const [code, setCode] = useState("");
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -79,7 +84,7 @@ export function SetupAuthenticatorStep({
     setCopied(ok);
 
     if (ok) setTimeout(() => setCopied(false), COPIED_FOR_MS);
-    else setMessage("Couldn’t copy. Select the key and copy it by hand.");
+    else setMessage(words.copyFailed);
   }
 
   async function submit(value: string): Promise<void> {
@@ -105,7 +110,7 @@ export function SetupAuthenticatorStep({
       }
 
       setCode("");
-      setMessage(describeAdminError(error, "code"));
+      setMessage(describeAdminError(error, "code", t.admin.errors));
       codeField.current?.focus();
     } finally {
       setPending(false);
@@ -117,12 +122,12 @@ export function SetupAuthenticatorStep({
       <StepProgress step={2} />
 
       <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-        Connect your authenticator app
+        {words.title}
       </h1>
 
       {rescan ? (
         <div className="mt-5">
-          <ExpiredQrNotice>{EXPIRED_QR_MESSAGE}</ExpiredQrNotice>
+          <ExpiredQrNotice>{words.expiredQr}</ExpiredQrNotice>
         </div>
       ) : null}
 
@@ -136,12 +141,8 @@ export function SetupAuthenticatorStep({
         into a sheet for whoever keeps their authenticator on a second device.
         On a desktop the QR is the answer and that link would open nothing.
       */}
-      <p className={`${AUTH_SUBHEADING} nav:hidden`}>
-        Add this account to Google Authenticator or Microsoft Authenticator.
-      </p>
-      <p className={`${AUTH_SUBHEADING} hidden nav:block`}>
-        You&rsquo;ll type a 6-digit code from this app every time you sign in.
-      </p>
+      <p className={`${AUTH_SUBHEADING} nav:hidden`}>{words.subtitlePhone}</p>
+      <p className={`${AUTH_SUBHEADING} hidden nav:block`}>{words.subtitleDesktop}</p>
 
       {/* -- connecting the app, on a phone ------------------------------- */}
       <div className="nav:hidden">
@@ -149,12 +150,14 @@ export function SetupAuthenticatorStep({
           href={enrolment.otpauthUrl}
           className="mt-8 flex h-[52px] w-full items-center justify-center rounded-full bg-accent text-[15px] font-semibold text-on-accent transition-colors duration-200 hover:bg-accent-2"
         >
-          Open authenticator app
+          {words.openApp}
         </a>
 
         <div className="mt-2.5 flex gap-2.5">
-          <PillButton onClick={() => void onCopy()}>{copied ? "Copied" : "Copy key"}</PillButton>
-          <PillButton onClick={() => setSheetOpen(true)}>Show QR code</PillButton>
+          <PillButton onClick={() => void onCopy()}>
+            {copied ? t.admin.common.copied : words.copyKey}
+          </PillButton>
+          <PillButton onClick={() => setSheetOpen(true)}>{words.showQr}</PillButton>
         </div>
 
         <hr className="mb-7 mt-8 border-0 border-t border-line" />
@@ -162,20 +165,16 @@ export function SetupAuthenticatorStep({
 
       {/* -- connecting the app, on a desktop ----------------------------- */}
       <div className="mt-8 hidden flex-col gap-6 nav:flex">
-        <DesktopStep number="1" title="Install an authenticator app">
-          <p className="mt-1 text-[14px] leading-[1.5] text-muted">
-            Google Authenticator or Microsoft Authenticator, free on iPhone and Android.
-          </p>
+        <DesktopStep number={numbers.format(1)} title={words.installTitle}>
+          <p className="mt-1 text-[14px] leading-[1.5] text-muted">{words.installBody}</p>
         </DesktopStep>
 
-        <DesktopStep number="2" title="Scan this code with the app">
+        <DesktopStep number={numbers.format(2)} title={words.scanTitle}>
           <div className="mt-3.5">
             <QrImage src={enrolment.qrDataUrl} />
           </div>
 
-          <p className="mt-3.5 text-[13px] text-muted">
-            Can&rsquo;t scan? Enter this key in the app instead:
-          </p>
+          <p className="mt-3.5 text-[13px] text-muted">{words.cantScan}</p>
 
           <div className="mt-2">
             <SecretKeyChip secret={enrolment.secret} />
@@ -184,13 +183,11 @@ export function SetupAuthenticatorStep({
       </div>
 
       {/* -- the code, once, for both ------------------------------------- */}
-      <h2 className="mb-3 text-[15px] font-semibold text-ink nav:hidden">
-        Then enter the code it shows
-      </h2>
+      <h2 className="mb-3 text-[15px] font-semibold text-ink nav:hidden">{words.enterPhone}</h2>
 
       <div className="mt-6 hidden items-center gap-3.5 nav:flex">
-        <Marker>3</Marker>
-        <h2 className="text-[15px] font-semibold text-ink">Enter the 6-digit code it shows</h2>
+        <Marker>{numbers.format(3)}</Marker>
+        <h2 className="text-[15px] font-semibold text-ink">{words.enterDesktop}</h2>
       </div>
 
       <form
@@ -202,11 +199,13 @@ export function SetupAuthenticatorStep({
       >
         {/* Lined up under the step's text on desktop: the marker is 24px and
             the gap beside it 14px. The button stays full width. */}
-        <div className="nav:ml-[38px] nav:mt-3.5">
+        {/* Lined up under the step's text, so it follows the writing
+            direction the markers are laid out in. */}
+        <div className="nav:ms-[38px] nav:mt-3.5">
           <CodeInput
             id="setup-code"
             ref={codeField}
-            label="6-digit code from the app"
+            label={words.codeLabel}
             value={code}
             onChange={setCode}
             onComplete={(value) => void submit(value)}
@@ -221,8 +220,12 @@ export function SetupAuthenticatorStep({
           {message}
         </p>
 
-        <SubmitButton pending={pending} pendingLabel="Checking…" disabled={code.length < 6}>
-          Verify and continue
+        <SubmitButton
+          pending={pending}
+          pendingLabel={t.admin.door.login.checking}
+          disabled={code.length < 6}
+        >
+          {words.submit}
         </SubmitButton>
       </form>
 

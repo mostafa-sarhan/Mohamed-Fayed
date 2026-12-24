@@ -1,16 +1,9 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { STUDENT_FILTERS, studentExportUrl, type StudentFilter } from "../../features/admin/students.api";
+import { STUDENT_FILTERS, studentExportUrl } from "../../features/admin/students.api";
 import { useStudentList } from "../../features/admin/useStudentList";
+import { useI18n } from "../../i18n/useI18n";
 import { StudentRows } from "./StudentRows";
-
-const TAB_LABELS: Record<StudentFilter, string> = {
-  all: "All",
-  enrolled: "Enrolled",
-  unpaid: "Unpaid",
-  suspended: "Suspended",
-  flagged: "Flagged",
-};
 
 /**
  * Everyone who has signed up.
@@ -22,6 +15,10 @@ const TAB_LABELS: Record<StudentFilter, string> = {
  * with that — waiting, and races — and how they are handled.
  */
 export function StudentsPage() {
+  const { t, locale } = useI18n();
+  const words = t.admin.students;
+  const numbers = new Intl.NumberFormat(locale);
+
   const list = useStudentList();
   const location = useLocation();
   const searchBox = useRef<HTMLInputElement>(null);
@@ -52,7 +49,7 @@ export function StudentsPage() {
             tabIndex={-1}
             className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
           >
-            Students
+            {words.title}
           </h1>
 
           {/*
@@ -63,7 +60,7 @@ export function StudentsPage() {
           <p className="mt-2 min-h-5 text-[14px] text-muted">
             {total === undefined
               ? "\u00A0"
-              : `${total} ${total === 1 ? "account" : "accounts"} · ${String(enrolled ?? 0)} enrolled`}
+              : words.summary(words.accounts(total), numbers.format(enrolled ?? 0))}
           </p>
         </div>
 
@@ -82,7 +79,7 @@ export function StudentsPage() {
           href={studentExportUrl(list.query)}
           className="hidden h-11 flex-none items-center rounded-full bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink nav:inline-flex nav:h-[38px]"
         >
-          Export CSV
+          {words.exportCsv}
         </a>
       </div>
 
@@ -90,7 +87,7 @@ export function StudentsPage() {
       <div className="mt-5 flex flex-col-reverse gap-3 nav:mt-6 nav:flex-row nav:items-center nav:justify-between">
         <div
           role="tablist"
-          aria-label="Filter students"
+          aria-label={words.filters.label}
           className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 nav:mx-0 nav:gap-1 nav:rounded-full nav:bg-chip nav:p-1 nav:px-1"
         >
           {STUDENT_FILTERS.map((name) => {
@@ -112,9 +109,9 @@ export function StudentsPage() {
                     : "bg-surface text-muted shadow-[inset_0_0_0_1px_var(--line)] hover:text-ink nav:bg-transparent nav:shadow-none",
                 ].join(" ")}
               >
-                {TAB_LABELS[name]}
+                {words.filters[name]}
                 <span className={chosen ? "opacity-70" : "opacity-60"}>
-                  {counts === undefined ? "" : counts[name]}
+                  {counts === undefined ? "" : numbers.format(counts[name])}
                 </span>
               </button>
             );
@@ -127,7 +124,7 @@ export function StudentsPage() {
             height="15"
             viewBox="0 0 20 20"
             aria-hidden="true"
-            className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted"
+            className="pointer-events-none absolute start-4 top-1/2 -translate-y-1/2 text-muted"
           >
             <circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
             <path d="m13.2 13.2 3.3 3.3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
@@ -140,11 +137,11 @@ export function StudentsPage() {
             onChange={(event) => {
               list.setTyped(event.target.value);
             }}
-            aria-label="Search name or email"
-            placeholder="Search name or email"
+            aria-label={words.search}
+            placeholder={words.search}
             // 16px on a phone: anything smaller and Safari zooms the page in
             // when the field is focused, which cannot be zoomed back out.
-            className="h-12 w-full rounded-full border border-line bg-surface pl-11 pr-4 text-[16px] text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-muted focus:border-ink focus:shadow-[0_0_0_3px_var(--ring)] nav:h-[42px] nav:text-[14px]"
+            className="h-12 w-full rounded-full border border-line bg-surface ps-11 pe-4 text-[16px] text-ink outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-muted focus:border-ink focus:shadow-[0_0_0_3px_var(--ring)] nav:h-[42px] nav:text-[14px]"
           />
         </div>
       </div>

@@ -1,4 +1,8 @@
 import type { CourseOverview, LessonSummary, ModuleSummary } from "./course.api";
+import type { Dictionary } from "../../i18n/types";
+
+/** The wording, in whichever language the page is being read in. */
+type SpotWords = Dictionary["admin"]["course"]["spot"];
 
 /**
  * Rearranging the course, as arithmetic on a plain object.
@@ -179,25 +183,42 @@ export function canStepModule(
  * module is named whenever there is more than one, and the sentence is the
  * whole answer to "where is it now".
  */
-export function describeLessonSpot(course: CourseOverview, lessonId: string): string {
+export function describeLessonSpot(
+  course: CourseOverview,
+  lessonId: string,
+  words: SpotWords,
+  locale: string,
+): string {
   const at = findLesson(course, lessonId);
   if (at === null) return "";
 
   const module = course.modules.find((m) => m.id === at.moduleId);
   if (!module) return "";
 
+  const numbers = new Intl.NumberFormat(locale);
   const lesson = module.lessons[at.index];
-  const place = `${String(at.index + 1)} of ${String(module.lessons.length)}`;
+  const title = lesson?.title ?? words.aLesson;
+  const place = words.place(numbers.format(at.index + 1), numbers.format(module.lessons.length));
 
   return course.modules.length > 1
-    ? `${lesson?.title ?? "Lesson"}, now ${place} in ${module.title}.`
-    : `${lesson?.title ?? "Lesson"}, now ${place}.`;
+    ? words.lessonIn(title, place, module.title)
+    : words.lesson(title, place);
 }
 
-export function describeModuleSpot(course: CourseOverview, moduleId: string): string {
+export function describeModuleSpot(
+  course: CourseOverview,
+  moduleId: string,
+  words: SpotWords,
+  locale: string,
+): string {
   const at = course.modules.findIndex((module) => module.id === moduleId);
   if (at === -1) return "";
 
+  const numbers = new Intl.NumberFormat(locale);
   const module = course.modules[at];
-  return `${module?.title ?? "Module"}, now ${String(at + 1)} of ${String(course.modules.length)}.`;
+
+  return words.module(
+    module?.title ?? words.aModule,
+    words.place(numbers.format(at + 1), numbers.format(course.modules.length)),
+  );
 }
