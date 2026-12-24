@@ -11,6 +11,12 @@ import { requestOrigin, writeAuditLog } from "../../../lib/audit.js";
 import { getAdmin } from "../../../types/request-admin.js";
 import type { SaveSettingsInput, SaveSiteInput } from "../../site/schemas/site.input.js";
 import { readSite, saveSettings, saveSite } from "../../site/services/site.service.js";
+import type { MediaSlotParams } from "../../site/schemas/site-media.schema.js";
+import {
+  describeMedia,
+  takeFilm,
+  takePicture,
+} from "../../site/services/site-media-upload.js";
 
 /** The page as it stands, for the editor to open. */
 export const readForEditing: RequestHandler = async (_req, res) => {
@@ -76,3 +82,48 @@ export const writeSettings: RequestHandler = async (req, res) => {
 
   res.json(settings);
 };
+
+
+/**
+ * One file for the home page.
+ *
+ * The body is the file and nothing else. No parser runs on this route —
+ * `express.json()` claims only `application/json` — so the bytes arrive
+ * unread and go straight to disk rather than through memory.
+ *
+ * The name travels in `X-File-Name`, percent-encoded, because a header is
+ * bytes and the owner's files are very often named in Arabic.
+ */
+export const uploadMedia: RequestHandler = async (req, res) => {
+  const { slot } = req.params as unknown as MediaSlotParams;
+  const actor = getAdmin(req);
+
+  const file = describeMedia(slot, {
+    name: req.get("x-file-name"),
+    contentLength: lengthOf(req.get("content-length")),
+  });
+
+  const media = file.isFilm
+    ? await takeFilm(req, file, slot, actor.userId)
+    : await takePicture(req, file, actor.userId);
+
+  await writeAuditLog({
+    action: "site.media_uploaded",
+    targetType: "home",
+    actorId: actor.userId,
+    targetId: "home",
+    origin: requestOrigin(req),
+    // Which slot and which asset. Never the file's own name: the owner's
+    // filenames are his, and an audit row outlives the reason for reading it.
+    meta: { slot, assetId: media.assetId, isFilm: file.isFilm },
+  });
+
+  res.status(201).json(media);
+};
+
+/** `Content-Length`, when it is a number. */
+function lengthOf(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}

@@ -184,6 +184,8 @@ async function videosInFlight(
         lessonId: { in: lessonIds },
         status: { in: [VideoJobStatus.QUEUED, VideoJobStatus.RUNNING] },
       },
+      // Lesson jobs only: the queue also carries the home page's films,
+      // which have no lesson and belong to no card on this screen.
       select: { lessonId: true, progress: true },
     }),
   ]);
@@ -191,6 +193,7 @@ async function videosInFlight(
   const byLesson = new Map<string, { status: AssetStatus; percent: number | null }>();
 
   for (const job of jobs) {
+    if (job.lessonId === null) continue;
     byLesson.set(job.lessonId, { status: AssetStatus.PROCESSING, percent: job.progress });
   }
 

@@ -65,6 +65,17 @@ enum SessionKind {
   ADMIN
 }
 
+/// Which output a queued encode produces. See `VideoJob.kind`.
+enum VideoJobKind {
+  LESSON
+  /// A film in the showcase strip: silent, because seven of them play at
+  /// once on the front page.
+  HOME_FILM
+  /// The opening trailer, which keeps its sound: it is one film, played
+  /// deliberately, by somebody who pressed a button to hear it.
+  HOME_TRAILER
+}
+
 enum AssetKind {
   VIDEO
   FILE
@@ -765,6 +776,14 @@ model SiteSettings {
   isCardPaymentOn Boolean    @default(true)
   isInstapayOn    Boolean    @default(true)
 
+  /// Where the business is, in each language. Both optional, and empty
+  /// means the row is simply not drawn — in the contact block and in the
+  /// footer alike. Free text rather than parts: an Egyptian address is not
+  /// a street-and-postcode shape, and asking for one would make the owner
+  /// fight the form.
+  addressEn String?
+  addressAr String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
@@ -830,6 +849,40 @@ model HomeContent {
   /// film the play button is not drawn, and with no poster the opening
   /// section would be a black rectangle until the first frame arrives.
   trailerPosterAssetId String? @unique
+
+  /// The line above the strip of films.
+  galleryLead   String?
+  galleryLeadAr String?
+
+  /// The two "who it is for" panels.
+  ///
+  /// Two pairs of columns rather than a table, because the design has
+  /// exactly two panels side by side and always has: a table would let the
+  /// owner save three and leave the page to decide which two to draw. If a
+  /// third is ever wanted it becomes a table then, with a migration that
+  /// knows what the third one is for.
+  audienceOneHeading   String?
+  audienceOneBody      String?
+  audienceOneHeadingAr String?
+  audienceOneBodyAr    String?
+  audienceTwoHeading   String?
+  audienceTwoBody      String?
+  audienceTwoHeadingAr String?
+  audienceTwoBodyAr    String?
+
+  /// The two figures beside the mentor: "150+ brands", "320+ projects".
+  ///
+  /// The value is a number and the suffix is separate, so the page can
+  /// count up to it and so Arabic can carry its own label without the
+  /// figure being re-typed in a second script.
+  numberOneValue   Int?
+  numberOneSuffix  String?
+  numberOneLabel   String?
+  numberOneLabelAr String?
+  numberTwoValue   Int?
+  numberTwoSuffix  String?
+  numberTwoLabel   String?
+  numberTwoLabelAr String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -993,9 +1046,25 @@ enum VideoJobStatus {
 /// meant to become a separate process later without anything above it
 /// changing.
 model VideoJob {
-  id       String @id @default(cuid())
-  assetId  String @unique
-  lessonId String
+  id      String @id @default(cuid())
+  assetId String @unique
+
+  /// Which kind of encode this is, and so which output the worker makes.
+  ///
+  /// LESSON: encrypted HLS in up to three renditions, behind the paywall.
+  /// HOME_FILM / HOME_TRAILER: one small MP4 and a still, for the front
+  /// page — silent for a showcase film, with sound for the trailer.
+  /// They share the queue — the claiming, the heartbeat, the retries, the
+  /// requeue of a worker that died — because none of that is about what is
+  /// being encoded. They share nothing else.
+  kind VideoJobKind @default(LESSON)
+
+  /// The lesson this belongs to. Null for a HOME_FILM, which has no lesson.
+  ///
+  /// Made nullable when the home page editor landed. Nothing was dropped or
+  /// renamed: a NOT NULL was relaxed, every existing row still has its
+  /// lesson, and `kind` is what says which rows are allowed to lack one.
+  lessonId String?
 
   status   VideoJobStatus @default(QUEUED)
   attempts Int            @default(0)

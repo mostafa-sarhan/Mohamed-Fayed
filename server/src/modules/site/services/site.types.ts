@@ -38,6 +38,22 @@ export type SiteQuestion = {
   isVisible: boolean;
 };
 
+/**
+ * One of the two "who it is for" panels.
+ *
+ * A pair of pairs: a heading and a body, each in both languages.
+ */
+export type SiteAudience = { heading: OptionalPair; body: OptionalPair };
+
+/**
+ * One of the two figures beside the mentor.
+ *
+ * The value is a number so the page can count up to it, the suffix is its
+ * own string because "+" is not part of the figure, and only the label is
+ * translated — 150 is 150 in both languages.
+ */
+export type SiteNumber = { value: number | null; suffix: string; label: OptionalPair };
+
 export type SiteHome = {
   heroKicker: Pair;
   heroTitle: Pair;
@@ -47,6 +63,12 @@ export type SiteHome = {
   mentorRole: OptionalPair;
   mentorBio: OptionalPair;
   footerDescription: Pair;
+  /** The line above the strip of films. */
+  galleryLead: OptionalPair;
+  /** Exactly two panels, as the design has. */
+  audiences: [SiteAudience, SiteAudience];
+  /** Exactly two figures, as the design has. */
+  numbers: [SiteNumber, SiteNumber];
   /** The trailer, and the still shown before it plays. */
   trailerSrc: string | null;
   trailerPosterSrc: string | null;
@@ -79,6 +101,11 @@ export type SiteSettingsView = {
    */
   cardPaymentAvailable: boolean;
   isInstapayOn: boolean;
+  /**
+   * Where the business is, in each language. Empty means the row is simply
+   * not drawn — in the contact block and in the footer alike.
+   */
+  address: OptionalPair;
   socials: { platform: string; url: string; isVisible: boolean }[];
 };
 

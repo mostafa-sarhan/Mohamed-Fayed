@@ -14,11 +14,17 @@ import { prisma } from "../../../config/prisma.js";
 import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
 import { AppError } from "../../../utils/app-error.js";
 import { BUILT_IN_HOME, BUILT_IN_SETTINGS } from "./built-in.js";
+import { refuseForeignAssets } from "./site-media.js";
 import type { Pair, SiteHome, SiteSettingsView, SiteView } from "./site.types.js";
 
 /** Where the public media route lives. The only way a visitor sees a file. */
 export function publicAssetUrl(assetId: string | null | undefined): string | null {
   return assetId === null || assetId === undefined ? null : `/api/site/media/${assetId}`;
+}
+
+/** The still that belongs to a film. A different file, so a different URL. */
+export function publicPosterUrl(assetId: string | null | undefined): string | null {
+  return assetId === null || assetId === undefined ? null : `/api/site/media/${assetId}/poster`;
 }
 
 /** English from the old column, Arabic from the new one, neither ever null. */
@@ -66,6 +72,58 @@ export async function readSite(): Promise<SiteView> {
         ? built.footerDescription
         : pair(home.footerDescription, home.footerDescriptionAr),
 
+    galleryLead:
+      home === null ? built.galleryLead : pair(home.galleryLead, home.galleryLeadAr),
+
+    /*
+     * The two panels and the two figures, each falling back on its own.
+     *
+     * Field by field rather than "saved or built-in as a block": the owner
+     * who rewrites the first panel and leaves the second alone should keep
+     * the second, not lose it to a half-empty row.
+     */
+    audiences: [
+      {
+        heading:
+          home === null
+            ? built.audiences[0].heading
+            : pair(home.audienceOneHeading, home.audienceOneHeadingAr),
+        body:
+          home === null
+            ? built.audiences[0].body
+            : pair(home.audienceOneBody, home.audienceOneBodyAr),
+      },
+      {
+        heading:
+          home === null
+            ? built.audiences[1].heading
+            : pair(home.audienceTwoHeading, home.audienceTwoHeadingAr),
+        body:
+          home === null
+            ? built.audiences[1].body
+            : pair(home.audienceTwoBody, home.audienceTwoBodyAr),
+      },
+    ],
+
+    numbers: [
+      {
+        value: home === null ? built.numbers[0].value : home.numberOneValue,
+        suffix: (home === null ? built.numbers[0].suffix : home.numberOneSuffix) ?? "",
+        label:
+          home === null
+            ? built.numbers[0].label
+            : pair(home.numberOneLabel, home.numberOneLabelAr),
+      },
+      {
+        value: home === null ? built.numbers[1].value : home.numberTwoValue,
+        suffix: (home === null ? built.numbers[1].suffix : home.numberTwoSuffix) ?? "",
+        label:
+          home === null
+            ? built.numbers[1].label
+            : pair(home.numberTwoLabel, home.numberTwoLabelAr),
+      },
+    ],
+
     trailerSrc: publicAssetUrl(home?.heroMediaAssetId),
     trailerPosterSrc: publicAssetUrl(home?.trailerPosterAssetId),
     mentorPhotoSrc: publicAssetUrl(home?.mentorPhotoAssetId),
@@ -78,7 +136,17 @@ export async function readSite(): Promise<SiteView> {
       // A film still being encoded has nothing to serve yet. Null rather than
       // a URL that would 404: the page can draw its poster and wait.
       src: row.asset.status === AssetStatus.READY ? publicAssetUrl(row.assetId) : null,
-      posterSrc: row.asset.posterKey === null ? null : publicAssetUrl(row.assetId),
+      /*
+       * The still, which is its own file and so its own URL.
+       *
+       * This used to hand back `publicAssetUrl(row.assetId)` — the film's
+       * own address — so every `<video poster>` on the page pointed at the
+       * MP4 rather than at a picture of it. A browser asked to draw a
+       * poster from an MP4 draws nothing, and the page showed a black
+       * rectangle until the first frame arrived, which is precisely what
+       * a poster exists to prevent.
+       */
+      posterSrc: row.asset.posterKey === null ? null : publicPosterUrl(row.assetId),
     })),
 
     logos: logos.map((row) => ({
@@ -111,6 +179,7 @@ export async function readSite(): Promise<SiteView> {
           // page that asks starts offering cards without being changed.
           cardPaymentAvailable: settings.isCardPaymentOn && isCardProviderReady(),
           isInstapayOn: settings.isInstapayOn,
+          address: pair(settings.addressEn, settings.addressAr),
           socials: socials
             .filter((row) => row.isVisible)
             .map((row) => ({ platform: row.platform, url: row.url, isVisible: row.isVisible })),
@@ -147,15 +216,51 @@ export type SaveInput = {
     mentorRole: Pair;
     mentorBio: Pair;
     footerDescription: Pair;
+    galleryLead: Pair;
+    audiences: [SaveAudience, SaveAudience];
+    numbers: [SaveNumber, SaveNumber];
     trailerAssetId: string | null;
     trailerPosterAssetId: string | null;
     mentorPhotoAssetId: string | null;
-    films: { id: string; caption: Pair; isVisible: boolean; isInScene: boolean }[];
-    logos: { id: string; name: Pair; isVisible: boolean }[];
-    questions: { id: string; question: Pair; answer: Pair; isVisible: boolean }[];
+    /**
+     * The films, in the order they are to appear.
+     *
+     * A row with no `id` is new and is created from its `assetId`; a row
+     * that exists and is left out of this array is deleted. The array is
+     * the page, in other words, rather than a list of edits to it — which
+     * is what lets the editor reorder by moving items and save without
+     * having to describe what moved.
+     */
+    films: SaveFilm[];
+    logos: SaveLogo[];
+    questions: SaveQuestion[];
   };
   /** The `savedAt` the editor was shown. Null only for a page never saved. */
   savedAt: string | null;
+};
+
+export type SaveAudience = { heading: Pair; body: Pair };
+export type SaveNumber = { value: number | null; suffix: string; label: Pair };
+
+/** An existing row carries its id; a new one carries the asset it is of. */
+export type SaveFilm = {
+  id: string | null;
+  assetId: string | null;
+  caption: Pair;
+  isVisible: boolean;
+  isInScene: boolean;
+};
+export type SaveLogo = {
+  id: string | null;
+  assetId: string | null;
+  name: Pair;
+  isVisible: boolean;
+};
+export type SaveQuestion = {
+  id: string | null;
+  question: Pair;
+  answer: Pair;
+  isVisible: boolean;
 };
 
 /** Which boxes must have words in them, in both languages, to save at all. */
@@ -179,6 +284,25 @@ export const SCENE_FILMS = 3;
  * all of it lands or none of it does.
  */
 export async function saveSite(input: SaveInput, byUserId: string): Promise<SiteView> {
+  /*
+   * Every file this save points at must be one uploaded for the home page.
+   *
+   * **First**, before the page is even checked for empty boxes. This is the
+   * paywall's edge, not a tidiness rule: `public-media.ts` serves, to
+   * anybody at all, whatever the home page points at — so the moment a row
+   * could point at a lesson's video, that video is public. A request
+   * carrying one is refused as that, and is never told instead that it is
+   * missing a caption, which would be a true but useless answer to a
+   * question nobody should be asking. See `site-media.ts`.
+   */
+  await refuseForeignAssets([
+    input.home.trailerAssetId,
+    input.home.trailerPosterAssetId,
+    input.home.mentorPhotoAssetId,
+    ...input.home.films.map((film) => film.assetId),
+    ...input.home.logos.map((logo) => logo.assetId),
+  ]);
+
   const problems = whatIsMissing(input);
   if (problems.length > 0) {
     throw new AppError(422, "INCOMPLETE", problems.join(" "), { problems });
@@ -227,45 +351,83 @@ export async function saveSite(input: SaveInput, byUserId: string): Promise<Site
       },
     });
 
-    // Order comes from the array, not from a number the editor sends: the
-    // list on screen is the order, and nothing in between can disagree.
+    /*
+     * The three lists, each replaced by what the editor sent.
+     *
+     * Deleted first, then created or updated in array order. Order comes
+     * from the array, not from a number the editor sends: the list on
+     * screen is the order, and nothing in between can disagree.
+     *
+     * Deleting first matters. `position` has no unique constraint today,
+     * but a save that moved a film from third to first while a row still
+     * held the old first place would be relying on that; doing the removals
+     * before the writes means the surviving rows are renumbered from a
+     * clean slate either way.
+     */
+    await tx.showcaseItem.deleteMany({ where: { id: { notIn: keptIds(home.films) } } });
+    await tx.clientLogo.deleteMany({ where: { id: { notIn: keptIds(home.logos) } } });
+    await tx.faqItem.deleteMany({ where: { id: { notIn: keptIds(home.questions) } } });
+
     for (const [index, film] of home.films.entries()) {
-      await tx.showcaseItem.update({
-        where: { id: film.id },
-        data: {
-          caption: film.caption.en,
-          captionAr: film.caption.ar,
-          isVisible: film.isVisible,
-          isInScene: film.isInScene,
-          position: index + 1,
-        },
-      });
+      const data = {
+        caption: film.caption.en,
+        captionAr: film.caption.ar,
+        isVisible: film.isVisible,
+        isInScene: film.isInScene,
+        position: index + 1,
+      };
+
+      if (film.id === null) {
+        // A new film. `title` is the old column the caption used to live
+        // in; it is still non-null in the schema, so it is kept in step.
+        await tx.showcaseItem.create({
+          data: {
+            ...data,
+            title: film.caption.en,
+            titleAr: film.caption.ar,
+            // The schema guarantees exactly one of id/assetId, so this is
+            // never null here; the throw says so rather than writing a row
+            // that would fail on a foreign key with a worse message.
+            assetId: mustHaveAsset(film.assetId),
+          },
+        });
+      } else {
+        await tx.showcaseItem.update({ where: { id: film.id }, data });
+      }
     }
 
     for (const [index, logo] of home.logos.entries()) {
-      await tx.clientLogo.update({
-        where: { id: logo.id },
-        data: {
-          name: logo.name.en,
-          nameAr: logo.name.ar,
-          isVisible: logo.isVisible,
-          position: index + 1,
-        },
-      });
+      const data = {
+        name: logo.name.en,
+        nameAr: logo.name.ar,
+        isVisible: logo.isVisible,
+        position: index + 1,
+      };
+
+      if (logo.id === null) {
+        await tx.clientLogo.create({
+          data: { ...data, assetId: mustHaveAsset(logo.assetId) },
+        });
+      } else {
+        await tx.clientLogo.update({ where: { id: logo.id }, data });
+      }
     }
 
     for (const [index, question] of home.questions.entries()) {
-      await tx.faqItem.update({
-        where: { id: question.id },
-        data: {
-          question: question.question.en,
-          questionAr: question.question.ar,
-          answer: question.answer.en,
-          answerAr: question.answer.ar,
-          isVisible: question.isVisible,
-          position: index + 1,
-        },
-      });
+      const data = {
+        question: question.question.en,
+        questionAr: question.question.ar,
+        answer: question.answer.en,
+        answerAr: question.answer.ar,
+        isVisible: question.isVisible,
+        position: index + 1,
+      };
+
+      if (question.id === null) {
+        await tx.faqItem.create({ data });
+      } else {
+        await tx.faqItem.update({ where: { id: question.id }, data });
+      }
     }
   });
 
@@ -323,6 +485,22 @@ export function whatIsMissing(input: SaveInput): string[] {
   return problems;
 }
 
+/**
+ * The ids in this list that already exist. Everything else goes.
+ *
+ * A new row has no id yet, so it is simply absent from the list of ones to
+ * keep — and `notIn: []` is `true` for every row, which is exactly right
+ * when the owner has deleted them all.
+ */
+function mustHaveAsset(assetId: string | null): string {
+  if (assetId === null) throw new AppError(422, "INCOMPLETE", "A new row needs its file.");
+  return assetId;
+}
+
+function keptIds(rows: { id: string | null }[]): string[] {
+  return rows.flatMap((row) => (row.id === null ? [] : [row.id]));
+}
+
 function englishOf(home: SaveInput["home"]) {
   return {
     heroKicker: home.heroKicker.en,
@@ -333,6 +511,17 @@ function englishOf(home: SaveInput["home"]) {
     mentorRole: home.mentorRole.en,
     mentorBio: home.mentorBio.en,
     footerDescription: home.footerDescription.en,
+    galleryLead: home.galleryLead.en,
+    audienceOneHeading: home.audiences[0].heading.en,
+    audienceOneBody: home.audiences[0].body.en,
+    audienceTwoHeading: home.audiences[1].heading.en,
+    audienceTwoBody: home.audiences[1].body.en,
+    numberOneValue: home.numbers[0].value,
+    numberOneSuffix: home.numbers[0].suffix,
+    numberOneLabel: home.numbers[0].label.en,
+    numberTwoValue: home.numbers[1].value,
+    numberTwoSuffix: home.numbers[1].suffix,
+    numberTwoLabel: home.numbers[1].label.en,
   };
 }
 
@@ -346,6 +535,13 @@ function arabicOf(home: SaveInput["home"]) {
     mentorRoleAr: home.mentorRole.ar,
     mentorBioAr: home.mentorBio.ar,
     footerDescriptionAr: home.footerDescription.ar,
+    galleryLeadAr: home.galleryLead.ar,
+    audienceOneHeadingAr: home.audiences[0].heading.ar,
+    audienceOneBodyAr: home.audiences[0].body.ar,
+    audienceTwoHeadingAr: home.audiences[1].heading.ar,
+    audienceTwoBodyAr: home.audiences[1].body.ar,
+    numberOneLabelAr: home.numbers[0].label.ar,
+    numberTwoLabelAr: home.numbers[1].label.ar,
   };
 }
 
@@ -359,6 +555,7 @@ export type SettingsInput = {
   isRegistrationOpen: boolean;
   isCardPaymentOn: boolean;
   isInstapayOn: boolean;
+  address: { en: string; ar: string };
   socials: { platform: string; url: string }[];
 };
 
@@ -376,6 +573,8 @@ export async function saveSettings(input: SettingsInput): Promise<SiteSettingsVi
         isRegistrationOpen: input.isRegistrationOpen,
         isCardPaymentOn: input.isCardPaymentOn,
         isInstapayOn: input.isInstapayOn,
+        addressEn: input.address.en,
+        addressAr: input.address.ar,
       },
       update: {
         whatsappNumber: input.whatsappNumber,
@@ -385,6 +584,8 @@ export async function saveSettings(input: SettingsInput): Promise<SiteSettingsVi
         isRegistrationOpen: input.isRegistrationOpen,
         isCardPaymentOn: input.isCardPaymentOn,
         isInstapayOn: input.isInstapayOn,
+        addressEn: input.address.en,
+        addressAr: input.address.ar,
       },
     });
 

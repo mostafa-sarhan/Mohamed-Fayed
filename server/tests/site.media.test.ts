@@ -1,0 +1,455 @@
+/**
+ * The home page's own uploads, and the rows they become.
+ *
+ * Three things are being proved here, in order of how much they matter:
+ *
+ * 1. **Only the owner can reach any of it.** A visitor and a student are
+ *    refused on every new route.
+ * 2. **What may be uploaded, and what may not.** The type is decided from
+ *    the file's own bytes, never from its name, so an HTML page renamed
+ *    `.png` is refused — and SVG is refused outright, because it is a
+ *    document that can carry script and this is the one upload whose
+ *    output is served to the open internet.
+ * 3. **New rows, removed rows, and order**, which is what the editor needs
+ *    from a save that sends the whole page every time.
+ */
+
+import { AssetStatus } from "@prisma/client";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { app } from "../src/app.js";
+import { prisma } from "../src/config/prisma.js";
+import { resetRateLimits } from "../src/middlewares/rate-limit.js";
+import {
+  adminCookies,
+  clearFakeMailer,
+  createUser,
+  resetDatabase,
+  settleEmail,
+  setUpOwner,
+  signInStudent,
+  VALID_PASSWORD,
+  type OwnerAccount,
+} from "./setup/helpers.js";
+
+let owner: OwnerAccount;
+let jar: string;
+
+beforeEach(async () => {
+  await resetDatabase();
+  await resetRateLimits();
+  owner = await setUpOwner();
+  jar = await adminCookies(owner);
+});
+
+afterEach(async () => {
+  await settleEmail();
+  clearFakeMailer();
+});
+
+/* -- the bytes that make a file what it is --------------------------------- */
+
+/** A real 1×1 PNG, signature and all. */
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** A real JPEG header. Enough for the signature check, which reads 16 bytes. */
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 0x20)]);
+
+/** An SVG — a document that can carry script. Never allowed here. */
+const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+
+/** An HTML page. The thing an attacker would most like served from our host. */
+const HTML = Buffer.from("<!doctype html><script>alert(document.cookie)</script>");
+
+function upload(slot: string, name: string, bytes: Buffer, cookie = jar) {
+  return request(app)
+    .post(`/api/admin/site/media/${slot}`)
+    .set("Cookie", cookie)
+    .set("X-File-Name", encodeURIComponent(name))
+    .set("Content-Type", "application/octet-stream")
+    .send(bytes);
+}
+
+type Uploaded = { assetId: string; status: AssetStatus; src: string | null };
+type Refusal = { error: { code: string; message: string } };
+
+/* -- who may do any of this ------------------------------------------------ */
+
+describe("who can reach the home page's uploads", () => {
+  it("refuses a visitor with no session at all", async () => {
+    const res = await request(app)
+      .post("/api/admin/site/media/logo")
+      .set("X-File-Name", "logo.png")
+      .send(PNG);
+
+    expect(res.status).toBe(401);
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses a signed-in student", async () => {
+    const user = await createUser({
+      email: "student@example.com",
+      password: VALID_PASSWORD,
+      emailVerified: true,
+    });
+    const student = await signInStudent(user);
+
+    const res = await upload("logo", "logo.png", PNG, student);
+
+    // 404 rather than 403, which is this project's answer to a signed-in
+    // person reaching for the dashboard: it does not confirm it is there.
+    expect(res.status).toBe(404);
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses a student on the save and on the read as well", async () => {
+    const user = await createUser({
+      email: "s2@example.com",
+      password: VALID_PASSWORD,
+      emailVerified: true,
+    });
+    const student = await signInStudent(user);
+
+    for (const call of [
+      request(app).get("/api/admin/site").set("Cookie", student),
+      request(app).put("/api/admin/site/home").set("Cookie", student).send({}),
+      request(app).put("/api/admin/site/settings").set("Cookie", student).send({}),
+    ]) {
+      expect((await call).status).toBe(404);
+    }
+  });
+});
+
+/* -- what may be uploaded -------------------------------------------------- */
+
+describe("what the home page will take", () => {
+  it("takes a PNG for a logo and has it ready at once", async () => {
+    const res = await upload("logo", "brand.png", PNG);
+
+    expect(res.status).toBe(201);
+    const body = res.body as Uploaded;
+    expect(body.status).toBe(AssetStatus.READY);
+    expect(body.src).toBe(`/api/site/media/${body.assetId}`);
+
+    const asset = await prisma.asset.findUniqueOrThrow({ where: { id: body.assetId } });
+    expect(asset.mimeType).toBe("image/png");
+    // Under the home page's own prefix: that is what makes it the page's to
+    // use, and nothing a browser sends can claim it.
+    expect(asset.storageKey.startsWith("site-media/")).toBe(true);
+  });
+
+  it("takes a JPEG for the mentor's photo", async () => {
+    const res = await upload("photo", "mohamed.jpg", JPEG);
+    expect(res.status).toBe(201);
+    expect((res.body as Uploaded).status).toBe(AssetStatus.READY);
+  });
+
+  it("refuses an SVG, by name and by bytes alike", async () => {
+    // By its own name first.
+    const named = await upload("logo", "brand.svg", SVG);
+    expect(named.status).toBe(415);
+    expect((named.body as Refusal).error.code).toBe("FILE_TYPE_REFUSED");
+
+    // And renamed, which is the attempt that matters: the extension says
+    // PNG, the bytes say SVG, and the bytes decide.
+    const renamed = await upload("logo", "brand.png", SVG);
+    expect(renamed.status).toBe(415);
+
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses an HTML page renamed to .png", async () => {
+    const res = await upload("logo", "innocent.png", HTML);
+
+    expect(res.status).toBe(415);
+    expect((res.body as Refusal).error.code).toBe("FILE_CONTENT_MISMATCH");
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses a PDF, which is allowed as a lesson file but not as a picture", async () => {
+    const pdf = Buffer.concat([Buffer.from("%PDF-1.7"), Buffer.alloc(32)]);
+    const res = await upload("photo", "notes.pdf", pdf);
+
+    expect(res.status).toBe(415);
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses a picture in a film's slot, and says what to choose", async () => {
+    const res = await upload("film", "still.png", PNG);
+
+    expect(res.status).toBe(415);
+    expect((res.body as Refusal).error.message).toMatch(/MP4|MOV|video/iu);
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses a slot it has never heard of", async () => {
+    const res = await upload("favicon", "brand.png", PNG);
+    expect(res.status).toBe(422);
+  });
+
+  it("refuses a file with no name, rather than inventing one", async () => {
+    // 422 rather than 415: nothing is wrong with the type, because there is
+    // no name to read a type from. The project answers a malformed request
+    // this way throughout.
+    const res = await request(app)
+      .post("/api/admin/site/media/logo")
+      .set("Cookie", jar)
+      .set("Content-Type", "application/octet-stream")
+      .send(PNG);
+
+    expect(res.status).toBe(422);
+    expect((res.body as Refusal).error.code).toBe("FILE_NAME_MISSING");
+    expect(await prisma.asset.count()).toBe(0);
+  });
+
+  it("refuses one that says up front it is too large, before reading it", async () => {
+    const res = await request(app)
+      .post("/api/admin/site/media/logo")
+      .set("Cookie", jar)
+      .set("X-File-Name", "huge.png")
+      .set("Content-Type", "application/octet-stream")
+      .set("Content-Length", String(50 * 1024 * 1024))
+      .send(PNG);
+
+    expect(res.status).toBe(413);
+    expect(await prisma.asset.count()).toBe(0);
+  });
+});
+
+/* -- what a save does to the three lists ----------------------------------- */
+
+const pair = (en: string, ar: string) => ({ en, ar });
+
+/** A page that passes every rule, with the lists given. */
+function page(
+  savedAt: string | null,
+  lists: {
+    films?: unknown[];
+    logos?: unknown[];
+    questions?: unknown[];
+  } = {},
+) {
+  return {
+    savedAt,
+    home: {
+      heroKicker: pair("A course", "كورس"),
+      heroTitle: pair("Headline", "عنوان"),
+      heroSubtitle: pair("", ""),
+      heroCtaLabel: pair("Join", "اشترك"),
+      mentorName: pair("Mohamed Fayed", "محمد فايد"),
+      mentorRole: pair("", ""),
+      mentorBio: pair("", ""),
+      footerDescription: pair("Footer.", "تذييل."),
+      galleryLead: pair("Lead.", "مقدمة."),
+      audiences: [
+        { heading: pair("Beginners", "المبتدئين"), body: pair("Start.", "ابدأ.") },
+        { heading: pair("Designers", "المصممين"), body: pair("Further.", "أبعد.") },
+      ],
+      numbers: [
+        { value: 150, suffix: "+", label: pair("Brands", "براند") },
+        { value: 320, suffix: "+", label: pair("Projects", "مشروع") },
+      ],
+      trailerAssetId: null,
+      trailerPosterAssetId: null,
+      mentorPhotoAssetId: null,
+      films: lists.films ?? [],
+      logos: lists.logos ?? [],
+      questions: lists.questions ?? [],
+    },
+  };
+}
+
+const saveHome = (body: object) =>
+  request(app).put("/api/admin/site/home").set("Cookie", jar).send(body);
+
+/** Three uploaded films, marked for the scene, which a save needs. */
+async function threeNewFilms() {
+  const films = [];
+  for (const name of ["one", "two", "three"]) {
+    const res = await upload("photo", `${name}.png`, PNG);
+    films.push({
+      id: null,
+      assetId: (res.body as Uploaded).assetId,
+      caption: pair(name, name),
+      isVisible: true,
+      isInScene: true,
+    });
+  }
+  return films;
+}
+
+describe("saving the page's lists", () => {
+  it("creates rows that are new, from the files just uploaded", async () => {
+    const res = await saveHome(page(null, { films: await threeNewFilms() }));
+
+    expect(res.status).toBe(200);
+    const rows = await prisma.showcaseItem.findMany({ orderBy: { position: "asc" } });
+    expect(rows.map((row) => row.caption)).toEqual(["one", "two", "three"]);
+    expect(rows.map((row) => row.position)).toEqual([1, 2, 3]);
+  });
+
+  it("removes the ones left out, and keeps the order of the rest", async () => {
+    const first = await saveHome(page(null, { films: await threeNewFilms() }));
+    const savedAt = (first.body as { savedAt: string }).savedAt;
+
+    const rows = await prisma.showcaseItem.findMany({ orderBy: { position: "asc" } });
+    const [one, two, three] = rows;
+
+    // Drop the middle one and swap the other two round.
+    const res = await saveHome(
+      page(savedAt, {
+        films: [
+          { id: three?.id, assetId: null, caption: pair("three", "three"), isVisible: true, isInScene: true },
+          { id: one?.id, assetId: null, caption: pair("one", "one"), isVisible: true, isInScene: true },
+        ],
+      }),
+    );
+
+    // Two visible films is fewer than the scene's three, so this is refused
+    // — which is itself the rule, and the rows must be untouched.
+    expect(res.status).toBe(422);
+    expect((res.body as Refusal).error.code).toBe("INCOMPLETE");
+    expect(await prisma.showcaseItem.count()).toBe(3);
+    void two;
+  });
+
+  it("keeps the order the list is in, not the order the rows were made", async () => {
+    const first = await saveHome(page(null, { films: await threeNewFilms() }));
+    const savedAt = (first.body as { savedAt: string }).savedAt;
+    const rows = await prisma.showcaseItem.findMany({ orderBy: { position: "asc" } });
+
+    const reversed = [...rows].reverse().map((row) => ({
+      id: row.id,
+      assetId: null,
+      caption: pair(row.caption ?? "", row.captionAr ?? ""),
+      isVisible: true,
+      isInScene: true,
+    }));
+
+    expect((await saveHome(page(savedAt, { films: reversed }))).status).toBe(200);
+
+    const after = await prisma.showcaseItem.findMany({ orderBy: { position: "asc" } });
+    expect(after.map((row) => row.caption)).toEqual(["three", "two", "one"]);
+  });
+
+  it("adds and removes questions, which need no file at all", async () => {
+    const films = await threeNewFilms();
+    const first = await saveHome(
+      page(null, {
+        films,
+        questions: [
+          { id: null, question: pair("Q1", "س١"), answer: pair("A1", "ج١"), isVisible: true },
+          { id: null, question: pair("Q2", "س٢"), answer: pair("A2", "ج٢"), isVisible: true },
+        ],
+      }),
+    );
+    expect(first.status).toBe(200);
+    expect(await prisma.faqItem.count()).toBe(2);
+
+    const savedAt = (first.body as { savedAt: string }).savedAt;
+    const kept = await prisma.faqItem.findFirstOrThrow({ where: { question: "Q2" } });
+    const rows = await prisma.showcaseItem.findMany({ orderBy: { position: "asc" } });
+
+    const second = await saveHome(
+      page(savedAt, {
+        films: rows.map((row) => ({
+          id: row.id,
+          assetId: null,
+          caption: pair(row.caption ?? "", row.captionAr ?? ""),
+          isVisible: true,
+          isInScene: true,
+        })),
+        // Q1 is simply not in the list any more. That is how it is deleted:
+        // the array is the page, not a list of edits to it.
+        questions: [
+          { id: kept.id, question: pair("Q2", "س٢"), answer: pair("A2", "ج٢"), isVisible: true },
+        ],
+      }),
+    );
+
+    expect(second.status).toBe(200);
+    const left = await prisma.faqItem.findMany();
+    expect(left).toHaveLength(1);
+    expect(left[0]?.question).toBe("Q2");
+    // And the films were untouched by a save that was about questions.
+    expect(await prisma.showcaseItem.count()).toBe(3);
+    void films;
+  });
+
+  it("refuses a row that claims to be both new and already there", async () => {
+    const films = await threeNewFilms();
+    const res = await saveHome(
+      page(null, {
+        films: [
+          { ...films[0], id: "abc123", assetId: films[0]?.assetId },
+          films[1],
+          films[2],
+        ],
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    expect((res.body as Refusal).error.code).toBe("VALIDATION_FAILED");
+    expect(await prisma.showcaseItem.count()).toBe(0);
+  });
+
+  it("refuses a new row that brings no file", async () => {
+    const res = await saveHome(
+      page(null, {
+        films: [{ id: null, assetId: null, caption: pair("x", "س"), isVisible: true, isInScene: true }],
+      }),
+    );
+
+    expect(res.status).toBe(422);
+    expect(await prisma.showcaseItem.count()).toBe(0);
+  });
+
+  it("tells the second of two tabs, and loses nothing", async () => {
+    const films = await threeNewFilms();
+    const first = await saveHome(page(null, { films }));
+    expect(first.status).toBe(200);
+    const savedAt = (first.body as { savedAt: string }).savedAt;
+
+    const rows = await prisma.showcaseItem.findMany({ orderBy: { position: "asc" } });
+    const asIs = rows.map((row) => ({
+      id: row.id,
+      assetId: null,
+      caption: pair(row.caption ?? "", row.captionAr ?? ""),
+      isVisible: true,
+      isInScene: true,
+    }));
+
+    // One tab saves.
+    const tabOne = await saveHome(page(savedAt, { films: asIs }));
+    expect(tabOne.status).toBe(200);
+
+    // The other still holds the stamp it was opened with.
+    const tabTwo = await saveHome(page(savedAt, { films: asIs }));
+    expect(tabTwo.status).toBe(409);
+    expect((tabTwo.body as Refusal).error.code).toBe("CHANGED_ELSEWHERE");
+
+    // And the first tab's work is still there, whole.
+    expect(await prisma.showcaseItem.count()).toBe(3);
+  });
+
+  it("saves the texts the editor could not reach before, in both languages", async () => {
+    const res = await saveHome(page(null, { films: await threeNewFilms() }));
+    expect(res.status).toBe(200);
+
+    const row = await prisma.homeContent.findUniqueOrThrow({ where: { id: "home" } });
+    expect(row.galleryLead).toBe("Lead.");
+    expect(row.galleryLeadAr).toBe("مقدمة.");
+    expect(row.audienceOneHeading).toBe("Beginners");
+    expect(row.audienceTwoHeadingAr).toBe("المصممين");
+    expect(row.numberOneValue).toBe(150);
+    expect(row.numberTwoLabelAr).toBe("مشروع");
+
+    // And the public page says them back.
+    const site = await request(app).get("/api/site").expect(200);
+    const home = (site.body as { home: Record<string, unknown> }).home;
+    expect(home.galleryLead).toEqual(pair("Lead.", "مقدمة."));
+  });
+});

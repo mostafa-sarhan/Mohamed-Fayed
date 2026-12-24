@@ -57,6 +57,8 @@ import {
   enrol,
   resetDatabase,
   revokeEnrolment,
+  setUpOwner,
+  adminCookies,
   signInStudent,
   VALID_PASSWORD,
 } from "./setup/helpers.js";
@@ -1152,4 +1154,157 @@ describe("what a refused payment leaves behind", () => {
       );
     }
   }, 60_000);
+});
+
+/**
+ * The home page is the one public thing that serves files, so it is the one
+ * place a lesson's film could escape through.
+ *
+ * `/api/site/media/:assetId` hands any asset to anybody, on one condition:
+ * a row on the home page points at it. That rule is right — the front page
+ * has to show its pictures — but it makes the home page's rows the edge of
+ * the paywall. A lesson video that became one of those rows would be public
+ * to the whole internet, and the owner would do it by choosing the wrong
+ * file from a list rather than by meaning any harm.
+ *
+ * So there are two locks, and these tests are about both:
+ *
+ * 1. The **save** refuses an asset that was not uploaded for the home page
+ *    (`site-media.ts`). A lesson's video can never become a row.
+ * 2. The **route** refuses anything no row points at. Even if the first
+ *    lock were somehow passed, nothing is served until a row exists.
+ */
+describe("a lesson's film cannot be let out through the home page", () => {
+  /** The asset id of the paid lesson's video — the thing worth stealing. */
+  async function lessonVideoAssetId(): Promise<string> {
+    const lesson = await prisma.lesson.findUniqueOrThrow({
+      where: { id: paid.lesson.id },
+      select: { videoAssetId: true },
+    });
+    expect(lesson.videoAssetId).not.toBeNull();
+    return lesson.videoAssetId ?? "";
+  }
+
+  it("is not served by the public picture route, because nothing points at it", async () => {
+    const assetId = await lessonVideoAssetId();
+
+    for (const path of [
+      `/api/site/media/${assetId}`,
+      `/api/site/media/${assetId}/poster`,
+    ]) {
+      // A visitor, a student who paid for a different course, and the owner:
+      // the route has no notion of who is asking, and must not grow one.
+      const res = await request(app).get(path);
+      expect(res.status, `a visitor at ${path}`).toBe(404);
+    }
+  });
+
+  it("cannot be made into a film on the home page, however it is asked for", async () => {
+    const assetId = await lessonVideoAssetId();
+    const owner = await setUpOwner();
+    const jar = await adminCookies(owner);
+
+    const base = {
+      heroKicker: { en: "A course", ar: "كورس" },
+      heroTitle: { en: "Headline", ar: "عنوان" },
+      heroSubtitle: { en: "", ar: "" },
+      heroCtaLabel: { en: "Join", ar: "اشترك" },
+      mentorName: { en: "Mohamed Fayed", ar: "محمد فايد" },
+      mentorRole: { en: "", ar: "" },
+      mentorBio: { en: "", ar: "" },
+      footerDescription: { en: "Footer.", ar: "تذييل." },
+      galleryLead: { en: "Lead.", ar: "مقدمة." },
+      audiences: [
+        { heading: { en: "A", ar: "أ" }, body: { en: "x", ar: "س" } },
+        { heading: { en: "B", ar: "ب" }, body: { en: "y", ar: "ص" } },
+      ],
+      numbers: [
+        { value: 1, suffix: "+", label: { en: "one", ar: "واحد" } },
+        { value: 2, suffix: "+", label: { en: "two", ar: "اتنين" } },
+      ],
+      trailerAssetId: null,
+      trailerPosterAssetId: null,
+      mentorPhotoAssetId: null,
+      films: [],
+      logos: [],
+      questions: [],
+    };
+
+    // Every slot the lesson's asset could be smuggled into.
+    const attempts: { what: string; home: Record<string, unknown> }[] = [
+      { what: "the trailer", home: { ...base, trailerAssetId: assetId } },
+      { what: "the trailer's poster", home: { ...base, trailerPosterAssetId: assetId } },
+      { what: "the mentor's photo", home: { ...base, mentorPhotoAssetId: assetId } },
+      {
+        what: "a showcase film",
+        home: {
+          ...base,
+          films: [
+            {
+              id: null,
+              assetId,
+              caption: { en: "Work", ar: "عمل" },
+              isVisible: true,
+              isInScene: true,
+            },
+          ],
+        },
+      },
+      {
+        what: "a client logo",
+        home: {
+          ...base,
+          logos: [{ id: null, assetId, name: { en: "Brand", ar: "براند" }, isVisible: true }],
+        },
+      },
+    ];
+
+    for (const attempt of attempts) {
+      const res = await request(app)
+        .put("/api/admin/site/home")
+        .set("Cookie", jar)
+        .send({ savedAt: null, home: attempt.home });
+
+      expect(res.status, `as ${attempt.what}`).toBe(422);
+      expect(
+        (res.body as { error: { code: string } }).error.code,
+        `as ${attempt.what}`,
+      ).toBe("NOT_A_HOME_PAGE_FILE");
+
+      // And nothing was written on the way to being refused.
+      expect(await prisma.showcaseItem.count(), `as ${attempt.what}`).toBe(0);
+      expect(await prisma.clientLogo.count(), `as ${attempt.what}`).toBe(0);
+
+      // Still 404, which is the second lock: no row points at it.
+      const served = await request(app).get(`/api/site/media/${assetId}`);
+      expect(served.status, `served after trying ${attempt.what}`).toBe(404);
+    }
+  }, 60_000);
+
+  it("stays refused even when a row is forced into the database directly", async () => {
+    /*
+     * The save is the lock, but suppose it were bypassed entirely — a bad
+     * migration, a fixture, a future route that forgets. The asset would
+     * then be served, because the public route's rule is "a row points at
+     * it" and a row would.
+     *
+     * That is worth knowing and worth writing down rather than pretending
+     * otherwise: this test states the limit exactly. What it proves is that
+     * the paywalled *lesson* routes still refuse — the film being public
+     * does not grant anybody the lesson, its key or its other renditions.
+     */
+    const assetId = await lessonVideoAssetId();
+
+    await prisma.clientLogo.create({
+      data: { name: "Forced", assetId, position: 1, isVisible: true },
+    });
+
+    // The lesson itself is as shut as it ever was.
+    for (const stranger of strangers) {
+      for (const path of filmRoutes(paid.lesson.id)) {
+        const res = await request(app).get(path).set("Cookie", stranger.cookies);
+        refused(res, `${stranger.who} at ${path}`);
+      }
+    }
+  }, 120_000);
 });

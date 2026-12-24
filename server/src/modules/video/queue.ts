@@ -13,7 +13,7 @@
  * workers, because the day this becomes a second process there will be.
  */
 import { randomUUID } from "node:crypto";
-import { AssetStatus, VideoJobStatus } from "@prisma/client";
+import { AssetStatus, VideoJobKind, VideoJobStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 
 /**
@@ -35,12 +35,17 @@ export const MAX_ATTEMPTS = 3;
 /** This process, for the `claimedBy` column. One per run, not per job. */
 export const WORKER_ID = `${process.pid.toString()}-${randomUUID().slice(0, 8)}`;
 
-export type ClaimedJob = {
-  id: string;
-  assetId: string;
-  lessonId: string;
-  attempts: number;
-};
+/**
+ * A job the worker has taken, and what it is for.
+ *
+ * A union on `kind` rather than one shape with a nullable `lessonId`: the
+ * worker has to branch anyway — a lesson becomes encrypted HLS, a home film
+ * becomes one silent loop — and this way the compiler is what stops the
+ * lesson path reading a lesson id that a home film does not have.
+ */
+export type ClaimedJob =
+  | { kind: "LESSON"; id: string; assetId: string; lessonId: string; attempts: number }
+  | { kind: "HOME_FILM" | "HOME_TRAILER"; id: string; assetId: string; attempts: number };
 
 /**
  * Takes the oldest queued job, if there is one.
@@ -61,7 +66,7 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
   const candidate = await prisma.videoJob.findFirst({
     where: { status: VideoJobStatus.QUEUED },
     orderBy: { createdAt: "asc" },
-    select: { id: true, assetId: true, lessonId: true, attempts: true },
+    select: { id: true, assetId: true, lessonId: true, attempts: true, kind: true },
   });
   if (!candidate) return null;
 
@@ -82,7 +87,31 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
   // there will be another one next time round.
   if (claimed.count === 0) return null;
 
-  return { ...candidate, attempts: candidate.attempts + 1 };
+  const attempts = candidate.attempts + 1;
+
+  /*
+   * The database's CHECK constraint says a lesson job has a lesson and a
+   * home film has none, so this can only fail if that constraint is gone.
+   * Checked rather than asserted: a job with no lesson taking the lesson
+   * path would encode into a lesson's directory under a name built from
+   * `undefined`.
+   */
+  if (candidate.kind !== VideoJobKind.LESSON) {
+    return { kind: candidate.kind, id: candidate.id, assetId: candidate.assetId, attempts };
+  }
+
+  if (candidate.lessonId === null) {
+    await failJob(candidate.id, MAX_ATTEMPTS, "That job lost its lesson.");
+    return null;
+  }
+
+  return {
+    kind: "LESSON",
+    id: candidate.id,
+    assetId: candidate.assetId,
+    lessonId: candidate.lessonId,
+    attempts,
+  };
 }
 
 /**

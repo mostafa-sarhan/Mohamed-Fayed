@@ -91,6 +91,37 @@ export async function assetsOnTheHomePage(): Promise<Set<string>> {
  * the asset's id: a new picture is a new id and therefore a new URL, so
  * nothing has to be invalidated and nothing can go stale.
  */
+/**
+ * The still that belongs to a film.
+ *
+ * Needed because `storageKey` is the film and `posterKey` is the picture
+ * beside it: without this route the only public URL an asset has is its
+ * film's, and asking for its poster would hand a browser an MP4 labelled
+ * `image/jpeg`. Same gate as the film — if the home page does not point at
+ * the asset, neither the film nor its still exists here.
+ */
+export async function servePublicPoster(assetId: string, res: Response): Promise<void> {
+  const allowed = await assetsOnTheHomePage();
+  if (!allowed.has(assetId)) throw new AppError(404, "NOT_FOUND", "No such picture.");
+
+  const asset = await prisma.asset.findUnique({
+    where: { id: assetId },
+    select: { posterKey: true },
+  });
+  if (asset?.posterKey == null) throw new AppError(404, "NOT_FOUND", "No such picture.");
+
+  const size = await storage.size(asset.posterKey);
+  if (size === null) throw new AppError(404, "NOT_FOUND", "No such picture.");
+
+  // A poster is always a JPEG: this server is the only thing that ever
+  // makes one, in `home-film.ts`, and it writes `poster.jpg`.
+  res.setHeader("Content-Type", "image/jpeg");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  res.setHeader("Content-Length", String(size));
+  await pipeline(storage.read(asset.posterKey), res);
+}
+
 export async function servePublicAsset(assetId: string, res: Response, range?: string) {
   const allowed = await assetsOnTheHomePage();
 
@@ -100,9 +131,12 @@ export async function servePublicAsset(assetId: string, res: Response, range?: s
    * Note what is NOT consulted: the asset's `kind`, its mime type, who
    * uploaded it, or where its key sits. A lesson's video is refused here not
    * because it is recognised as a lesson video but because nothing on the
-   * home page points at it — which is also why a lesson video that somebody
-   * later puts on the home page would be served, correctly, and why a new
-   * kind of private file needs no change here at all.
+   * home page points at it — and a new kind of private file needs no change
+   * here at all.
+   *
+   * That makes the home page's rows the edge of the paywall: anything they
+   * point at is public. Keeping a lesson's video from ever becoming one of
+   * those rows is `site-media.ts`'s job, enforced where the page is saved.
    */
   if (!allowed.has(assetId)) {
     throw new AppError(404, "NOT_FOUND", "No such picture.");

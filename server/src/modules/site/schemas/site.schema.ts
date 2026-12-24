@@ -21,6 +21,53 @@ const pair = (max: number) =>
 const LINE = pair(300);
 const PARAGRAPH = pair(4000);
 
+/** One of the two "who it is for" panels. */
+const AUDIENCE = z.object({ heading: LINE, body: PARAGRAPH }).strict();
+
+/**
+ * One of the two figures beside the mentor.
+ *
+ * The figure is a whole number and is capped: it is counted up to on the
+ * page one frame at a time, so a nine-digit one would animate for minutes.
+ * Null is allowed and means "no figure here", which is how one of the two
+ * is removed without a separate switch.
+ */
+const NUMBER = z
+  .object({
+    value: z.number().int().min(0).max(1_000_000).nullable(),
+    suffix: z.string().trim().max(8),
+    label: LINE,
+  })
+  .strict();
+
+/**
+ * A row is either one that exists or one that is new, never neither.
+ *
+ * An existing row carries its `id`; a new one carries the `assetId` of the
+ * file just uploaded for it. A row with neither could not be written, and a
+ * row with both would leave the service choosing between two meanings — so
+ * both are refused here rather than being resolved by precedence further
+ * in, where the rule would be invisible.
+ */
+function mustIdentifyItself(
+  rows: { id: string | null; assetId: string | null }[],
+  ctx: z.RefinementCtx,
+): void {
+  for (const [index, row] of rows.entries()) {
+    const hasId = row.id !== null;
+    const hasAsset = row.assetId !== null;
+    if (hasId === hasAsset) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [index],
+        message: hasId
+          ? "A row that already exists cannot also bring a new file."
+          : "A new row needs the file it is of.",
+      });
+    }
+  }
+}
+
 export const saveSiteSchema = z
   .object({
     home: z
@@ -33,26 +80,39 @@ export const saveSiteSchema = z
         mentorRole: LINE,
         mentorBio: PARAGRAPH,
         footerDescription: PARAGRAPH,
+        galleryLead: PARAGRAPH,
+        audiences: z.tuple([AUDIENCE, AUDIENCE]),
+        numbers: z.tuple([NUMBER, NUMBER]),
         trailerAssetId: ID.nullable(),
         trailerPosterAssetId: ID.nullable(),
         mentorPhotoAssetId: ID.nullable(),
         films: z
           .array(
             z.object({
-              id: ID,
+              id: ID.nullable(),
+              assetId: ID.nullable(),
               caption: LINE,
               isVisible: z.boolean(),
               isInScene: z.boolean(),
             }),
           )
-          .max(60),
+          .max(60)
+          .superRefine(mustIdentifyItself),
         logos: z
-          .array(z.object({ id: ID, name: pair(120), isVisible: z.boolean() }))
-          .max(60),
+          .array(
+            z.object({
+              id: ID.nullable(),
+              assetId: ID.nullable(),
+              name: pair(120),
+              isVisible: z.boolean(),
+            }),
+          )
+          .max(60)
+          .superRefine(mustIdentifyItself),
         questions: z
           .array(
             z.object({
-              id: ID,
+              id: ID.nullable(),
               question: LINE,
               answer: PARAGRAPH,
               isVisible: z.boolean(),
@@ -130,6 +190,10 @@ export const saveSettingsSchema = z
     isRegistrationOpen: z.boolean(),
     isCardPaymentOn: z.boolean(),
     isInstapayOn: z.boolean(),
+    // Free text, and optional on both sides. An Egyptian address is not a
+    // street-and-postcode shape, so asking for parts would make the owner
+    // fight the form to write where he actually is.
+    address: pair(300),
     socials: z
       .array(z.object({ platform: z.enum(PLATFORMS), url: HTTPS_URL }))
       .max(PLATFORMS.length),

@@ -3,7 +3,7 @@
  */
 
 import type { RequestHandler } from "express";
-import { servePublicAsset } from "../services/public-media.js";
+import { servePublicAsset, servePublicPoster } from "../services/public-media.js";
 import { etagFor, readSite } from "../services/site.service.js";
 
 /**
@@ -35,4 +35,10 @@ export const publicSite: RequestHandler = async (req, res) => {
 export const publicMedia: RequestHandler = async (req, res) => {
   const { assetId } = req.params as { assetId: string };
   await servePublicAsset(assetId, res, req.headers.range);
+};
+
+/** The still that belongs to a film. Its own file, so its own address. */
+export const publicPoster: RequestHandler = async (req, res) => {
+  const { assetId } = req.params as { assetId: string };
+  await servePublicPoster(assetId, res);
 };

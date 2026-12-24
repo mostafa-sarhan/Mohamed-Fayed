@@ -66,6 +66,15 @@ function goodPage(savedAt: string | null, extra: Record<string, unknown> = {}) {
       mentorRole: pair("", ""),
       mentorBio: pair("", ""),
       footerDescription: pair("From your first prompt.", "من أول برومبت."),
+      galleryLead: pair("Real work, every lesson.", "شغل حقيقي في كل درس."),
+      audiences: [
+        { heading: pair("Beginners", "المبتدئين"), body: pair("Start here.", "ابدأ من هنا.") },
+        { heading: pair("Designers", "المصممين"), body: pair("Go further.", "كمّل أبعد.") },
+      ],
+      numbers: [
+        { value: 150, suffix: "+", label: pair("Brands", "براند") },
+        { value: 320, suffix: "+", label: pair("Projects", "مشروع") },
+      ],
       trailerAssetId: null,
       trailerPosterAssetId: null,
       mentorPhotoAssetId: null,
@@ -79,11 +88,19 @@ function goodPage(savedAt: string | null, extra: Record<string, unknown> = {}) {
 
 /** Three films, all marked for the dark scene, which is what a save needs. */
 async function threeFilms() {
-  const made: { id: string; caption: { en: string; ar: string }; isVisible: boolean; isInScene: boolean }[] = [];
+  const made: {
+    id: string;
+    assetId: null;
+    caption: { en: string; ar: string };
+    isVisible: boolean;
+    isInScene: boolean;
+  }[] = [];
 
   for (let index = 1; index <= 3; index += 1) {
+    // Under the home page's own prefix, because that is now what makes a
+    // file the page's to use. See `site-media.ts`.
     const stored = await storage.write(Readable.from(Buffer.from("film")), {
-      prefix: "home",
+      prefix: "site-media",
       maxBytes: 1000,
     });
     const asset = await prisma.asset.create({
@@ -109,6 +126,9 @@ async function threeFilms() {
     });
     made.push({
       id: row.id,
+      // It exists already, so it brings no new file: the schema refuses a
+      // row that claims both.
+      assetId: null,
       caption: pair(`Work ${String(index)}`, `عمل ${String(index)}`),
       isVisible: true,
       isInScene: true,
@@ -337,6 +357,7 @@ describe("the settings", () => {
     isRegistrationOpen: true,
     isCardPaymentOn: true,
     isInstapayOn: true,
+    address: { en: "12 Nile Street, Cairo", ar: "١٢ شارع النيل، القاهرة" },
     socials: [{ platform: "INSTAGRAM", url: "https://instagram.com/someone" }],
   };
 
@@ -387,6 +408,9 @@ describe("the settings", () => {
       isRegistrationOpen: true,
       isCardPaymentOn: true,
       isInstapayOn: false,
+      // Including the address: both halves empty is how "do not draw it"
+      // is said, and it has to be accepted rather than demanded.
+      address: { en: "", ar: "" },
       socials: [],
     });
 

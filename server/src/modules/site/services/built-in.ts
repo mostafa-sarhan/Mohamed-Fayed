@@ -44,6 +44,38 @@ export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
     en: "Learn to make commercials with AI, from your first idea to your first paying client.",
     ar: "اتعلم صناعة الإعلانات بالذكاء الاصطناعي، من أول فكرة لحد أول عميل.",
   },
+  galleryLead: {
+    en: "Every lesson ends in something real: a product shot, a campaign visual or a finished commercial you can offer to a client.",
+    ar: "هتتعلم بالتطبيق على شغل حقيقي، من صور المنتجات والحملات لحد إعلان متكامل تقدر تقدمه لعميل.",
+  },
+  audiences: [
+    {
+      heading: { en: "Beginners", ar: "المبتدئين" },
+      body: {
+        en: "Never used AI tools before? Start with the fundamentals and build your skills step by step, from your first image to a complete commercial.",
+        ar: "لو عمرك ما استخدمت أدوات الذكاء الاصطناعي، هنبدأ معاك من الأساسيات ونطور مهاراتك خطوة بخطوة، من أول صورة لحد تنفيذ إعلان كامل.",
+      },
+    },
+    {
+      heading: { en: "Designers", ar: "المصممين" },
+      body: {
+        en: "You already have a creative eye. Learn to bring your ideas to life with AI images and videos, expand your services, and create commercial work for clients.",
+        ar: "لو عندك خبرة في التصميم وعين إبداعية، هتتعلم توظف الذكاء الاصطناعي في شغلك وتوسع خدماتك وتنتج صور وفيديوهات إعلانية احترافية للعملاء.",
+      },
+    },
+  ],
+  numbers: [
+    {
+      value: 150,
+      suffix: "+",
+      label: { en: "Brands worked with worldwide", ar: "براند اشتغلت معاهم حول العالم" },
+    },
+    {
+      value: 320,
+      suffix: "+",
+      label: { en: "Projects delivered", ar: "مشروع تم تنفيذه" },
+    },
+  ],
   trailerSrc: null,
   trailerPosterSrc: null,
   mentorPhotoSrc: null,
@@ -66,6 +98,9 @@ export const BUILT_IN_SETTINGS: SiteSettingsView = {
   // agree with the provider rather than with the wish above.
   cardPaymentAvailable: isCardProviderReady(),
   isInstapayOn: true,
+  // No address until the owner gives one. Empty draws nothing, rather than
+  // inventing a place the business is not.
+  address: { en: "", ar: "" },
   socials: [],
 };
 
