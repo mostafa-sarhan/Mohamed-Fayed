@@ -32,6 +32,26 @@ function pair(en: string | null, ar: string | null): Pair {
   return { en: en ?? "", ar: ar ?? "" };
 }
 
+/**
+ * The same, but falling back to the built-in copy side by side.
+ *
+ * For the columns the editor could not reach until now. Every one of them
+ * is nullable and every existing row has NULL in all of them, so a plain
+ * `pair()` would hand the editor an empty box where the live page has a
+ * sentence — and the owner's first save would then wipe that sentence off
+ * the public site without anybody having typed anything.
+ *
+ * Per language, not per field: an owner who has written the Arabic and not
+ * the English keeps his Arabic and is shown the built-in English, rather
+ * than losing one to the other.
+ */
+function pairOr(built: Pair, en: string | null, ar: string | null): Pair {
+  return {
+    en: en === null || en === "" ? built.en : en,
+    ar: ar === null || ar === "" ? built.ar : ar,
+  };
+}
+
 /* -- reading --------------------------------------------------------------- */
 
 /**
@@ -73,7 +93,9 @@ export async function readSite(): Promise<SiteView> {
         : pair(home.footerDescription, home.footerDescriptionAr),
 
     galleryLead:
-      home === null ? built.galleryLead : pair(home.galleryLead, home.galleryLeadAr),
+      home === null
+        ? built.galleryLead
+        : pairOr(built.galleryLead, home.galleryLead, home.galleryLeadAr),
 
     /*
      * The two panels and the two figures, each falling back on its own.
@@ -87,40 +109,44 @@ export async function readSite(): Promise<SiteView> {
         heading:
           home === null
             ? built.audiences[0].heading
-            : pair(home.audienceOneHeading, home.audienceOneHeadingAr),
+            : pairOr(built.audiences[0].heading, home.audienceOneHeading, home.audienceOneHeadingAr),
         body:
           home === null
             ? built.audiences[0].body
-            : pair(home.audienceOneBody, home.audienceOneBodyAr),
+            : pairOr(built.audiences[0].body, home.audienceOneBody, home.audienceOneBodyAr),
       },
       {
         heading:
           home === null
             ? built.audiences[1].heading
-            : pair(home.audienceTwoHeading, home.audienceTwoHeadingAr),
+            : pairOr(built.audiences[1].heading, home.audienceTwoHeading, home.audienceTwoHeadingAr),
         body:
           home === null
             ? built.audiences[1].body
-            : pair(home.audienceTwoBody, home.audienceTwoBodyAr),
+            : pairOr(built.audiences[1].body, home.audienceTwoBody, home.audienceTwoBodyAr),
       },
     ],
 
     numbers: [
       {
-        value: home === null ? built.numbers[0].value : home.numberOneValue,
-        suffix: (home === null ? built.numbers[0].suffix : home.numberOneSuffix) ?? "",
+        // The same rule, read as "has the owner set this one?". A figure
+        // the owner really did remove is saved as 0, not as NULL.
+        value: home?.numberOneValue ?? built.numbers[0].value,
+        suffix: home?.numberOneSuffix ?? built.numbers[0].suffix,
         label:
           home === null
             ? built.numbers[0].label
-            : pair(home.numberOneLabel, home.numberOneLabelAr),
+            : pairOr(built.numbers[0].label, home.numberOneLabel, home.numberOneLabelAr),
       },
       {
-        value: home === null ? built.numbers[1].value : home.numberTwoValue,
-        suffix: (home === null ? built.numbers[1].suffix : home.numberTwoSuffix) ?? "",
+        // The same rule, read as "has the owner set this one?". A figure
+        // the owner really did remove is saved as 0, not as NULL.
+        value: home?.numberTwoValue ?? built.numbers[1].value,
+        suffix: home?.numberTwoSuffix ?? built.numbers[1].suffix,
         label:
           home === null
             ? built.numbers[1].label
-            : pair(home.numberTwoLabel, home.numberTwoLabelAr),
+            : pairOr(built.numbers[1].label, home.numberTwoLabel, home.numberTwoLabelAr),
       },
     ],
 

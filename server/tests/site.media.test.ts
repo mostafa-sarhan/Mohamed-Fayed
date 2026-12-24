@@ -453,3 +453,97 @@ describe("saving the page's lists", () => {
     expect(home.galleryLead).toEqual(pair("Lead.", "مقدمة."));
   });
 });
+
+/* -- opening on the site as it stands -------------------------------------- */
+
+describe("the first save, from a page nobody has edited", () => {
+  /**
+   * The rule this is about, from the brief: *until he saves something of his
+   * own, the page shows the site's starting content, and the editor opens
+   * with exactly that content in its boxes. The first save must not lose or
+   * duplicate any of it.*
+   *
+   * The trap is the columns added for the editor. Every one is nullable and
+   * every row that already exists has NULL in all of them, so reading them
+   * plainly gives an empty box where the live page has a sentence — and the
+   * owner's very first save would then wipe that sentence off the public
+   * site without anybody having typed anything.
+   */
+  it("opens with the built-in words, not with empty boxes", async () => {
+    // A row exists, as the seed leaves one, with none of the new columns set.
+    await prisma.homeContent.create({
+      data: {
+        id: "home",
+        heroKicker: "A course",
+        heroTitle: "Headline",
+        heroCtaLabel: "Join",
+        mentorName: "Mohamed Fayed",
+        footerDescription: "Footer.",
+      },
+    });
+
+    const res = await request(app).get("/api/admin/site").set("Cookie", jar).expect(200);
+    const home = (res.body as { home: Record<string, unknown> }).home;
+
+    const lead = home.galleryLead as { en: string; ar: string };
+    expect(lead.en).not.toBe("");
+    expect(lead.ar).not.toBe("");
+
+    const audiences = home.audiences as { heading: { en: string; ar: string } }[];
+    expect(audiences[0]?.heading.en).not.toBe("");
+    expect(audiences[1]?.heading.ar).not.toBe("");
+
+    const numbers = home.numbers as { value: number | null; label: { en: string } }[];
+    expect(numbers[0]?.value).not.toBeNull();
+    expect(numbers[0]?.label.en).not.toBe("");
+  });
+
+  it("shows the public page the same words the editor opened with", async () => {
+    await prisma.homeContent.create({
+      data: {
+        id: "home",
+        heroKicker: "A course",
+        heroTitle: "Headline",
+        heroCtaLabel: "Join",
+        mentorName: "Mohamed Fayed",
+        footerDescription: "Footer.",
+      },
+    });
+
+    const editing = await request(app).get("/api/admin/site").set("Cookie", jar).expect(200);
+    const visiting = await request(app).get("/api/site").expect(200);
+
+    const mine = (editing.body as { home: Record<string, unknown> }).home;
+    const theirs = (visiting.body as { home: Record<string, unknown> }).home;
+
+    // The editor is shown the page, not a different reading of it. If these
+    // ever diverge the live preview is a drawing rather than the site.
+    expect(mine.galleryLead).toEqual(theirs.galleryLead);
+    expect(mine.audiences).toEqual(theirs.audiences);
+    expect(mine.numbers).toEqual(theirs.numbers);
+  });
+
+  it("keeps an owner's own Arabic while showing the built-in English", async () => {
+    await prisma.homeContent.create({
+      data: {
+        id: "home",
+        heroKicker: "A course",
+        heroTitle: "Headline",
+        heroCtaLabel: "Join",
+        mentorName: "Mohamed Fayed",
+        footerDescription: "Footer.",
+        // One half written, the other never touched.
+        galleryLeadAr: "سطر من عند المالك.",
+      },
+    });
+
+    const res = await request(app).get("/api/admin/site").set("Cookie", jar).expect(200);
+    const lead = (res.body as { home: { galleryLead: { en: string; ar: string } } }).home
+      .galleryLead;
+
+    expect(lead.ar).toBe("سطر من عند المالك.");
+    // And the English is the built-in sentence, not a blank.
+    expect(lead.en).not.toBe("");
+    expect(lead.en).not.toBe("سطر من عند المالك.");
+  });
+});
