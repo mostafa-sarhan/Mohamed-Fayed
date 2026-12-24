@@ -6,6 +6,8 @@ import { SidebarContents } from "../admin/SidebarContents";
 import { titleForPath } from "../../features/admin/dashboard-nav";
 import { usePageTitle } from "../../lib/use-page-title";
 import { useRobotsNoindex } from "../../lib/use-robots-noindex";
+import { LanguageToggle } from "../admin/LanguageToggle";
+import { useI18n } from "../../i18n/useI18n";
 import { ThemeToggle } from "./ThemeToggle";
 
 /**
@@ -19,6 +21,10 @@ import { ThemeToggle } from "./ThemeToggle";
  *
  * Desktop pins the sidebar beside a rounded panel. Phone drops it for a top
  * bar with a menu button, and the sidebar comes back as a drawer.
+ *
+ * Which side the sidebar is pinned to is the writing direction's: the row is
+ * laid out with logical padding, so Arabic puts it on the right and the panel
+ * on the left without a rule of its own.
  */
 export function DashboardLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -26,11 +32,13 @@ export function DashboardLayout() {
   const main = useRef<HTMLElement>(null);
   const location = useLocation();
   const { pathname } = location;
+  const { t } = useI18n();
 
-  const title = titleForPath(pathname);
+  const title = titleForPath(pathname, t);
 
   useRobotsNoindex();
-  // The tab says the same thing the top bar says, from the same list.
+  // The tab says the same thing the top bar says, from the same list, in the
+  // same language.
   usePageTitle(title);
 
   // Closing on navigation is `NavDrawer`'s job through `onNavigate`, but a
@@ -81,7 +89,7 @@ export function DashboardLayout() {
   }, [pathname, location.state]);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas nav:h-dvh nav:flex-row nav:p-2.5 nav:pl-0">
+    <div className="flex min-h-dvh flex-col bg-canvas nav:h-dvh nav:flex-row nav:p-2.5 nav:ps-0">
       {/* -- the sidebar, from 900px up ---------------------------------- */}
       <aside className="hidden w-[236px] flex-none flex-col p-3 nav:flex">
         <SidebarContents />
@@ -95,9 +103,9 @@ export function DashboardLayout() {
               ref={menuButton}
               type="button"
               onClick={() => setMenuOpen(true)}
-              aria-label="Open menu"
+              aria-label={t.admin.nav.openMenu}
               aria-expanded={menuOpen}
-              className="-ml-2.5 grid h-11 w-11 flex-none place-items-center rounded-[10px] text-ink transition-colors duration-200 hover:bg-chip nav:hidden"
+              className="-ms-2.5 grid h-11 w-11 flex-none place-items-center rounded-[10px] text-ink transition-colors duration-200 hover:bg-chip nav:hidden"
             >
               <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
                 <path
@@ -112,7 +120,7 @@ export function DashboardLayout() {
             {/* 18px and ink on a phone, where it is the only title on screen
                 until the page's own heading scrolls into view; 14px and muted
                 on desktop, where it is a breadcrumb above a large one. */}
-            <p className="truncate text-[18px] font-semibold tracking-[-0.03em] text-ink nav:text-[14px] nav:font-normal nav:tracking-normal nav:text-muted">
+            <p className="truncate text-[18px] font-semibold tracking-[-0.03em] text-ink rtl:tracking-normal nav:text-[14px] nav:font-normal nav:tracking-normal nav:text-muted">
               {title}
             </p>
           </div>
@@ -124,9 +132,13 @@ export function DashboardLayout() {
               rel="noreferrer"
               className="hidden text-[14px] font-medium text-muted transition-colors duration-200 hover:text-ink nav:inline"
             >
-              View site ↗
+              {/* The arrow is part of the label: it points out of the page,
+                  so Arabic carries the one that points the other way. */}
+              {t.admin.nav.viewSite}
             </a>
-            <ThemeToggle />
+            {/* Beside the theme switch, as the design has it. */}
+            <LanguageToggle />
+            <ThemeToggle label={t.common.darkTheme} />
           </div>
         </header>
 

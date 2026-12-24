@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatEgp, parseEgp } from "../src/features/admin/money";
+import { en } from "../src/i18n/en";
+
+/** The words that go round the digits. English here; Arabic has its own test. */
+const words = en.admin.common;
 
 /**
  * Money, read from what the owner typed.
@@ -73,12 +77,12 @@ describe("reading an amount", () => {
 
 describe("showing an amount", () => {
   it("drops the piastres when there are none", () => {
-    expect(formatEgp(250_000)).toBe("EGP 2,500");
+    expect(formatEgp(250_000, words)).toBe("EGP 2,500");
   });
 
   it("keeps them when there are", () => {
-    expect(formatEgp(250_050)).toBe("EGP 2,500.50");
-    expect(formatEgp(7)).toBe("EGP 0.07");
+    expect(formatEgp(250_050, words)).toBe("EGP 2,500.50");
+    expect(formatEgp(7, words)).toBe("EGP 0.07");
   });
 
   it("round-trips what was typed", () => {
@@ -86,7 +90,7 @@ describe("showing an amount", () => {
       const parsed = parseEgp(input);
       expect("piastres" in parsed).toBe(true);
       if (!("piastres" in parsed)) continue;
-      expect(piastresOf(formatEgp(parsed.piastres).replace("EGP ", ""))).toBe(parsed.piastres);
+      expect(piastresOf(formatEgp(parsed.piastres, words).replace("EGP ", ""))).toBe(parsed.piastres);
     }
   });
 });

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { useI18n } from "../../i18n/useI18n";
 import { codeLockMessage, describeAccountError, type AccountFailure } from "./account-errors";
 import { useAdminSession } from "./useAdminSession";
 
@@ -37,6 +38,8 @@ export function useAccountAction(
   onCodeRefused?: (failure: AccountFailure) => void,
 ): AccountAction {
   const { endSession } = useAdminSession();
+  const { t, locale } = useI18n();
+  const words = t.admin.errors;
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<AccountFailure | null>(null);
   const inFlight = useRef(false);
@@ -53,10 +56,10 @@ export function useAccountAction(
       try {
         await call();
       } catch (thrown) {
-        const described = describeAccountError(thrown);
+        const described = describeAccountError(thrown, words);
 
         if (described.lockedUntil) {
-          endSession(codeLockMessage(described.lockedUntil));
+          endSession(codeLockMessage(described.lockedUntil, words, locale));
           return;
         }
 
@@ -67,7 +70,7 @@ export function useAccountAction(
         setPending(false);
       }
     },
-    [endSession, onCodeRefused],
+    [endSession, locale, onCodeRefused, words],
   );
 
   return { pending, failure, run, clearFailure };

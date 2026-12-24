@@ -1,4 +1,8 @@
 import type { VideoStatus } from "./course.api";
+import type { Dictionary } from "../../i18n/types";
+
+/** The wording, in whichever language the page is being read in. */
+type VideoWords = Dictionary["admin"]["course"]["video"];
 
 /**
  * How a lesson's video is described, in one place.
@@ -7,21 +11,21 @@ import type { VideoStatus } from "./course.api";
  * is also what keeps "No video" from drifting into "None" on the page the
  * owner looks at second.
  */
-export function describeVideo(status: VideoStatus | null): {
-  tone: "ok" | "warn" | "danger" | "muted";
-  label: string;
-} {
+export function describeVideo(
+  status: VideoStatus | null,
+  words: VideoWords,
+): { tone: "ok" | "warn" | "danger" | "muted"; label: string } {
   switch (status) {
     case "READY":
-      return { tone: "ok", label: "Ready" };
+      return { tone: "ok", label: words.ready };
     case "PROCESSING":
-      return { tone: "warn", label: "Processing" };
+      return { tone: "warn", label: words.processing };
     case "UPLOADING":
-      return { tone: "warn", label: "Uploading" };
+      return { tone: "warn", label: words.uploading };
     case "FAILED":
-      return { tone: "danger", label: "Video failed" };
+      return { tone: "danger", label: words.failed };
     default:
-      return { tone: "muted", label: "No video" };
+      return { tone: "muted", label: words.none };
   }
 }
 

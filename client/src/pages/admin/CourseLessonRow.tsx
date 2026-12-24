@@ -4,6 +4,7 @@ import { MoveButtons } from "../../components/admin/MoveButtons";
 import { Switch } from "../../components/admin/Switch";
 import type { LessonSummary, VideoStatus } from "../../features/admin/course.api";
 import { describeVideo, duration } from "../../features/admin/video-status";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * One lesson, in the list.
@@ -34,7 +35,10 @@ export function VideoTag({
   status: VideoStatus | null;
   percent?: number | null;
 }) {
-  const { tone, label } = describeVideo(status);
+  const { t, locale } = useI18n();
+  const words = t.admin.course.video;
+
+  const { tone, label } = describeVideo(status, words);
   const moving = percent !== null && (status === "UPLOADING" || status === "PROCESSING");
   const colours = {
     ok: "bg-ok-bg text-ok",
@@ -48,7 +52,7 @@ export function VideoTag({
       className={`inline-flex h-6 flex-none items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold ${colours}`}
     >
       <span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />
-      {moving ? `${label} ${String(percent)}%` : label}
+      {moving ? words.withPercent(label, new Intl.NumberFormat(locale).format(percent)) : label}
     </span>
   );
 }
@@ -73,6 +77,9 @@ export type LessonRowProps = {
 };
 
 export function CourseLessonRow(props: LessonRowProps) {
+  const { t } = useI18n();
+  const words = t.admin.course.lesson;
+
   const { lesson, number, busy, savingPreview, dropBefore, draggable } = props;
 
   return (
@@ -90,35 +97,40 @@ export function CourseLessonRow(props: LessonRowProps) {
     >
       <DragHandle className="hidden nav:grid" />
 
-      <span className="w-7 flex-none tabular-nums text-muted nav:w-[30px]">{number}</span>
+      {/* "1.3" reads left to right whichever way the row does. */}
+      <span dir="ltr" className="w-7 flex-none tabular-nums text-start text-muted nav:w-[30px]">
+        {number}
+      </span>
 
       <Link
         to={`/admin/course/lessons/${lesson.id}`}
-        className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] rounded-[6px] font-medium leading-[1.35] text-ink nav:basis-auto nav:truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        dir="auto"
+        className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] rounded-[6px] text-start font-medium leading-[1.35] text-ink nav:basis-auto nav:truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {lesson.title}
       </Link>
 
       {/* The facts. On a phone they sit on their own line under the title,
           indented to line up with it. */}
-      <span className="order-1 ml-7 flex flex-wrap items-center gap-2 text-[12.5px] text-muted nav:order-none nav:ml-0 nav:flex-nowrap nav:text-[13px]">
+      <span className="order-1 ms-7 flex flex-wrap items-center gap-2 text-[12.5px] text-muted nav:order-none nav:ms-0 nav:flex-nowrap nav:text-[13px]">
         {lesson.isPublished ? null : <HiddenTag />}
         {lesson.fileCount > 0 ? <FileCount count={lesson.fileCount} /> : null}
         <VideoTag status={lesson.videoStatus} percent={lesson.videoPercent} />
         {lesson.durationSec === null ? null : (
-          <span className="tabular-nums nav:w-[52px] nav:text-right">
+          /* A running time is a clock, so it keeps its own direction. */
+          <span dir="ltr" className="tabular-nums nav:w-[52px] nav:text-end">
             {duration(lesson.durationSec)}
           </span>
         )}
       </span>
 
-      <span className="order-2 ml-auto flex flex-none items-center gap-2 whitespace-nowrap text-[13px] text-muted nav:order-none nav:ml-0">
-        Free preview
+      <span className="order-2 ms-auto flex flex-none items-center gap-2 whitespace-nowrap text-[13px] text-muted nav:order-none nav:ms-0">
+        {words.freePreview}
         <Switch
           checked={lesson.isPreview}
           saving={savingPreview}
           disabled={busy}
-          label={`Free preview for ${lesson.title}`}
+          label={words.freePreviewFor(lesson.title)}
           onChange={props.onPreview}
         />
       </span>
@@ -139,10 +151,10 @@ export function CourseLessonRow(props: LessonRowProps) {
 
       <Link
         to={`/admin/course/lessons/${lesson.id}`}
-        aria-label={`Edit ${lesson.title}`}
+        aria-label={words.editLesson(lesson.title)}
         className="order-4 hidden h-[34px] flex-none items-center rounded-full bg-chip px-3.5 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line nav:order-none nav:flex focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        <span aria-hidden="true">Edit</span>
+        <span aria-hidden="true">{words.edit}</span>
       </Link>
     </div>
   );
@@ -157,15 +169,20 @@ export function CourseLessonRow(props: LessonRowProps) {
  * means the owner has only to publish it.
  */
 export function HiddenTag() {
+  const { t } = useI18n();
+
   return (
     <span className="inline-flex h-6 flex-none items-center gap-1.5 whitespace-nowrap rounded-full bg-chip px-2.5 text-[12px] font-semibold text-muted">
       <span aria-hidden="true" className="h-1.5 w-1.5 flex-none rounded-full bg-current" />
-      Hidden
+      {t.admin.course.lesson.hidden}
     </span>
   );
 }
 
 function FileCount({ count }: { count: number }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.course.lesson;
+
   return (
     <span className="inline-flex flex-none items-center gap-1">
       <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" className="flex-none">
@@ -178,8 +195,8 @@ function FileCount({ count }: { count: number }) {
         />
         <path d="M11.5 2.5V6H15" fill="none" stroke="currentColor" strokeWidth="1.5" />
       </svg>
-      <span>{count}</span>
-      <span className="sr-only">{count === 1 ? "file" : "files"}</span>
+      <span>{new Intl.NumberFormat(locale).format(count)}</span>
+      <span className="sr-only">{count === 1 ? words.file : words.files}</span>
     </span>
   );
 }

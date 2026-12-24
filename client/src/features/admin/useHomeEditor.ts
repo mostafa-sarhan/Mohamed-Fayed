@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "../../i18n/useI18n";
 import { describeAccountError } from "./account-errors";
 import { ApiError } from "../../lib/http";
 import {
@@ -22,6 +23,9 @@ import {
  * wrong in public.
  */
 export function useHomeEditor() {
+  const { t, locale } = useI18n();
+  const words = t.admin.home;
+
   const [draft, setDraft] = useState<HomeSave | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -40,10 +44,10 @@ export function useHomeEditor() {
       setProblem(null);
       return site;
     } catch (thrown) {
-      setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+      setProblem(describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic);
       return null;
     }
-  }, []);
+  }, [t.admin.errors]);
 
   useEffect(() => {
     void load();
@@ -76,7 +80,7 @@ export function useHomeEditor() {
   const save = useCallback(async (): Promise<boolean> => {
     if (draft === null) return false;
 
-    const missing = whatIsMissing(draft.home);
+    const missing = whatIsMissing(draft.home, words.missing, locale);
     if (missing.length > 0) {
       setProblem(missing.join(" "));
       return false;
@@ -93,17 +97,19 @@ export function useHomeEditor() {
       return true;
     } catch (thrown) {
       if (thrown instanceof ApiError && thrown.code === "CHANGED_ELSEWHERE") {
-        setProblem("This page was saved somewhere else while you had it open. Reload to see it.");
+        setProblem(words.savedElsewhere);
       } else if (thrown instanceof ApiError && thrown.code === "INCOMPLETE") {
         setProblem(thrown.message);
       } else {
-        setProblem(describeAccountError(thrown).message ?? "That didn’t save. Try again.");
+        setProblem(
+          describeAccountError(thrown, t.admin.errors).message ?? words.notSavedTryAgain,
+        );
       }
       return false;
     } finally {
       setSaving(false);
     }
-  }, [draft]);
+  }, [draft, locale, t.admin.errors, words]);
 
   /*
    * A warning before the tab closes on unsaved work.
@@ -131,7 +137,7 @@ export function useHomeEditor() {
     dirty,
     saving,
     problem,
-    missing: draft === null ? [] : whatIsMissing(draft.home),
+    missing: draft === null ? [] : whatIsMissing(draft.home, words.missing, locale),
     change,
     undo,
     save,

@@ -88,6 +88,22 @@ describe("the dictionaries", () => {
       // The cut-out numerals on the not-found page are read out as "404" in
       // both languages: it is a figure, not a word.
       "notFound.figure",
+      /*
+       * The dashboard's own, and all of one kind: punctuation, and the greyed
+       * examples inside empty boxes. An example email address, a code mask, a
+       * phone number and an amount are written the same way on both sides of
+       * the switch, because that is how they are written on a form anywhere.
+       */
+      "admin.common.notSet",
+      "admin.common.backArrow",
+      "admin.students.one.separator",
+      "admin.door.login.emailPlaceholder",
+      "admin.door.login.recovery.placeholder",
+      "admin.account.codeField.recoveryPlaceholder",
+      "admin.students.grant.amountPlaceholder",
+      "admin.settings.contact.whatsappPlaceholder",
+      "admin.settings.contact.emailPlaceholder",
+      "admin.settings.instapay.addressPlaceholder",
     ]);
 
     for (const path of paths(en)) {
@@ -110,6 +126,22 @@ describe("the dictionaries", () => {
       "auth.confirmBar.tail",
       "auth.confirmBar.sent",
       "notFound.figure",
+      /*
+       * The dashboard's own, and all of one kind: punctuation, and the greyed
+       * examples inside empty boxes. An example email address, a code mask, a
+       * phone number and an amount are written the same way on both sides of
+       * the switch, because that is how they are written on a form anywhere.
+       */
+      "admin.common.notSet",
+      "admin.common.backArrow",
+      "admin.students.one.separator",
+      "admin.door.login.emailPlaceholder",
+      "admin.door.login.recovery.placeholder",
+      "admin.account.codeField.recoveryPlaceholder",
+      "admin.students.grant.amountPlaceholder",
+      "admin.settings.contact.whatsappPlaceholder",
+      "admin.settings.contact.emailPlaceholder",
+      "admin.settings.instapay.addressPlaceholder",
     ]);
 
     for (const path of paths(ar)) {

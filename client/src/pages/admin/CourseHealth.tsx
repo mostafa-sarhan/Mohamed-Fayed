@@ -5,6 +5,7 @@ import { getPricing, type Offer } from "../../features/admin/pricing.api";
 import { getSiteForEditing } from "../../features/admin/site.api";
 import type { SavedSettings } from "../../features/home/site.api";
 import { whatIsWrong } from "../../features/admin/course-health";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Why visitors are not seeing what the owner thinks they are seeing.
@@ -28,6 +29,9 @@ import { whatIsWrong } from "../../features/admin/course-health";
  */
 
 export function CourseHealth({ course }: { course: CourseOverview }) {
+  const { t } = useI18n();
+  const words = t.admin.course.health;
+
   const [offer, setOffer] = useState<Offer | null>(null);
   const [settings, setSettings] = useState<SavedSettings | null>(null);
   const [known, setKnown] = useState(false);
@@ -62,15 +66,15 @@ export function CourseHealth({ course }: { course: CourseOverview }) {
 
   if (!known) return null;
 
-  const notes = whatIsWrong(course, offer, settings);
+  const notes = whatIsWrong(course, offer, settings, words);
   if (notes.length === 0) return null;
 
   return (
     <section
-      aria-label="What visitors see"
+      aria-label={words.label}
       className="mt-4 rounded-[14px] bg-warn-bg px-4 py-3.5 text-warn"
     >
-      <h2 className="m-0 text-[13.5px] font-semibold">On the course page right now</h2>
+      <h2 className="m-0 text-[13.5px] font-semibold">{words.heading}</h2>
 
       <ul className="m-0 mt-2.5 flex list-none flex-col gap-2.5 p-0">
         {notes.map((note) => (

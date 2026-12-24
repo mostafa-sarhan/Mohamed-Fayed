@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
+import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
 
 const urlOf = (input: RequestInfo | URL): string =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -42,7 +43,9 @@ function serveSignIn() {
     }
 
     if (!signedIn) return json(401, { error: { code: "UNAUTHENTICATED" } });
-    return url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, OWNER);
+    if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+    if (isOverview(url)) return json(200, QUIET_OVERVIEW);
+    return json(200, OWNER);
   });
 }
 
@@ -233,7 +236,9 @@ describe("the owner's sign-in", () => {
         return json(200, { ok: true });
       }
       if (!signedIn) return json(401, { error: { code: "UNAUTHENTICATED" } });
-      return url.endsWith("/account/sessions") ? json(200, { sessions: [] }) : json(200, OWNER);
+      if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+    if (isOverview(url)) return json(200, QUIET_OVERVIEW);
+    return json(200, OWNER);
     });
 
     renderAdmin();

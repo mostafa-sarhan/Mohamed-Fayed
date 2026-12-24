@@ -14,7 +14,12 @@ import {
   type UploadInProgress,
   type VideoState,
 } from "../../features/admin/video.api";
-import { duration } from "../../features/admin/video-status";
+import { describeVideo, duration } from "../../features/admin/video-status";
+import { useI18n } from "../../i18n/useI18n";
+import type { Dictionary } from "../../i18n/types";
+
+/** The wording, in whichever language the page is being read in. */
+type VideoWords = Dictionary["admin"]["lesson"]["video"];
 
 /**
  * The Video card: the one part of the lesson page with a life of its own.
@@ -65,6 +70,9 @@ export function LessonVideoCard({
    * polling, so the handle is cleared and the page asked to re-read. Without
    * this the card would sit on the engine's last word for ever.
    */
+  const { t } = useI18n();
+  const words = t.admin.lesson.video;
+
   const phase = handle?.phase;
   useEffect(() => {
     if (phase?.kind === "processing") {
@@ -79,7 +87,7 @@ export function LessonVideoCard({
 
     const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
     if (!VIDEO_ACCEPT.includes(`.${extension}`)) {
-      setRefused(`${file.name} is not a kind of video this site can prepare.`);
+      setRefused(words.notAVideo(file.name));
       return;
     }
 
@@ -95,10 +103,7 @@ export function LessonVideoCard({
      */
     const waiting = video.upload;
     if (waiting && handle === null && !sameFile(file, waiting)) {
-      setRefused(
-        `This lesson is part-way through uploading “${waiting.originalName}”. ` +
-          "Choose that same file to carry on, or cancel it first.",
-      );
+      setRefused(words.partWay(waiting.originalName));
       return;
     }
 
@@ -116,7 +121,7 @@ export function LessonVideoCard({
     >
       <div className="flex items-center justify-between gap-3">
         <h2 id={headingId} className="m-0 text-[15px] font-semibold text-ink">
-          Video
+          {words.title}
         </h2>
         <StatusPill phase={handle?.phase} video={video} />
       </div>
@@ -126,7 +131,7 @@ export function LessonVideoCard({
         type="file"
         accept={VIDEO_ACCEPT}
         className="sr-only"
-        aria-label="Choose a video file"
+        aria-label={words.choose}
         onChange={(event) => {
           choose(event.target.files?.[0] ?? null);
           // Cleared so choosing the same file twice in a row still fires.
@@ -165,7 +170,8 @@ export function LessonVideoCard({
 /* -- the status pill -------------------------------------------------------- */
 
 function StatusPill({ phase, video }: { phase: UploadPhase | undefined; video: VideoState }) {
-  const { tone, label } = pillFor(phase, video);
+  const { t } = useI18n();
+  const { tone, label } = pillFor(phase, video, t);
   const colours = {
     ok: "bg-ok-bg text-ok",
     warn: "bg-warn-bg text-warn",
@@ -186,26 +192,21 @@ function StatusPill({ phase, video }: { phase: UploadPhase | undefined; video: V
 function pillFor(
   phase: UploadPhase | undefined,
   video: VideoState,
+  t: Dictionary,
 ): { tone: "ok" | "warn" | "danger" | "muted"; label: string } {
-  if (phase?.kind === "paused") return { tone: "warn", label: "Paused" };
-  if (phase?.kind === "retrying") return { tone: "warn", label: "Reconnecting" };
-  if (phase?.kind === "sending" || phase?.kind === "starting") {
-    return { tone: "warn", label: "Uploading" };
-  }
-  if (phase?.kind === "failed") return { tone: "danger", label: "Upload failed" };
+  const words = t.admin.lesson.video;
+  const status = t.admin.course.video;
 
-  switch (video.status) {
-    case "READY":
-      return { tone: "ok", label: "Ready" };
-    case "PROCESSING":
-      return { tone: "warn", label: "Processing" };
-    case "UPLOADING":
-      return { tone: "warn", label: "Uploading" };
-    case "FAILED":
-      return { tone: "danger", label: "Video failed" };
-    default:
-      return { tone: "muted", label: "No video" };
+  if (phase?.kind === "paused") return { tone: "warn", label: words.paused };
+  if (phase?.kind === "retrying") return { tone: "warn", label: words.reconnecting };
+  if (phase?.kind === "sending" || phase?.kind === "starting") {
+    return { tone: "warn", label: status.uploading };
   }
+  if (phase?.kind === "failed") return { tone: "danger", label: words.uploadFailed };
+
+  // Past the upload, the lesson list and this card say the same thing, so
+  // they read it from the same place.
+  return describeVideo(video.status, status);
 }
 
 /* -- the body, one state at a time ------------------------------------------ */
@@ -263,20 +264,23 @@ function Body(props: BodyProps) {
 }
 
 function BodyFor(props: BodyProps) {
+  const { t, locale } = useI18n();
+  const words = t.admin.lesson.video;
+
   const { lessonId, lessonTitle, video, phase, fileName, busy, onPick, onCancel, onResume, onRemove } =
     props;
 
   if (phase?.kind === "paused") {
     return (
       <Progress
-        name={nameOf(fileName, video)}
+        name={nameOf(fileName, video, words)}
         sent={phase.sentBytes}
         total={phase.totalBytes}
-        detail={`${phase.why} Nothing has been lost — it will carry on from here.`}
+        detail={words.nothingLost(phase.why)}
         action={
           <>
-            <CardButton onClick={onResume}>Resume</CardButton>
-            <CardLink onClick={onCancel}>Cancel</CardLink>
+            <CardButton onClick={onResume}>{words.resume}</CardButton>
+            <CardLink onClick={onCancel}>{t.admin.common.cancel}</CardLink>
           </>
         }
       />
@@ -286,11 +290,14 @@ function BodyFor(props: BodyProps) {
   if (phase?.kind === "retrying") {
     return (
       <Progress
-        name={nameOf(fileName, video)}
+        name={nameOf(fileName, video, words)}
         sent={phase.sentBytes}
         total={phase.totalBytes}
-        detail={`Connection lost. Trying again in ${String(phase.inSeconds)}s (attempt ${String(phase.attempt)}).`}
-        action={<CardLink onClick={onCancel}>Cancel</CardLink>}
+        detail={words.retrying(
+          new Intl.NumberFormat(locale).format(phase.inSeconds),
+          new Intl.NumberFormat(locale).format(phase.attempt),
+        )}
+        action={<CardLink onClick={onCancel}>{t.admin.common.cancel}</CardLink>}
       />
     );
   }
@@ -309,15 +316,16 @@ function BodyFor(props: BodyProps) {
     const sent = phase.kind === "sending" ? phase.sentBytes : (video.upload?.receivedBytes ?? 0);
     const total = phase.kind === "sending" ? phase.totalBytes : (video.upload?.totalBytes ?? 0);
     const speed = phase.kind === "sending" ? uploadSpeed(phase.bytesPerSecond) : "";
-    const left = phase.kind === "sending" ? timeLeft(sent, total, phase.bytesPerSecond) : "";
+    const left =
+      phase.kind === "sending" ? timeLeft(sent, total, phase.bytesPerSecond, words) : "";
 
     return (
       <Progress
-        name={nameOf(fileName, video)}
+        name={nameOf(fileName, video, words)}
         sent={sent}
         total={total}
-        detail={[speed, left].filter(Boolean).join(" · ") || "Keep this tab open until it finishes."}
-        action={<CardLink onClick={onCancel}>Cancel</CardLink>}
+        detail={[speed, left].filter(Boolean).join(" · ") || words.keepTabOpen}
+        action={<CardLink onClick={onCancel}>{t.admin.common.cancel}</CardLink>}
       />
     );
   }
@@ -340,12 +348,12 @@ function BodyFor(props: BodyProps) {
   if (video.status === "PROCESSING") {
     return (
       <Progress
-        name={video.originalName ?? "Your video"}
+        name={video.originalName ?? words.yourVideo}
         sent={video.percent ?? 0}
         total={100}
         unit="percent"
-        detail="Preparing it for streaming. You can leave this page; it carries on."
-        action={<CardLink onClick={onCancel}>Cancel</CardLink>}
+        detail={words.preparing}
+        action={<CardLink onClick={onCancel}>{t.admin.common.cancel}</CardLink>}
       />
     );
   }
@@ -353,7 +361,7 @@ function BodyFor(props: BodyProps) {
   if (video.status === "FAILED") {
     return (
       <Failed
-        why={video.reason ?? "This video could not be prepared."}
+        why={video.reason ?? words.couldNotPrepare}
         onTryAgain={onPick}
         onCancel={onCancel}
       />
@@ -385,13 +393,16 @@ function BodyFor(props: BodyProps) {
  * had just picked a file for by name — and then the real name after a reload,
  * which is the wrong way round.
  */
-function nameOf(fileName: string | null, video: VideoState): string {
-  return fileName ?? video.upload?.originalName ?? video.originalName ?? "Your video";
+function nameOf(fileName: string | null, video: VideoState, words: VideoWords): string {
+  return fileName ?? video.upload?.originalName ?? video.originalName ?? words.yourVideo;
 }
 
 /* -- states ---------------------------------------------------------------- */
 
 function Empty({ onPick, busy }: { onPick: () => void; busy: boolean }) {
+  const { t } = useI18n();
+  const words = t.admin.lesson.video;
+
   const [over, setOver] = useState(false);
 
   return (
@@ -426,11 +437,11 @@ function Empty({ onPick, busy }: { onPick: () => void; busy: boolean }) {
         over ? "border-accent bg-chip" : "border-line"
       }`}
     >
-      <p className="m-0 text-[14px] text-ink">Drag a video here</p>
-      <p className="m-0 mt-1 text-[13px] text-muted">MP4, MOV, M4V, WebM or MKV.</p>
+      <p className="m-0 text-[14px] text-ink">{words.dragHere}</p>
+      <p className="m-0 mt-1 text-[13px] text-muted">{words.formats}</p>
       <div className="mt-3">
         <CardButton onClick={onPick} disabled={busy}>
-          Choose file
+          {words.chooseFile}
         </CardButton>
       </div>
     </div>
@@ -447,16 +458,24 @@ type ProgressProps = {
 };
 
 function Progress({ name, sent, total, detail, action, unit = "bytes" }: ProgressProps) {
+  const { t, locale } = useI18n();
+  const numbers = new Intl.NumberFormat(locale);
+
   const percent = total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0;
 
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="m-0 min-w-0 truncate text-[14px] font-semibold text-ink" title={name}>
+        <p
+          dir="auto"
+          className="m-0 min-w-0 truncate text-start text-[14px] font-semibold text-ink"
+          title={name}
+        >
           {name}
         </p>
-        <p className="m-0 flex-none text-[13px] tabular-nums text-muted">
-          {percent}%{unit === "bytes" && total > 0 ? ` · ${videoSize(total)}` : ""}
+        <p dir="ltr" className="m-0 flex-none text-[13px] tabular-nums text-muted">
+          {numbers.format(percent)}%
+          {unit === "bytes" && total > 0 ? ` · ${videoSize(total)}` : ""}
         </p>
       </div>
 
@@ -465,7 +484,7 @@ function Progress({ name, sent, total, detail, action, unit = "bytes" }: Progres
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={`Uploading ${name}`}
+        aria-label={t.admin.lesson.video.uploadingLabel(name)}
         className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-chip"
       >
         <div
@@ -491,6 +510,10 @@ function Unfinished({
   onContinue: () => void;
   onCancel: () => void;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.lesson.video;
+  const numbers = new Intl.NumberFormat(locale);
+
   const percent =
     upload.totalBytes > 0
       ? Math.min(100, Math.round((upload.receivedBytes / upload.totalBytes) * 100))
@@ -498,16 +521,19 @@ function Unfinished({
 
   return (
     <div>
-      <p className="m-0 truncate text-[14px] font-semibold text-ink" title={upload.originalName}>
+      <p
+        dir="auto"
+        className="m-0 truncate text-start text-[14px] font-semibold text-ink"
+        title={upload.originalName}
+      >
         {upload.originalName}
       </p>
       <p className="m-0 mt-1 text-[13px] leading-[1.5] text-muted">
-        {percent}% of {videoSize(upload.totalBytes)} is already on the server. Choose the same file
-        again to carry on from there.
+        {words.alreadyOnServer(numbers.format(percent), videoSize(upload.totalBytes))}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <CardButton onClick={onContinue}>Choose the file</CardButton>
-        <CardLink onClick={onCancel}>Cancel the upload</CardLink>
+        <CardButton onClick={onContinue}>{words.chooseTheFile}</CardButton>
+        <CardLink onClick={onCancel}>{words.cancelUpload}</CardLink>
       </div>
     </div>
   );
@@ -522,14 +548,17 @@ function Failed({
   onTryAgain: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.lesson.video;
+
   return (
     <div>
       <p role="alert" className="m-0 text-[13px] leading-[1.5] text-danger">
         {why}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        <CardButton onClick={onTryAgain}>Try again</CardButton>
-        <CardLink onClick={onCancel}>Clear</CardLink>
+        <CardButton onClick={onTryAgain}>{words.tryAgain}</CardButton>
+        <CardLink onClick={onCancel}>{words.clear}</CardLink>
       </div>
     </div>
   );
@@ -550,6 +579,9 @@ function Ready({
   onReplace: () => void;
   onRemove: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.lesson.video;
+
   return (
     <div>
       <Suspense
@@ -560,13 +592,15 @@ function Ready({
         <VideoPlayer
           src={playlistHref(lessonId)}
           poster={video.hasPoster ? posterHref(lessonId) : undefined}
-          label={`Video for ${lessonTitle}`}
+          label={words.playerLabel(lessonTitle)}
         />
       </Suspense>
 
-      <p className="m-0 mt-3 text-[13px] text-muted">
+      {/* A running time, a height and a size: Latin in both languages. */}
+      <p dir="ltr" className="m-0 mt-3 text-start text-[13px] text-muted">
         {[
           video.durationSec === null ? null : duration(video.durationSec),
+          // Not grouped: "1080p" is the name of a resolution, not a count.
           video.height === null ? null : `${String(video.height)}p`,
           video.sizeBytes === null ? null : videoSize(video.sizeBytes),
         ]
@@ -576,10 +610,10 @@ function Ready({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <CardButton onClick={onReplace} disabled={busy}>
-          Replace
+          {words.replace}
         </CardButton>
         <CardLink onClick={onRemove} disabled={busy}>
-          Remove video
+          {words.removeVideo}
         </CardLink>
       </div>
     </div>
@@ -603,12 +637,12 @@ function StillPlaying({
   lessonTitle: string;
   video: VideoState;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.lesson.video;
+
   return (
     <div className="mt-5 border-t border-line pt-5">
-      <p className="m-0 mb-3 text-[13px] text-muted">
-        Students are still watching the video that is on the lesson now. It stays until the new
-        one is ready.
-      </p>
+      <p className="m-0 mb-3 text-[13px] text-muted">{words.stillPlaying}</p>
       <Suspense
         fallback={
           <div
@@ -620,7 +654,7 @@ function StillPlaying({
         <VideoPlayer
           src={playlistHref(lessonId)}
           poster={video.hasPoster ? posterHref(lessonId) : undefined}
-          label={`The video currently on ${lessonTitle}`}
+          label={words.stillPlayingLabel(lessonTitle)}
         />
       </Suspense>
     </div>

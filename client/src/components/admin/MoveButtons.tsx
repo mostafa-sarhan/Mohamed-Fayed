@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Move up and Move down.
@@ -30,10 +31,13 @@ export function MoveButtons({
   onDown: () => void;
   className?: string;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.course.move;
+
   return (
     <span className={`flex flex-none items-center gap-0.5 ${className}`}>
       <MoveButton
-        name={`Move ${label} up`}
+        name={words.up(label)}
         direction="up"
         disabled={!canUp || busy}
         onClick={onUp}
@@ -41,7 +45,7 @@ export function MoveButtons({
         <path d="M10 15.5v-11M5 9.5l5-5 5 5" />
       </MoveButton>
       <MoveButton
-        name={`Move ${label} down`}
+        name={words.down(label)}
         direction="down"
         disabled={!canDown || busy}
         onClick={onDown}

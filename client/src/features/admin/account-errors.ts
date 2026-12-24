@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/http";
-import { GENERIC_ERROR, OFFLINE_ERROR } from "./admin-errors";
+import type { Dictionary } from "../../i18n/types";
 
 /**
  * What the Account page says when a credential change is refused.
@@ -12,13 +12,13 @@ import { GENERIC_ERROR, OFFLINE_ERROR } from "./admin-errors";
  * "the code didn't work" rather than "something went wrong" is the difference
  * between waiting thirty seconds and re-typing everything.
  *
- * So these are specific, and each says what to do next.
+ * So these are specific, and each says what to do next — in whichever
+ * language the page is being read in, which is why the wording arrives as an
+ * argument rather than living here.
  */
 
-export const CODE_REFUSED =
-  "That code didn’t work. Each code works once, so wait for the next one.";
-
-export const PASSWORD_REFUSED = "That isn’t your current password.";
+/** The wording, in whichever language the page is being read in. */
+type ErrorWords = Dictionary["admin"]["errors"];
 
 /** What a dialog should do about a refusal, beyond showing the words. */
 export type AccountFailure = {
@@ -80,13 +80,13 @@ function retryAt(error: ApiError): Date | null {
   return Number.isNaN(when.getTime()) ? null : when;
 }
 
-export function describeAccountError(thrown: unknown): AccountFailure {
-  if (!(thrown instanceof ApiError)) return failure({ message: GENERIC_ERROR });
-  if (thrown.isUnreachable) return failure({ message: OFFLINE_ERROR });
+export function describeAccountError(thrown: unknown, words: ErrorWords): AccountFailure {
+  if (!(thrown instanceof ApiError)) return failure({ message: words.generic });
+  if (thrown.isUnreachable) return failure({ message: words.offline });
 
   switch (thrown.code) {
     case "INVALID_CODE":
-      return failure({ message: CODE_REFUSED, clearCode: true });
+      return failure({ message: words.account.codeRefused, clearCode: true });
 
     /**
      * Inside a dialog this can only be the current password: the code has
@@ -96,11 +96,15 @@ export function describeAccountError(thrown: unknown): AccountFailure {
      * digits in the field invites a second attempt that cannot possibly work.
      */
     case "INVALID_CREDENTIALS":
-      return failure({ message: PASSWORD_REFUSED, clearCode: true, badPassword: true });
+      return failure({
+        message: words.account.passwordRefused,
+        clearCode: true,
+        badPassword: true,
+      });
 
     case "CODE_LOCKED":
       return failure({
-        message: "Too many wrong codes.",
+        message: words.account.codeLocked,
         lockedUntil: retryAt(thrown) ?? new Date(Date.now() + 15 * 60 * 1000),
       });
 
@@ -108,15 +112,15 @@ export function describeAccountError(thrown: unknown): AccountFailure {
       // Either it was started somewhere else, or the QR code has been on
       // screen long enough to go stale. Both mean the same thing to do.
       return failure({
-        message: "That code is no longer being set up. Scan a new one.",
+        message: words.account.noPendingTotp,
         restart: true,
       });
 
     case "CANNOT_REVOKE_CURRENT":
-      return failure({ message: "Use Sign out to end the session you are in." });
+      return failure({ message: words.account.cannotRevokeCurrent });
 
     case "RATE_LIMITED":
-      return failure({ message: "Too many attempts. Try again in a few minutes." });
+      return failure({ message: words.rateLimited });
 
     case "VALIDATION_FAILED": {
       // A rule the browser could not have checked gets its sentence put
@@ -124,7 +128,7 @@ export function describeAccountError(thrown: unknown): AccountFailure {
       const fieldMessages = passwordIssues(thrown);
       return Object.keys(fieldMessages).length > 0
         ? failure({ message: "", fieldMessages })
-        : failure({ message: "Check what you typed and try again." });
+        : failure({ message: words.validation });
     }
 
     /**
@@ -134,27 +138,30 @@ export function describeAccountError(thrown: unknown): AccountFailure {
      * money was taken.
      */
     case "REFERENCE_USED":
-      return failure({
-        message:
-          "That InstaPay reference has already been recorded. Check the number, or find the payment it belongs to.",
-      });
+      return failure({ message: words.account.referenceUsed });
 
     case "NO_COURSE":
-      return failure({ message: "There is no course to give access to yet." });
+      return failure({ message: words.account.noCourse });
 
     default:
-      return failure({ message: GENERIC_ERROR });
+      return failure({ message: words.generic });
   }
 }
 
 /**
  * "Too many wrong codes, so you were signed out. Try again after 14:32."
  *
- * In the browser's own time zone, because the only person reading it is
- * sitting in one, and a UTC timestamp on a lock screen is a small puzzle at
- * the worst moment to be given one.
+ * The clock is read in the browser's own time zone, because the only person
+ * reading it is sitting in one, and a UTC timestamp on a lock screen is a
+ * small puzzle at the worst moment to be given one. The digits come from
+ * `locale`, which asks for Western ones in both languages.
  */
-export function codeLockMessage(until: Date): string {
-  const time = until.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return `Too many wrong codes, so you were signed out. Try again after ${time}.`;
+export function codeLockMessage(until: Date, words: ErrorWords, locale: string): string {
+  const time = new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(until);
+
+  return words.account.codeLockedUntil(time);
 }

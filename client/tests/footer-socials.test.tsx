@@ -133,6 +133,42 @@ describe("the social row", () => {
     });
   });
 
+  /**
+   * An answer with no settings in it at all.
+   *
+   * Not a failure the fetch reports — a 200 whose body is simply missing the
+   * half this reads. It used to be stored as `undefined`, which is not the
+   * null that means "not known yet", so the next line asked `undefined` for
+   * its WhatsApp number and threw. The footer is on every public page, so
+   * that one answer took every page down with it.
+   */
+  it("draws no row when the answer carries no settings, and keeps the footer", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url =
+          typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const site = url.includes("/api/site");
+
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              site
+                ? { savedAt: null, home: {} }
+                : { error: { code: "UNAUTHENTICATED", message: "no" } },
+            ),
+            { status: site ? 200 : 401, headers: { "Content-Type": "application/json" } },
+          ),
+        );
+      }),
+    );
+    show();
+
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(links()).toEqual([]);
+    expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+  });
+
   it("stands as it is when the server cannot be reached", async () => {
     vi.stubGlobal(
       "fetch",

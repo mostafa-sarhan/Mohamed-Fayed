@@ -396,13 +396,39 @@ describe("what the page tells a search engine and a shared link", () => {
     );
   });
 
-  it("gives the preview picture an absolute address", async () => {
+  /**
+   * The page used to put the trailer's poster here, which is a still from a
+   * film and not the 1200\u00d7630 card the copy was approved with \u2014 so every
+   * link pasted from the home page unfurled with the wrong picture. The
+   * build writes the approved one and the page leaves it alone.
+   */
+  it("keeps the approved share picture the build wrote", async () => {
+    document.head.insertAdjacentHTML(
+      "beforeend",
+      '<meta property="og:image" content="https://example.com/share-en.jpg">',
+    );
+
     renderHome("en");
 
     await waitFor(() => {
-      const image = document.head.querySelector('meta[property="og:image"]');
-      expect(image?.getAttribute("content")).toMatch(/^https?:\/\/[^/]+\/home\/trailer\.jpg$/);
+      expect(document.head.querySelector('meta[name="description"]')).not.toBeNull();
     });
+
+    const images = document.head.querySelectorAll('meta[property="og:image"]');
+    expect(images).toHaveLength(1);
+    expect(images[0]?.getAttribute("content")).toBe("https://example.com/share-en.jpg");
+  });
+
+  it("claims its own address rather than being left with the build's", async () => {
+    renderHome("en");
+
+    await waitFor(() => {
+      const canonical = document.head.querySelector('link[rel="canonical"]');
+      expect(canonical?.getAttribute("href")).toMatch(/^https?:\/\/[^/]+\/en$/);
+    });
+
+    const arabic = document.head.querySelector('link[rel="alternate"][hreflang="ar"]');
+    expect(arabic?.getAttribute("href")).toMatch(/^https?:\/\/[^/]+\/ar$/);
   });
 });
 

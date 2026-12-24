@@ -39,7 +39,11 @@ export function CoursePage() {
   const { to } = useLinks();
   const enrolled = isLearner(user);
 
-  usePageMeta({ title: t.course.meta.title, description: t.course.meta.description });
+  usePageMeta({
+    title: t.course.meta.title,
+    description: t.course.meta.description,
+    page: "course",
+  });
 
   const way = useWay(lang);
   const settings = usePaySettings();

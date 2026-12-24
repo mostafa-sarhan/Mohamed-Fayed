@@ -7,6 +7,7 @@ import { course } from "./course";
 import { learn } from "./learn";
 import { policies } from "./policies";
 import { notFound } from "./notFound";
+import { admin } from "./admin";
 
 export const en = {
   common,
@@ -18,4 +19,5 @@ export const en = {
   learn,
   policies,
   notFound,
+  admin,
 };

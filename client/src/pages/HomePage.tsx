@@ -46,6 +46,7 @@ export function HomePage() {
     title: t.common.brand,
     shareTitle: content.meta.title,
     description: content.meta.description,
+    page: "home",
   });
 
   const joinHref = joinCourse({ user, lang });

@@ -14,6 +14,8 @@ import {
   type StudentRow,
 } from "../../features/admin/students.api";
 import type { useStudentList } from "../../features/admin/useStudentList";
+import { useI18n } from "../../i18n/useI18n";
+import type { Dictionary } from "../../i18n/types";
 
 type List = ReturnType<typeof useStudentList>;
 
@@ -27,15 +29,17 @@ type List = ReturnType<typeof useStudentList>;
  * the row rather than the size of the name.
  */
 /** The table's columns, and which two wait for a wider window. */
-const COLUMNS = [
-  { heading: "Student", late: false },
-  { heading: "Access", late: false },
-  { heading: "Devices", late: false },
-  { heading: "Joined", late: true },
-  { heading: "Last active", late: true },
-] as const;
+const COLUMNS = ["student", "access", "devices", "joined", "lastActive"] as const;
+
+/** The last two wait for 1120px; see the note on the table below. */
+const LATE: ReadonlySet<string> = new Set(["joined", "lastActive"]);
 
 export function StudentRows({ list }: { list: List }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.students;
+  const clock = t.admin.time;
+  const numbers = new Intl.NumberFormat(locale);
+
   const { result, loading, problem } = list;
 
   if (problem !== null) {
@@ -50,7 +54,7 @@ export function StudentRows({ list }: { list: List }) {
             onClick={list.retry}
             className="h-11 cursor-pointer rounded-full border-0 bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line nav:h-[34px]"
           >
-            Try again
+            {t.admin.common.tryAgain}
           </button>
         </div>
       </Card>
@@ -64,7 +68,7 @@ export function StudentRows({ list }: { list: List }) {
       <Card>
         <p className="flex items-center gap-2.5 px-5 py-8 text-[14px] text-muted">
           <Spinner className="h-4 w-4" />
-          Loading students…
+          {words.loading}
         </p>
       </Card>
     );
@@ -74,9 +78,7 @@ export function StudentRows({ list }: { list: List }) {
     return (
       <Card>
         <p className="px-5 py-10 text-center text-[14px] text-muted">
-          {list.q === "" && list.filter === "all"
-            ? "No students yet. They appear here as soon as somebody signs up."
-            : "Nothing matches that. Try a different search or filter."}
+          {list.q === "" && list.filter === "all" ? words.emptyAll : words.emptySearch}
         </p>
       </Card>
     );
@@ -105,19 +107,19 @@ export function StudentRows({ list }: { list: List }) {
             <table className="w-full border-collapse">
               <thead>
                 <tr className="border-b border-line">
-                  {COLUMNS.map(({ heading, late }) => (
+                  {COLUMNS.map((column) => (
                     <th
-                      key={heading}
+                      key={column}
                       scope="col"
-                      className={`px-3.5 py-3 text-left text-[13px] font-medium text-muted wide:px-5 ${
-                        late ? "hidden wide:table-cell" : ""
+                      className={`px-3.5 py-3 text-start text-[13px] font-medium text-muted wide:px-5 ${
+                        LATE.has(column) ? "hidden wide:table-cell" : ""
                       }`}
                     >
-                      {heading}
+                      {words.table[column]}
                     </th>
                   ))}
                   <th scope="col" className="w-10">
-                    <span className="sr-only">Open</span>
+                    <span className="sr-only">{words.table.open}</span>
                   </th>
                 </tr>
               </thead>
@@ -148,7 +150,8 @@ export function StudentRows({ list }: { list: List }) {
                           <RowLink student={student} list={list}>
                             {student.name}
                           </RowLink>
-                          <p className="truncate text-[13px] text-muted">
+                          {/* An address is Latin on an Arabic page too. */}
+                          <p dir="ltr" className="truncate text-start text-[13px] text-muted">
                             {student.email}
                           </p>
                         </div>
@@ -161,29 +164,28 @@ export function StudentRows({ list }: { list: List }) {
 
                     <td className="px-3.5 py-3 text-[14px] text-ink wide:px-5">
                       <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                        {student.activeDevices} of {student.deviceLimit}
+                        {words.table.ofLimit(
+                          numbers.format(student.activeDevices),
+                          numbers.format(student.deviceLimit),
+                        )}
                         {student.flagged && <FlaggedTag />}
                       </span>
                     </td>
 
                     <td className="hidden whitespace-nowrap px-5 py-3 text-[14px] text-ink wide:table-cell">
-                      {formatShortDay(student.joinedAt) ?? "—"}
+                      {formatShortDay(student.joinedAt, locale) ?? "—"}
                     </td>
 
                     <td className="hidden whitespace-nowrap px-5 py-3 text-[14px] text-muted wide:table-cell">
                       {student.lastActiveAt === null
-                        ? "never"
-                        : formatLastSeen(student.lastActiveAt).replace(
-                            /^active /,
-                            "",
-                          )}
+                        ? clock.never
+                        : formatLastSeen(student.lastActiveAt, locale, clock)}
                     </td>
 
-                    <td
-                      className="pr-4 text-right text-muted"
-                      aria-hidden="true"
-                    >
-                      ›
+                    {/* The chevron points the way the row opens, which is
+                        the way the page is read. */}
+                    <td className="pe-4 text-end text-muted" aria-hidden="true">
+                      <span className="flip-rtl inline-block">›</span>
                     </td>
                   </tr>
                 ))}
@@ -204,7 +206,7 @@ export function StudentRows({ list }: { list: List }) {
                   <RowLink student={student} list={list}>
                     {student.name}
                   </RowLink>
-                  <p className="truncate text-[13px] text-muted">
+                  <p dir="ltr" className="truncate text-start text-[13px] text-muted">
                     {student.email}
                   </p>
                 </div>
@@ -219,7 +221,7 @@ export function StudentRows({ list }: { list: List }) {
         </Card>
       </div>
 
-      <Pager list={list} />
+      <Pager list={list} t={t} locale={locale} />
     </>
   );
 }
@@ -242,14 +244,23 @@ function RowLink({
       // The view travels with the link, so coming back from this student
       // restores the filter, the search and the page they were found on.
       to={{ pathname: `/admin/students/${student.id}`, search: back }}
-      className="truncate text-[14px] font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      // `dir="auto"`, because a name is whatever the student wrote: Arabic,
+      // Latin, or one inside the other. And `block`, because `truncate` is
+      // overflow and text-overflow, neither of which an inline box obeys —
+      // a long name ran off the start edge of a narrow phone instead of
+      // ending in an ellipsis.
+      dir="auto"
+      className="block truncate text-start text-[14px] font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
       {children}
     </Link>
   );
 }
 
-function Pager({ list }: { list: List }) {
+function Pager({ list, t, locale }: { list: List; t: Dictionary; locale: string }) {
+  const words = t.admin.common.pages;
+  const numbers = new Intl.NumberFormat(locale);
+
   const { result } = list;
   if (!result) return null;
 
@@ -258,7 +269,7 @@ function Pager({ list }: { list: List }) {
 
   return (
     <nav
-      aria-label="Pages"
+      aria-label={words.label}
       className="mt-4 flex items-center justify-between gap-3 text-[14px] text-muted"
     >
       <PageButton
@@ -267,11 +278,11 @@ function Pager({ list }: { list: List }) {
           list.setPage(result.page - 1);
         }}
       >
-        Previous
+        {words.previous}
       </PageButton>
 
       <span aria-live="polite">
-        Page {result.page} of {pages}
+        {words.position(numbers.format(result.page), numbers.format(pages))}
       </span>
 
       <PageButton
@@ -280,7 +291,7 @@ function Pager({ list }: { list: List }) {
           list.setPage(result.page + 1);
         }}
       >
-        Next
+        {words.next}
       </PageButton>
     </nav>
   );

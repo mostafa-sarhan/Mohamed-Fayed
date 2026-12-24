@@ -3,6 +3,7 @@ import { AUTH_HEADING, AUTH_SUBHEADING } from "../../components/auth/auth-text";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { RecoveryCodes } from "../../components/admin/RecoveryCodes";
 import { StepProgress } from "../../components/admin/StepProgress";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * The last step of setup.
@@ -21,6 +22,9 @@ export function SetupRecoveryCodesStep({
   heading: RefObject<HTMLHeadingElement>;
   onFinish: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.door.setup.codes;
+
   const [saved, setSaved] = useState(false);
 
   return (
@@ -28,12 +32,9 @@ export function SetupRecoveryCodesStep({
       <StepProgress step={3} />
 
       <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-        Save your recovery codes
+        {words.title}
       </h1>
-      <p className={AUTH_SUBHEADING}>
-        If you lose your phone, each code signs you in once. We&rsquo;ll only show them now
-        &mdash; keep them somewhere safe, away from your phone.
-      </p>
+      <p className={AUTH_SUBHEADING}>{words.subtitle}</p>
 
       <RecoveryCodes codes={codes} saved={saved} onSavedChange={setSaved} />
 
@@ -45,7 +46,7 @@ export function SetupRecoveryCodesStep({
           disabled={!saved}
           onClick={onFinish}
         >
-          Finish setup
+          {words.finish}
         </SubmitButton>
       </div>
     </>

@@ -1,5 +1,9 @@
 import { adminRequest } from "./admin.api";
 import type { SavedHome, SavedSettings, SavedSite } from "../home/site.api";
+import type { Dictionary } from "../../i18n/types";
+
+/** The wording, in whichever language the page is being read in. */
+type MissingWords = Dictionary["admin"]["home"]["missing"];
 
 /**
  * The owner's side of the home page and the settings.
@@ -70,15 +74,19 @@ export const SCENE_FILMS = 3;
  * that decides — this only has to agree with it, and there is a test that
  * both lists come out the same for the same page.
  */
-export function whatIsMissing(home: HomeSave["home"]): string[] {
+export function whatIsMissing(
+  home: HomeSave["home"],
+  words: MissingWords,
+  locale: string,
+): string[] {
   const problems: string[] = [];
 
   const required: [keyof HomeSave["home"], string][] = [
-    ["heroKicker", "the opening line"],
-    ["heroTitle", "the headline"],
-    ["heroCtaLabel", "the join button"],
-    ["mentorName", "the mentor’s name"],
-    ["footerDescription", "the footer description"],
+    ["heroKicker", words.kicker],
+    ["heroTitle", words.headline],
+    ["heroCtaLabel", words.joinButton],
+    ["mentorName", words.mentorName],
+    ["footerDescription", words.footerDescription],
   ];
 
   for (const [field, what] of required) {
@@ -86,13 +94,13 @@ export function whatIsMissing(home: HomeSave["home"]): string[] {
     const enEmpty = value.en.trim() === "";
     const arEmpty = value.ar.trim() === "";
 
-    if (enEmpty && arEmpty) problems.push(`${what} is empty in both languages.`);
-    else if (enEmpty) problems.push(`${what} is empty in English.`);
-    else if (arEmpty) problems.push(`${what} is empty in Arabic.`);
+    if (enEmpty && arEmpty) problems.push(words.emptyBoth(what));
+    else if (enEmpty) problems.push(words.emptyEnglish(what));
+    else if (arEmpty) problems.push(words.emptyArabic(what));
   }
 
   if (home.films.some((f) => f.caption.en.trim() === "" || f.caption.ar.trim() === "")) {
-    problems.push("A film has no caption in one of the languages.");
+    problems.push(words.filmCaption);
   }
 
   if (
@@ -104,14 +112,13 @@ export function whatIsMissing(home: HomeSave["home"]): string[] {
         q.answer.ar.trim() === "",
     )
   ) {
-    problems.push("A question is missing its wording in one of the languages.");
+    problems.push(words.questionWording);
   }
 
   const inScene = home.films.filter((f) => f.isInScene).length;
   if (inScene !== SCENE_FILMS) {
-    problems.push(
-      `The dark scene lights up exactly ${String(SCENE_FILMS)} films; ${String(inScene)} are marked.`,
-    );
+    const numbers = new Intl.NumberFormat(locale);
+    problems.push(words.sceneCount(numbers.format(SCENE_FILMS), numbers.format(inScene)));
   }
 
   return problems;

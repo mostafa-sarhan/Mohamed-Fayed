@@ -4,9 +4,11 @@ import { createMemoryRouter, RouterProvider, useLocation } from "react-router-do
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { DASHBOARD_NAV } from "../src/features/admin/dashboard-nav";
+import { en } from "../src/i18n/en";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
+import { isOverview, isPayments, QUIET_OVERVIEW, QUIET_PAYMENTS } from "./helpers/overview";
 
 /**
  * The dashboard frame: its routes, its sidebar and its drawer.
@@ -84,6 +86,10 @@ const LESSON = {
 
 const signedIn = (url: string): Response => {
   if (url.endsWith("/account/sessions")) return json(200, { sessions: [] });
+  // Overview and Payments both ask as soon as they appear, and this walk
+  // opens every section in the sidebar.
+  if (isOverview(url)) return json(200, QUIET_OVERVIEW);
+  if (isPayments(url)) return json(200, QUIET_PAYMENTS);
   if (url.includes("/admin/course/lessons/")) return json(200, LESSON);
   if (url.includes("/admin/course")) return json(200, COURSE);
   if (url.includes("/admin/students/")) return json(200, STUDENT);
@@ -242,7 +248,9 @@ describe("the sidebar", () => {
     const labels = within(menu())
       .getAllByRole("link")
       .map((link) => link.textContent);
-    expect(labels).toEqual(DASHBOARD_NAV.map((entry) => entry.label));
+    // The list holds a key per entry, not a word: the sidebar reads the word
+    // out of whichever dictionary the dashboard is being read in.
+    expect(labels).toEqual(DASHBOARD_NAV.map((entry) => en.admin.nav.sectionNames[entry.name]));
   });
 
   it("marks the open section, and only that one", async () => {

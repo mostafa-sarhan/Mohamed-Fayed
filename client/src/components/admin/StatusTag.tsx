@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { StudentAccess } from "../../features/admin/students.api";
+import { useI18n } from "../../i18n/useI18n";
 import { initialsOf } from "./initials";
 
 /**
@@ -33,19 +34,21 @@ export function Tag({
   );
 }
 
-const ACCESS: Record<StudentAccess, { tone: "ok" | "danger" | "muted"; label: string }> = {
-  enrolled: { tone: "ok", label: "Enrolled" },
-  unpaid: { tone: "muted", label: "Unpaid" },
-  suspended: { tone: "danger", label: "Suspended" },
+/** The colour only; the word comes from whichever dictionary is in use. */
+const TONES: Record<StudentAccess, "ok" | "danger" | "muted"> = {
+  enrolled: "ok",
+  unpaid: "muted",
+  suspended: "danger",
 };
 
 export function AccessTag({ access }: { access: StudentAccess }) {
-  const { tone, label } = ACCESS[access];
-  return <Tag tone={tone}>{label}</Tag>;
+  const { t } = useI18n();
+  return <Tag tone={TONES[access]}>{t.admin.students.tags[access]}</Tag>;
 }
 
 export function FlaggedTag() {
-  return <Tag tone="warn">Flagged</Tag>;
+  const { t } = useI18n();
+  return <Tag tone="warn">{t.admin.students.tags.flagged}</Tag>;
 }
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {

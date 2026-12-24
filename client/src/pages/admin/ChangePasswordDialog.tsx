@@ -12,6 +12,7 @@ import {
   MIN_PASSWORD_LENGTH,
 } from "../../features/admin/password-rules";
 import { useAccountAction } from "../../features/admin/useAccountAction";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Changing the dashboard password.
@@ -35,6 +36,9 @@ export function ChangePasswordDialog({
   /** The number of other devices that were signed out. */
   onChanged: (revokedSessions: number) => void;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.account.changePassword;
+
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [code, setCode] = useState("");
@@ -82,19 +86,19 @@ export function ChangePasswordDialog({
 
   return (
     <Dialog
-      title="Change password"
+      title={words.title}
       onClose={onClose}
       initialFocus={currentField}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             form="change-password"
             pending={action.pending}
-            pendingLabel="Changing…"
+            pendingLabel={words.pending}
             disabled={!ready}
           >
-            Change password
+            {words.title}
           </DialogPrimary>
         </>
       }
@@ -103,7 +107,7 @@ export function ChangePasswordDialog({
         <PasswordField
           id="current-password"
           ref={currentField}
-          label="Current password"
+          label={words.current}
           autoComplete="current-password"
           maxLength={MAX_PASSWORD_LENGTH}
           value={current}
@@ -115,10 +119,12 @@ export function ChangePasswordDialog({
 
         <PasswordField
           id="new-password"
-          label="New password"
+          label={words.next}
           autoComplete="new-password"
           maxLength={MAX_PASSWORD_LENGTH}
-          placeholder={`At least ${String(MIN_PASSWORD_LENGTH)} characters`}
+          placeholder={t.admin.door.setup.password.placeholder(
+            new Intl.NumberFormat(locale).format(MIN_PASSWORD_LENGTH),
+          )}
           value={next}
           onChange={(event) => setNext(event.target.value)}
           error={newPasswordError}
@@ -135,7 +141,7 @@ export function ChangePasswordDialog({
         <CodeField
           id="change-password-code"
           ref={codeField}
-          label="Code from your authenticator app"
+          label={words.code}
           value={code}
           onChange={setCode}
           // `|| null`, not `?? null`: a refusal that put its sentence under
@@ -152,7 +158,7 @@ export function ChangePasswordDialog({
           }}
         />
 
-        <InfoNote flush>Every other device will be signed out.</InfoNote>
+        <InfoNote flush>{words.note}</InfoNote>
       </form>
     </Dialog>
   );

@@ -1,6 +1,7 @@
 import type { CourseOverview } from "./course.api";
 import type { Offer } from "./pricing.api";
 import type { SavedSettings } from "../home/site.api";
+import type { AdminCourseDict } from "../../i18n/types";
 
 /**
  * Why a visitor is not seeing what the owner thinks they are seeing.
@@ -8,6 +9,10 @@ import type { SavedSettings } from "../home/site.api";
  * Pure, and in its own file, so the rules can be read and tested without a
  * dialog, a request or a router around them. `pages/admin/CourseHealth`
  * fetches the three things below and draws what comes back.
+ *
+ * The wording is handed in rather than written here, because the panel is
+ * read in both languages and these rules are the only place that decides
+ * which sentence applies. The caller passes `t.admin.course.health`.
  */
 export type Note = {
   key: string;
@@ -35,6 +40,7 @@ export function whatIsWrong(
   course: CourseOverview,
   offer: Offer | null,
   settings: SavedSettings | null,
+  words: AdminCourseDict["health"],
 ): Note[] {
   const notes: Note[] = [];
 
@@ -51,38 +57,39 @@ export function whatIsWrong(
   if (!course.isPublished) {
     notes.push({
       key: "unpublished",
-      sees: "Nobody sees any lessons.",
-      why: "The course is not published, so the page shows the eight built-in module names and no lesson rows at all.",
-      fix: { label: "Publish it with the switch above", to: "/admin/course" },
+      sees: words.unpublished.sees,
+      why: words.unpublished.why,
+      fix: { label: words.unpublished.fix, to: "/admin/course" },
     });
   } else if (visible.length === 0) {
     notes.push({
       key: "no-visible-lessons",
-      sees: "Nobody sees any lessons.",
+      sees: words.noVisibleLessons.sees,
       why:
         lessons.length === 0
-          ? "There are no lessons yet — a module on its own shows its name and sentence and nothing else."
-          : "Every lesson is either unpublished or still waiting on its video, and a lesson only appears once both are done.",
+          ? words.noVisibleLessons.whyNone
+          : words.noVisibleLessons.whyHidden,
       fix:
         firstHidden === undefined
-          ? { label: "Add a lesson", to: "/admin/course" }
-          : { label: `Open “${firstHidden.title}”`, to: lessonPath(firstHidden.id) },
+          ? { label: words.noVisibleLessons.addLesson, to: "/admin/course" }
+          : {
+              label: words.noVisibleLessons.openLesson(firstHidden.title),
+              to: lessonPath(firstHidden.id),
+            },
     });
   }
 
   if (course.isPublished && visible.length > 0 && free.length === 0) {
     notes.push({
       key: "no-free",
-      sees: "Nobody can watch anything before paying.",
+      sees: words.noFree.sees,
       why:
-        course.previewCount === 0
-          ? "No lesson is marked free to watch, so the page shows the trailer in one wide door instead of three lessons."
-          : "The lessons marked free are not visible yet — unpublished, or still waiting on their video.",
+        course.previewCount === 0 ? words.noFree.whyNoneMarked : words.noFree.whyNotVisible,
       fix:
         firstVisible === undefined
-          ? { label: "Open a lesson", to: "/admin/course" }
+          ? { label: words.noFree.openALesson, to: "/admin/course" }
           : {
-              label: `Mark “${firstVisible.title}” free to watch`,
+              label: words.noFree.markFree(firstVisible.title),
               to: lessonPath(firstVisible.id),
             },
     });
@@ -91,18 +98,18 @@ export function whatIsWrong(
   if (offer !== null && offer.priceCents <= 0) {
     notes.push({
       key: "no-price",
-      sees: "Nobody sees a price.",
-      why: "The price is not set, so the payment section shows no figures and no form.",
-      fix: { label: "Set the price", to: SETTINGS },
+      sees: words.noPrice.sees,
+      why: words.noPrice.why,
+      fix: { label: words.noPrice.fix, to: SETTINGS },
     });
   }
 
   if (offer !== null && !offer.isEnrollmentOpen) {
     notes.push({
       key: "closed",
-      sees: "Nobody can join.",
-      why: "Enrolment is closed, so the page says the course is closed to new students.",
-      fix: { label: "Open enrolment", to: SETTINGS },
+      sees: words.closed.sees,
+      why: words.closed.why,
+      fix: { label: words.closed.fix, to: SETTINGS },
     });
   }
 
@@ -121,13 +128,13 @@ export function whatIsWrong(
     if (!instapay && !settings.cardPaymentAvailable) {
       notes.push({
         key: "no-way-to-pay",
-        sees: "Nobody can pay.",
+        sees: words.noWayToPay.sees,
         why: settings.isInstapayOn
-          ? "InstaPay is on but there is no WhatsApp number to send the message to. The page says the payment is being set up and offers whichever contact details are filled in."
+          ? words.noWayToPay.whyNoNumber
           : settings.isCardPaymentOn
-            ? "Card payment is switched on, but no card provider is connected to the server yet — that part is not built. InstaPay is off. The page says the payment is being set up."
-            : "No way to pay is switched on. The page says the payment is being set up and offers whichever contact details are filled in.",
-        fix: { label: "Set a way to pay", to: SETTINGS },
+            ? words.noWayToPay.whyCardOnly
+            : words.noWayToPay.whyNeither,
+        fix: { label: words.noWayToPay.fix, to: SETTINGS },
       });
     }
   }

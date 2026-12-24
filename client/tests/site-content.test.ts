@@ -10,6 +10,12 @@ import { describe, expect, it } from "vitest";
 import { homeContent } from "../src/features/home/default-content";
 import { linesOf, mergeHomeContent } from "../src/features/home/merge-content";
 import { whatIsMissing, assetIdOf, SCENE_FILMS } from "../src/features/admin/site.api";
+import { en } from "../src/i18n/en";
+import { localeOf } from "../src/i18n/lang";
+
+/** What the owner is told, in English here; Arabic has its own test. */
+const missing = (home: Parameters<typeof whatIsMissing>[0]): string[] =>
+  whatIsMissing(home, en.admin.home.missing, localeOf("en"));
 import type { SavedHome } from "../src/features/home/site.api";
 
 const pair = (en: string, ar: string) => ({ en, ar });
@@ -202,17 +208,17 @@ describe("what stops a page being saved", () => {
   };
 
   it("nothing, when it is complete", () => {
-    expect(whatIsMissing(complete)).toEqual([]);
+    expect(missing(complete)).toEqual([]);
   });
 
   it("an empty box, named with its language", () => {
-    const problems = whatIsMissing({ ...complete, heroTitle: pair("A headline", "") });
+    const problems = missing({ ...complete, heroTitle: pair("A headline", "") });
     expect(problems).toHaveLength(1);
     expect(problems[0]).toMatch(/headline is empty in Arabic/i);
   });
 
   it("every empty box at once", () => {
-    const problems = whatIsMissing({
+    const problems = missing({
       ...complete,
       heroTitle: pair("", ""),
       heroCtaLabel: pair("", "اشترك"),
@@ -224,7 +230,7 @@ describe("what stops a page being saved", () => {
 
   it("a dark scene that is not exactly three films", () => {
     for (const marked of [0, 1, 2]) {
-      const problems = whatIsMissing({
+      const problems = missing({
         ...complete,
         films: complete.films.map((film, at) => ({ ...film, isInScene: at < marked })),
       });
@@ -235,7 +241,7 @@ describe("what stops a page being saved", () => {
   });
 
   it("a film with a caption in one language only", () => {
-    const problems = whatIsMissing({
+    const problems = missing({
       ...complete,
       films: complete.films.map((film, at) =>
         at === 0 ? { ...film, caption: pair("Only English", "") } : film,

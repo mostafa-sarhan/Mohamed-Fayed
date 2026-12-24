@@ -15,19 +15,13 @@
  * message is useful without being a hint.
  */
 import { ApiError } from "../../lib/http";
+import type { Dictionary } from "../../i18n/types";
 
-export const GENERIC_ERROR = "Something went wrong. Please try again.";
-export const OFFLINE_ERROR = "Can't reach the server. Check your connection and try again.";
-export const RATE_LIMITED_ERROR = "Too many attempts. Try again in a few minutes.";
+/** The wording, in whichever language the page is being read in. */
+type ErrorWords = Dictionary["admin"]["errors"];
 
 /** Which field the owner was looking at, so the wording can name it. */
 export type AdminStep = "password" | "code" | "recoveryCode";
-
-const REFUSED: Record<AdminStep, string> = {
-  password: "Check your email and password and try again.",
-  code: "That code didn’t match. Try the current one.",
-  recoveryCode: "That code isn’t valid or was already used.",
-};
 
 export function isApiCode(thrown: unknown, code: string): boolean {
   return thrown instanceof ApiError && thrown.code === code;
@@ -65,23 +59,27 @@ export function isAboutTheFields(thrown: unknown): boolean {
   );
 }
 
-export function describeAdminError(thrown: unknown, step: AdminStep): string {
-  if (!(thrown instanceof ApiError)) return GENERIC_ERROR;
+export function describeAdminError(
+  thrown: unknown,
+  step: AdminStep,
+  words: ErrorWords,
+): string {
+  if (!(thrown instanceof ApiError)) return words.generic;
 
-  if (thrown.isUnreachable) return OFFLINE_ERROR;
+  if (thrown.isUnreachable) return words.offline;
 
   switch (thrown.code) {
     case "INVALID_CREDENTIALS":
     case "INVALID_CODE":
-      return REFUSED[step];
+      return words.refused[step];
     case "RATE_LIMITED":
-      return RATE_LIMITED_ERROR;
+      return words.rateLimited;
     case "VALIDATION_FAILED":
       // The forms check the same rules before sending, so reaching this means
       // the two are out of step rather than that the person did anything
       // wrong. The field's own wording is the useful half; this is the rest.
-      return "Check what you typed and try again.";
+      return words.validation;
     default:
-      return GENERIC_ERROR;
+      return words.generic;
   }
 }

@@ -48,7 +48,9 @@ export function usePaySettings(): PaySettings {
 
     void (async () => {
       try {
-        setSettings((await getSite(controller.signal)).settings);
+        const answer = await getSite(controller.signal);
+        // No settings in the answer is no way to pay — see use-site-settings.
+        setSettings(answer.settings ?? null);
         setKnown(true);
       } catch {
         /*

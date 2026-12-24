@@ -1,4 +1,5 @@
 import { ApiError } from "../../lib/http";
+import type { Dictionary } from "../../i18n/types";
 import { adminRequest } from "./admin.api";
 import { getUploadStatus, startVideoUpload, type ChunkResult } from "./video.api";
 
@@ -61,10 +62,21 @@ export type UploadHandle = {
 
 type Listener = (handle: UploadHandle) => void;
 
+/**
+ * The wording, in whichever language the page is being read in.
+ *
+ * Handed to the engine rather than read from a hook, because the engine runs
+ * outside React: it keeps sending chunks while the owner is on another page,
+ * and a hook would stop at the first navigation.
+ */
+type VideoWords = Dictionary["admin"]["lesson"]["video"];
+type VideoFailureWords = VideoWords["failures"];
+
 type Options = {
   lessonId: string;
   file: File;
   onChange: Listener;
+  words: VideoWords;
 };
 
 /**
@@ -111,7 +123,7 @@ class Speed {
  * map, so a stable identity is what lets a page find "its" upload across
  * navigations.
  */
-export function uploadVideo({ lessonId, file, onChange }: Options): UploadHandle {
+export function uploadVideo({ lessonId, file, onChange, words }: Options): UploadHandle {
   let cancelled = false;
   let paused = false;
   let wakeUp: (() => void) | null = null;
@@ -195,7 +207,7 @@ export function uploadVideo({ lessonId, file, onChange }: Options): UploadHandle
               kind: "paused",
               sentBytes: offset,
               totalBytes: file.size,
-              why: "The connection keeps dropping.",
+              why: words.connectionDropping,
             });
             continue;
           }
@@ -237,10 +249,10 @@ export function uploadVideo({ lessonId, file, onChange }: Options): UploadHandle
       announce({ kind: "processing" });
     } catch (failure) {
       if (cancelled) {
-        announce({ kind: "failed", why: "Cancelled." });
+        announce({ kind: "failed", why: words.cancelled });
         throw failure;
       }
-      const why = describeVideoUploadFailure(failure, file.name);
+      const why = describeVideoUploadFailure(failure, file.name, words.failures);
       announce({ kind: "failed", why });
       throw failure;
     }
@@ -466,18 +478,22 @@ function errorFromXhr(xhr: XMLHttpRequest): ApiError {
  * do about it. "That didn't work" leaves the owner to guess between a file
  * that is too big, a server with no disk and a format nobody supports.
  */
-export function describeVideoUploadFailure(failure: unknown, fileName: string): string {
-  if (!(failure instanceof ApiError)) return `${fileName} could not be uploaded.`;
+export function describeVideoUploadFailure(
+  failure: unknown,
+  fileName: string,
+  words: VideoFailureWords,
+): string {
+  if (!(failure instanceof ApiError)) return words.generic(fileName);
 
   switch (failure.code) {
     case "VIDEO_TOOLS_MISSING":
-      return "This server cannot prepare videos yet — ffmpeg is not installed on it. Everything else still works.";
+      return words.toolsMissing;
     case "VIDEO_TOO_LARGE":
-      return failure.message;
+      return words.tooLarge(failure.message);
     case "VIDEO_TYPE_REFUSED":
-      return `${fileName} is not a kind of video this site can prepare. Use MP4, MOV, M4V, WebM or MKV.`;
+      return words.typeRefused(fileName);
     case "NOT_A_VIDEO":
-      return `${fileName} does not contain a video the server could read. It may be damaged.`;
+      return words.notAVideo(fileName);
     /*
      * Not the same answer as NOT_A_VIDEO, and the difference matters most
      * here. The server reached no verdict on the file — ffprobe timed out or
@@ -486,23 +502,21 @@ export function describeVideoUploadFailure(failure: unknown, fileName: string): 
      * wasted and the whole thing has to be sent again.
      */
     case "VIDEO_CHECK_FAILED":
-      return `The server couldn’t check ${fileName} just now. Nothing has been lost — the whole file is on the server. Try again in a few minutes.`;
+      return words.checkFailed(fileName);
     case "NOT_ENOUGH_SPACE":
-      return failure.message;
+      return words.notEnoughSpace(failure.message);
     case "UPLOAD_IN_PROGRESS":
-      return "This lesson already has a different video uploading. Cancel that one first.";
+      return words.uploadInProgress;
     case "UPLOAD_NOT_FOUND":
-      return "This upload is no longer on the server. It may have expired, or been cancelled in another tab.";
+      return words.uploadGone;
     case "LESSON_NOT_FOUND":
-      return "This lesson is no longer there, so the video wasn’t saved.";
+      return words.lessonGone;
     case "CHUNK_TOO_LARGE":
-      return "The browser sent more than the server takes in one piece.";
+      return words.chunkTooLarge;
     case UPLOAD_CANCELLED:
-      return `${fileName} was cancelled.`;
+      return words.cancelled(fileName);
     default:
-      return failure.isUnreachable
-        ? `${fileName} couldn’t be uploaded — the server didn’t answer.`
-        : `${fileName} could not be uploaded.`;
+      return failure.isUnreachable ? words.unreachable(fileName) : words.generic(fileName);
   }
 }
 
@@ -515,7 +529,12 @@ export function videoSize(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-/** "2.4 MB/s", or nothing before there is enough to judge by. */
+/**
+ * "2.4 MB/s", or nothing before there is enough to judge by.
+ *
+ * The units stay Latin in both languages, as they do on every phone and in
+ * every file manager an Egyptian owner has ever used.
+ */
 export function uploadSpeed(bytesPerSecond: number | null): string {
   if (bytesPerSecond === null || bytesPerSecond <= 0) return "";
   if (bytesPerSecond < 1024 * 1024) return `${(bytesPerSecond / 1024).toFixed(0)} KB/s`;
@@ -534,17 +553,18 @@ export function timeLeft(
   sentBytes: number,
   totalBytes: number,
   bytesPerSecond: number | null,
+  words: VideoWords,
 ): string {
   if (bytesPerSecond === null || bytesPerSecond <= 0) return "";
   const seconds = (totalBytes - sentBytes) / bytesPerSecond;
   if (!Number.isFinite(seconds) || seconds < 0) return "";
 
-  if (seconds < 45) return "less than a minute left";
-  const minutes = Math.ceil(seconds / 60);
-  if (minutes < 60) return `about ${String(minutes)} minute${minutes === 1 ? "" : "s"} left`;
+  if (seconds < 45) return words.lessThanAMinute;
 
-  const hours = Math.round(seconds / 3600);
-  return `about ${String(hours)} hour${hours === 1 ? "" : "s"} left`;
+  const minutes = Math.ceil(seconds / 60);
+  if (minutes < 60) return words.minutesLeft(minutes);
+
+  return words.hoursLeft(Math.round(seconds / 3600));
 }
 
 /**

@@ -8,6 +8,7 @@ import { TextField } from "../../components/auth/TextField";
 import { PasswordRules } from "../../components/admin/PasswordRules";
 import { StepProgress } from "../../components/admin/StepProgress";
 import { describeAdminError } from "../../features/admin/admin-errors";
+import { useI18n } from "../../i18n/useI18n";
 import {
   isImpersonal,
   isLongEnough,
@@ -28,6 +29,9 @@ export function SetupPasswordStep({
   onExpired: () => void;
   save: (password: string) => Promise<void>;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.door.setup.password;
+
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
@@ -60,7 +64,7 @@ export function SetupPasswordStep({
         onExpired();
         return;
       }
-      setBanner(describeAdminError(error, "password"));
+      setBanner(describeAdminError(error, "password", t.admin.errors));
     } finally {
       setPending(false);
     }
@@ -71,22 +75,19 @@ export function SetupPasswordStep({
       <StepProgress step={1} />
 
       <h1 ref={heading} tabIndex={-1} className={`${AUTH_HEADING} focus:outline-none`}>
-        Choose a password
+        {words.title}
       </h1>
-      <p className={AUTH_SUBHEADING}>
-        This account controls everything on the site, so use a long password you don&rsquo;t use
-        anywhere else.
-      </p>
+      <p className={AUTH_SUBHEADING}>{words.subtitle}</p>
 
       <form onSubmit={(event) => void onSubmit(event)} noValidate className="mt-[30px]">
         <ErrorBanner message={banner} />
 
         <PasswordField
           id="setup-password"
-          label="Password"
+          label={words.label}
           autoComplete="new-password"
           maxLength={MAX_PASSWORD_LENGTH}
-          placeholder={`At least ${String(MIN_PASSWORD_LENGTH)} characters`}
+          placeholder={words.placeholder(new Intl.NumberFormat(locale).format(MIN_PASSWORD_LENGTH))}
           value={password}
           onChange={(event) => setPassword(event.target.value)}
           // So the rules are read when the field is reached, not only once
@@ -108,24 +109,24 @@ export function SetupPasswordStep({
           <TextField
             id="setup-password-confirm"
             type="password"
-            label="Confirm password"
+            label={words.confirmLabel}
             autoComplete="new-password"
             maxLength={MAX_PASSWORD_LENGTH}
-            placeholder="Type it again"
+            placeholder={words.confirmPlaceholder}
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
-            error={diverged ? "Both passwords must match." : undefined}
+            error={diverged ? words.mustMatch : undefined}
           />
         </div>
 
         <div className="mt-6">
-          <SubmitButton pending={pending} pendingLabel="Saving…" disabled={!ready}>
-            Continue
+          <SubmitButton pending={pending} pendingLabel={words.saving} disabled={!ready}>
+            {words.continue}
           </SubmitButton>
         </div>
       </form>
 
-      <InfoNote>This setup link works once, for 30 minutes.</InfoNote>
+      <InfoNote>{words.note}</InfoNote>
     </>
   );
 }

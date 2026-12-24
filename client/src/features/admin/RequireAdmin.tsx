@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { AUTH_HEADING_SMALL, AUTH_SUBHEADING } from "../../components/auth/auth-text";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { AdminLayout } from "../../components/layout/AdminLayout";
+import { useI18n } from "../../i18n/useI18n";
 import { useAdminSession } from "./useAdminSession";
 
 /**
@@ -19,6 +20,7 @@ import { useAdminSession } from "./useAdminSession";
 export function RequireAdmin() {
   const { status, reload } = useAdminSession();
   const location = useLocation();
+  const { t } = useI18n();
 
   if (status === "loading") {
     /**
@@ -34,14 +36,12 @@ export function RequireAdmin() {
   if (status === "unreachable") {
     return (
       <AdminLayout>
-        <h1 className={AUTH_HEADING_SMALL}>Can&rsquo;t reach the server</h1>
-        <p className={AUTH_SUBHEADING}>
-          Check your connection and try again. You haven&rsquo;t been signed out.
-        </p>
+        <h1 className={AUTH_HEADING_SMALL}>{t.admin.door.unreachable.heading}</h1>
+        <p className={AUTH_SUBHEADING}>{t.admin.door.unreachable.body}</p>
 
         <div className="mt-7">
           <SubmitButton type="button" pending={false} pendingLabel="" onClick={() => void reload()}>
-            Try again
+            {t.admin.common.tryAgain}
           </SubmitButton>
         </div>
       </AdminLayout>

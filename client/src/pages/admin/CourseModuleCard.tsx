@@ -2,6 +2,7 @@ import { DragHandle } from "../../components/admin/DragHandle";
 import { MoveButtons } from "../../components/admin/MoveButtons";
 import { RowMenu, RowMenuItem } from "../../components/admin/RowMenu";
 import type { ModuleSummary } from "../../features/admin/course.api";
+import { useI18n } from "../../i18n/useI18n";
 import { CourseLessonRow } from "./CourseLessonRow";
 
 /**
@@ -63,12 +64,16 @@ export function CourseModuleCard({
   onDropModule: (event: React.DragEvent) => void;
   onDropLesson: (beforeId: string | null, event: React.DragEvent) => void;
 }) {
+  const { t, locale } = useI18n();
+  const words = t.admin.course;
+  const numbers = new Intl.NumberFormat(locale);
+
   const lifted = dragging?.kind === "module" && dragging.id === module.id;
 
   return (
     <section
       data-sortable={module.id}
-      aria-label={`Module ${String(number)}: ${module.title}`}
+      aria-label={words.module.label(numbers.format(number), module.title)}
       className={`overflow-hidden rounded-[18px] bg-surface shadow-[inset_0_0_0_1px_var(--line)] transition-opacity duration-150 ${
         lifted ? "opacity-40" : ""
       } ${over === `module:${module.id}` ? "shadow-[inset_0_0_0_2px_var(--ink)]" : ""}`}
@@ -87,16 +92,17 @@ export function CourseModuleCard({
           aria-hidden="true"
           className="grid h-7 w-7 flex-none place-items-center rounded-[9px] bg-chip text-[13px] font-semibold text-ink"
         >
-          {number}
+          {numbers.format(number)}
         </span>
 
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 truncate text-[15px] font-semibold tracking-[-0.02em] text-ink">
+          <h2
+            dir="auto"
+            className="m-0 truncate text-start text-[15px] font-semibold tracking-[-0.02em] text-ink rtl:tracking-normal"
+          >
             {module.title}
           </h2>
-          <p className="m-0 text-[13px] text-muted">
-            {module.lessons.length === 1 ? "1 lesson" : `${String(module.lessons.length)} lessons`}
-          </p>
+          <p className="m-0 text-[13px] text-muted">{words.lessons(module.lessons.length)}</p>
         </div>
 
         <MoveButtons
@@ -114,7 +120,7 @@ export function CourseModuleCard({
             throws the module away. It says Edit rather than Rename because
             the same dialog now holds the sentence shown under the module on
             the course page. */}
-        <RowMenu label={`More for ${module.title}`}>
+        <RowMenu label={words.module.more(module.title)}>
           {(close) => (
             <>
               <RowMenuItem
@@ -123,7 +129,7 @@ export function CourseModuleCard({
                   onRename();
                 }}
               >
-                Edit
+                {words.module.edit}
               </RowMenuItem>
               <RowMenuItem
                 danger
@@ -132,7 +138,7 @@ export function CourseModuleCard({
                   onDelete();
                 }}
               >
-                Delete module
+                {words.module.delete}
               </RowMenuItem>
             </>
           )}
@@ -145,7 +151,7 @@ export function CourseModuleCard({
           onDrop={onDropModule}
           className="m-0 border-t border-line px-4 py-5 text-center text-[13.5px] text-muted"
         >
-          No lessons yet.
+          {words.module.noLessons}
         </p>
       ) : (
         module.lessons.map((lesson, index) => (
@@ -182,7 +188,7 @@ export function CourseModuleCard({
           type="button"
           onClick={onAddLesson}
           disabled={settling}
-          className="flex h-12 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-4 text-left text-[13.5px] font-semibold text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex h-12 w-full cursor-pointer items-center gap-2 border-0 bg-transparent px-4 text-start text-[13.5px] font-semibold text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
         >
           <svg
             width="16"
@@ -196,7 +202,7 @@ export function CourseModuleCard({
           >
             <path d="M10 4.5v11M4.5 10h11" />
           </svg>
-          Add lesson
+          {words.addLesson}
         </button>
       </div>
     </section>

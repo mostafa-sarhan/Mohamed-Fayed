@@ -293,6 +293,38 @@ describe("the course page's states", () => {
     await screen.findByText("Start with your first module");
   });
 
+  /**
+   * An answer that arrives without its lists.
+   *
+   * The type says `modules` is always there and the server always sends it,
+   * so this is about the answer that did not come from the server as it
+   * stands: a proxy that trimmed it, a deployment half rolled out, a cached
+   * body from an older shape. The page used to read `course.modules.some`
+   * before it drew anything, so a missing list was a blank screen and a
+   * thrown `undefined` rather than the empty state it already has.
+   */
+  it("draws the empty state when the course arrives without its modules", async () => {
+    serve(base(() => json(200, { ...COURSE, moduleCount: 0, lessonCount: 0, modules: undefined })));
+
+    renderAdmin();
+    await screen.findByText("Start with your first module");
+  });
+
+  it("draws a module that arrives without its lessons", async () => {
+    serve(
+      base(() =>
+        json(200, {
+          ...COURSE,
+          lessonCount: 0,
+          modules: [{ id: "mod_1", title: "Foundations", description: null, position: 0 }],
+        }),
+      ),
+    );
+
+    renderAdmin();
+    await screen.findByText("No lessons yet.");
+  });
+
   it("says a module has no lessons yet", async () => {
     serve(
       base(() =>

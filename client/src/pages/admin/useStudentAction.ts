@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { describeAccountError } from "../../features/admin/account-errors";
+import { useI18n } from "../../i18n/useI18n";
+import type { Dictionary } from "../../i18n/types";
 import { ApiError } from "../../lib/http";
 import type { StudentDetail } from "../../features/admin/students.api";
 
@@ -11,13 +13,25 @@ import type { StudentDetail } from "../../features/admin/students.api";
  * already happened, or can no longer happen, and the honest answer is to say
  * so plainly and show them the student as they now are.
  */
-const CLASHES: Record<string, (name: string) => string> = {
-  ALREADY_ENROLLED: (name) => `${name} already has access.`,
-  NOT_ENROLLED: (name) => `${name} does not have access.`,
-  STUDENT_SUSPENDED: (name) => `${name} is suspended, so access cannot be given yet.`,
-  DEVICE_NOT_FOUND: () => "That device was already signed out.",
-  STUDENT_NOT_FOUND: (name) => `${name} is no longer there.`,
-};
+function clashFor(
+  code: string,
+  words: Dictionary["admin"]["students"]["clashes"],
+): ((name: string) => string) | undefined {
+  switch (code) {
+    case "ALREADY_ENROLLED":
+      return words.alreadyEnrolled;
+    case "NOT_ENROLLED":
+      return words.notEnrolled;
+    case "STUDENT_SUSPENDED":
+      return words.suspended;
+    case "DEVICE_NOT_FOUND":
+      return () => words.deviceGone;
+    case "STUDENT_NOT_FOUND":
+      return words.gone;
+    default:
+      return undefined;
+  }
+}
 
 export type StudentActionState = {
   pending: boolean;
@@ -41,6 +55,8 @@ export function useStudentAction(options: {
   onDone: (updated: StudentDetail, said: string) => void;
   onClash: (said: string) => void;
 }): StudentActionState {
+  const { t } = useI18n();
+
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -59,10 +75,15 @@ export function useStudentAction(options: {
       options.onDone(updated, typeof said === "function" ? said(updated) : said);
     } catch (thrown) {
       const clash =
-        thrown instanceof ApiError ? CLASHES[thrown.code] : undefined;
+        thrown instanceof ApiError
+          ? clashFor(thrown.code, t.admin.students.clashes)
+          : undefined;
 
       if (clash) options.onClash(clash(options.studentName));
-      else setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+      else
+        setProblem(
+          describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic,
+        );
     } finally {
       inFlight.current = false;
       setPending(false);

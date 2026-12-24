@@ -7,6 +7,10 @@
  * decimal point and padding the fraction is exact for every input, because no
  * arithmetic happens at all.
  */
+import type { Dictionary } from "../../i18n/types";
+
+/** The wording, in whichever language the page is being read in. */
+type MoneyWords = Dictionary["admin"]["common"];
 
 /** What was wrong with it, for the field to say. */
 export type MoneyProblem = "empty" | "shape" | "zero" | "huge";
@@ -52,15 +56,30 @@ function foldDigits(input: string): string {
   });
 }
 
-/** Piastres as "EGP 2,500" or "EGP 2,500.50" — exact, never a division. */
-export function formatEgp(piastres: number, currency = "EGP"): string {
-  const sign = piastres < 0 ? "-" : "";
+/**
+ * Piastres as "2,500" or "2,500.50" — exact, never a division.
+ *
+ * Grouped as `en` in both languages, deliberately. The design writes "4,000
+ * جنيه" with a comma and Western digits, and `ar-EG` would give neither:
+ * its own thousands separator is U+066C and its default digits are
+ * Arabic-Indic. Prices are read off a bank app and typed back into one, so
+ * they are the same digits whichever language the page is in.
+ */
+export function amountOf(piastres: number): string {
   const absolute = Math.abs(piastres);
   const pounds = Math.trunc(absolute / 100);
   const fraction = absolute % 100;
 
-  const grouped = pounds.toLocaleString(undefined, { useGrouping: true });
+  const grouped = pounds.toLocaleString("en", { useGrouping: true });
   const tail = fraction === 0 ? "" : `.${String(fraction).padStart(2, "0")}`;
 
-  return `${sign}${currency} ${grouped}${tail}`;
+  return `${grouped}${tail}`;
+}
+
+/** The amount with its currency: "EGP 2,500", or "2,500 جنيه" in Arabic. */
+export function formatEgp(piastres: number, words: MoneyWords, currency = "EGP"): string {
+  const sign = piastres < 0 ? "-" : "";
+  const named = currency === "EGP" ? words.egp : currency;
+
+  return `${sign}${words.money(amountOf(piastres), named)}`;
 }

@@ -1,4 +1,5 @@
 import { SubmitButton } from "../auth/SubmitButton";
+import { useI18n } from "../../i18n/useI18n";
 import { QrImage, SecretKeyLines } from "./AuthenticatorKey";
 import { Dialog } from "./Dialog";
 
@@ -23,13 +24,16 @@ export function QrSheet({
   secret: string;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.door.setup.authenticator;
+
   return (
     <Dialog
-      title="Scan from your other phone"
+      title={words.sheetTitle}
       onClose={onClose}
       footer={
         <SubmitButton type="button" pending={false} pendingLabel="" onClick={onClose}>
-          Done
+          {t.admin.common.done}
         </SubmitButton>
       }
     >
@@ -37,7 +41,7 @@ export function QrSheet({
         <QrImage src={qrDataUrl} size={240} />
       </div>
 
-      <p className="mt-5 text-center text-[13px] text-muted">Or type this key into the app</p>
+      <p className="mt-5 text-center text-[13px] text-muted">{words.sheetKeyLead}</p>
       <div className="mt-1.5">
         <SecretKeyLines secret={secret} />
       </div>

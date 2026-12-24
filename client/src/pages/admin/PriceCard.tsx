@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { formatEgp } from "../../features/admin/money";
 import { getPricing, putPricing, type Offer } from "../../features/admin/pricing.api";
 import { describeAccountError } from "../../features/admin/account-errors";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * The price, and the launch offer.
@@ -11,6 +12,10 @@ import { describeAccountError } from "../../features/admin/account-errors";
  * anywhere that could disagree with this one.
  */
 export function PriceCard() {
+  const { t, locale } = useI18n();
+  const words = t.admin.settings.price;
+  const numbers = new Intl.NumberFormat(locale);
+
   const [offer, setOffer] = useState<Offer | null>(null);
   const [price, setPrice] = useState("");
   const [offerPrice, setOfferPrice] = useState("");
@@ -34,14 +39,17 @@ export function PriceCard() {
         setOfferPrice(answer.offerIsRunning ? poundsOf(answer.priceCents) : "");
         setSeats(answer.seatsTotal === null ? "" : String(answer.seatsTotal));
       } catch (thrown) {
-        if (alive) setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+        if (alive)
+          setProblem(
+            describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic,
+          );
       }
     })();
 
     return () => {
       alive = false;
     };
-  }, []);
+  }, [t.admin.errors]);
 
   async function save(): Promise<void> {
     setProblem(null);
@@ -49,7 +57,7 @@ export function PriceCard() {
 
     const pricePounds = Number(price.trim());
     if (!Number.isInteger(pricePounds) || pricePounds < 1) {
-      setProblem("The full price is a whole number of pounds.");
+      setProblem(words.badPrice);
       return;
     }
 
@@ -61,15 +69,15 @@ export function PriceCard() {
       offerSeats = Number(seats.trim());
 
       if (!Number.isInteger(offerPricePounds) || offerPricePounds < 1) {
-        setProblem("The offer price is a whole number of pounds.");
+        setProblem(words.badOfferPrice);
         return;
       }
       if (offerPricePounds >= pricePounds) {
-        setProblem("The offer price has to be lower than the full price.");
+        setProblem(words.offerTooHigh);
         return;
       }
       if (!Number.isInteger(offerSeats) || offerSeats < 1) {
-        setProblem("An offer covers at least one place.");
+        setProblem(words.badSeats);
         return;
       }
     }
@@ -80,7 +88,7 @@ export function PriceCard() {
       setOffer(answer);
       setSaved(true);
     } catch (thrown) {
-      setProblem(describeAccountError(thrown).message ?? "That didn’t save. Try again.");
+      setProblem(describeAccountError(thrown, t.admin.errors).message ?? t.admin.settings.failed);
     } finally {
       setSaving(false);
     }
@@ -88,16 +96,14 @@ export function PriceCard() {
 
   return (
     <section className="rounded-2xl border border-line bg-surface p-5">
-      <h2 className="m-0 text-[17px] font-semibold text-ink">Price and launch offer</h2>
-      <p className="mt-1.5 max-w-[62ch] text-[14px] text-muted">
-        One place for the price. The site, the payment page and the coupons all read it from here.
-      </p>
+      <h2 className="m-0 text-[17px] font-semibold text-ink">{words.title}</h2>
+      <p className="mt-1.5 max-w-[62ch] text-[14px] text-muted">{words.description}</p>
 
       <div className="mt-5 grid gap-4">
         <Field
           id="full-price"
-          label="Full price"
-          suffix="EGP"
+          label={words.fullPrice}
+          suffix={words.egp}
           value={price}
           onChange={setPrice}
           disabled={offer === null}
@@ -105,17 +111,15 @@ export function PriceCard() {
 
         <div className="flex items-start justify-between gap-4 rounded-xl bg-chip p-4">
           <div>
-            <p className="m-0 text-[14px] font-semibold text-ink">Launch offer</p>
-            <p className="mt-0.5 text-[13px] text-muted">
-              Shows the green strip and the lower price.
-            </p>
+            <p className="m-0 text-[14px] font-semibold text-ink">{words.offer}</p>
+            <p className="mt-0.5 text-[13px] text-muted">{words.offerHint}</p>
           </div>
 
           <button
             type="button"
             role="switch"
             aria-checked={offerIsOn}
-            aria-label="Launch offer"
+            aria-label={words.offer}
             disabled={offer === null}
             onClick={() => setOfferIsOn((on) => !on)}
             className={`relative inline-flex h-6 w-11 flex-none items-center rounded-full transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 ${
@@ -135,15 +139,15 @@ export function PriceCard() {
           <div className="grid gap-4 nav:grid-cols-2">
             <Field
               id="offer-price"
-              label="Offer price"
-              suffix="EGP"
+              label={words.offerPrice}
+              suffix={words.egp}
               value={offerPrice}
               onChange={setOfferPrice}
             />
             <Field
               id="offer-seats"
-              label="For the first"
-              suffix="students"
+              label={words.forTheFirst}
+              suffix={words.studentsSuffix}
               value={seats}
               onChange={setSeats}
             />
@@ -160,15 +164,14 @@ export function PriceCard() {
           {offer === null
             ? "\u00A0"
             : offer.offerIsRunning
-              ? `Students pay ${formatEgp(offer.priceCents, offer.currency)} — ${String(
-                  offer.seatsLeft ?? 0,
-                )} of ${String(offer.seatsTotal ?? 0)} places left.`
+              ? words.running(
+                  formatEgp(offer.priceCents, t.admin.common, offer.currency),
+                  numbers.format(offer.seatsLeft ?? 0),
+                  numbers.format(offer.seatsTotal ?? 0),
+                )
               : offer.seatsTotal === null
-                ? `Students pay ${formatEgp(offer.priceCents, offer.currency)}.`
-                : `The places are gone, so students pay ${formatEgp(
-                    offer.priceCents,
-                    offer.currency,
-                  )} again.`}
+                ? words.plain(formatEgp(offer.priceCents, t.admin.common, offer.currency))
+                : words.soldOut(formatEgp(offer.priceCents, t.admin.common, offer.currency))}
         </p>
 
         {problem === null ? null : (
@@ -184,12 +187,12 @@ export function PriceCard() {
             onClick={() => void save()}
             className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[13px] font-semibold text-bg transition-opacity duration-200 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
           >
-            {saving ? "Saving…" : "Save"}
+            {saving ? t.admin.common.saving : t.admin.common.save}
           </button>
 
           {/* Announced, not just coloured: the owner may not be looking here. */}
           <p role="status" className="m-0 min-h-5 text-[13px] text-ok">
-            {saved && !saving ? "Saved." : "\u00A0"}
+            {saved && !saving ? t.admin.settings.saved : "\u00A0"}
           </p>
         </div>
       </div>
@@ -222,7 +225,10 @@ function Field({
       <span className="flex items-baseline gap-2 text-[13px] font-semibold text-ink">
         {label} <em className="not-italic font-normal text-muted">{suffix}</em>
       </span>
+      {/* A number input is always Latin digits, which is what a price is in
+          both languages. */}
       <input
+        dir="ltr"
         id={id}
         type="number"
         min={1}

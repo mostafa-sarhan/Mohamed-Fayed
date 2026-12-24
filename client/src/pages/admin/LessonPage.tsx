@@ -17,6 +17,7 @@ import {
 import { describeUploadFailure, uploadLessonFile } from "../../features/admin/upload";
 import { getVideo, removeVideo, type VideoState } from "../../features/admin/video.api";
 import { useUnsavedChanges } from "../../features/admin/useUnsavedChanges";
+import { useI18n } from "../../i18n/useI18n";
 import { DeleteLessonDialog, RemoveVideoDialog } from "./CourseDialogs";
 import { LessonFilesCard } from "./LessonFilesCard";
 import { LessonVideoCard } from "./LessonVideoCard";
@@ -39,6 +40,10 @@ const DESCRIPTION_MAX = 2000;
  * save on their own, and show the saved value.
  */
 export function LessonPage() {
+  const { t, locale } = useI18n();
+  const words = t.admin.lesson;
+  const numbers = new Intl.NumberFormat(locale);
+
   const { lessonId = "" } = useParams();
   const navigate = useNavigate();
 
@@ -117,9 +122,12 @@ export function LessonPage() {
        * 401 that survives a refresh, and why this branch is safe.
        */
       if (isApiCode(thrown, "LESSON_NOT_FOUND") || isApiCode(thrown, "NO_COURSE")) setMissing(true);
-      else setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+      else
+        setProblem(
+          describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic,
+        );
     }
-  }, [adopt, lessonId]);
+  }, [adopt, lessonId, t.admin.errors]);
 
   useEffect(() => {
     void load();
@@ -189,7 +197,7 @@ export function LessonPage() {
 
     const trimmed = title.trim();
     if (trimmed.length === 0) {
-      setFieldFailure("A lesson needs a title.");
+      setFieldFailure(words.needsTitle);
       return;
     }
 
@@ -206,14 +214,14 @@ export function LessonPage() {
       if (!mounted.current) return;
       adopt(answer);
       // After the server has answered, and not a moment before.
-      setSaid("Saved.");
+      setSaid(words.saved);
     } catch (thrown) {
       if (!mounted.current) return;
-      setNotice(describeAccountError(thrown).message ?? "That didn’t save.");
+      setNotice(describeAccountError(thrown, t.admin.errors).message ?? words.notSaved);
     } finally {
       if (mounted.current) setSaving(false);
     }
-  }, [adopt, description, lesson, moduleId, saving, title]);
+  }, [adopt, description, lesson, moduleId, saving, t.admin.errors, title, words]);
 
   const flip = useCallback(
     async (which: "published" | "preview", next: boolean): Promise<void> => {
@@ -233,22 +241,22 @@ export function LessonPage() {
         setSaid(
           which === "published"
             ? next
-              ? "Published."
-              : "Hidden from students."
+              ? words.isPublished
+              : words.isHidden
             : next
-              ? "Free preview on."
-              : "Free preview off.",
+              ? words.previewOn
+              : words.previewOff,
         );
       } catch (thrown) {
         if (!mounted.current) return;
         setNotice(
-          describeAccountError(thrown).message ?? "That didn’t save, so the switch is as it was.",
+          describeAccountError(thrown, t.admin.errors).message ?? words.notSavedSwitch,
         );
       } finally {
         if (mounted.current) setSavingSwitch(null);
       }
     },
-    [lesson],
+    [lesson, t.admin.errors, words],
   );
 
   /* -- files ------------------------------------------------------------- */
@@ -270,11 +278,13 @@ export function LessonPage() {
         .then((answer) => {
           if (!mounted.current) return;
           setLesson(answer);
-          setSaid(`${file.name} added.`);
+          setSaid(words.files.added(file.name));
         })
         .catch((thrown: unknown) => {
           if (!mounted.current) return;
-          setUploadFailure(describeUploadFailure(thrown, file.name));
+          setUploadFailure(
+            describeUploadFailure(thrown, file.name, words.files.failures, locale),
+          );
         })
         .finally(() => {
           if (!mounted.current) return;
@@ -283,7 +293,7 @@ export function LessonPage() {
           setProgress(0);
         });
     },
-    [lesson],
+    [lesson, locale, words.files],
   );
 
   const removeFile = useCallback(
@@ -292,13 +302,15 @@ export function LessonPage() {
       setUploadFailure(null);
       try {
         setLesson(await deleteFile(lesson.id, file.id));
-        setSaid(`${file.title} removed.`);
+        setSaid(words.files.removed(file.title));
       } catch (thrown) {
         if (!mounted.current) return;
-        setUploadFailure(describeAccountError(thrown).message ?? "That file wasn’t removed.");
+        setUploadFailure(
+          describeAccountError(thrown, t.admin.errors).message ?? words.files.notRemoved,
+        );
       }
     },
-    [lesson],
+    [lesson, t.admin.errors, words.files],
   );
 
   /* -- deleting ---------------------------------------------------------- */
@@ -315,10 +327,12 @@ export function LessonPage() {
       void navigate("/admin/course", { replace: true });
     } catch (thrown) {
       if (!mounted.current) return;
-      setDeleteFailure(describeAccountError(thrown).message ?? "That didn’t work.");
+      setDeleteFailure(
+        describeAccountError(thrown, t.admin.errors).message ?? words.didntWork,
+      );
       setDeleting(false);
     }
-  }, [lesson, navigate]);
+  }, [lesson, navigate, t.admin.errors, words.didntWork]);
 
   /* -- the states -------------------------------------------------------- */
 
@@ -331,11 +345,10 @@ export function LessonPage() {
           tabIndex={-1}
           className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
         >
-          Lesson not found
+          {words.notFound}
         </h1>
         <p className="mt-3 max-w-[52ch] text-[14px] leading-relaxed text-muted">
-          There is no lesson with that address. It may have been deleted, or the link may be out of
-          date.
+          {words.notFoundBody}
         </p>
       </div>
     );
@@ -350,7 +363,7 @@ export function LessonPage() {
           tabIndex={-1}
           className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
         >
-          Lesson
+          {words.heading}
         </h1>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p role="alert" className="m-0 flex-1 text-[14px] text-danger">
@@ -364,7 +377,7 @@ export function LessonPage() {
             }}
             className="h-11 cursor-pointer rounded-full border-0 bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line nav:h-[34px]"
           >
-            Try again
+            {t.admin.common.tryAgain}
           </button>
         </div>
       </div>
@@ -380,11 +393,11 @@ export function LessonPage() {
           tabIndex={-1}
           className="m-0 mt-4 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
         >
-          Lesson
+          {words.heading}
         </h1>
         <p className="mt-4 flex items-center gap-2.5 text-[14px] text-muted">
           <Spinner className="h-4 w-4" />
-          Loading…
+          {words.loading}
         </p>
       </div>
     );
@@ -405,13 +418,17 @@ export function LessonPage() {
           <h1
             ref={heading}
             tabIndex={-1}
-            className="m-0 text-[30px] font-medium leading-[1.05] tracking-[-0.045em] text-ink focus:outline-none"
+            dir="auto"
+            className="m-0 text-start text-[30px] font-medium leading-[1.05] tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
           >
             {lesson.title}
           </h1>
-          <p className="m-0 mt-2 text-[14px] text-muted">
-            Module {String(lesson.moduleNumber)} · {lesson.moduleTitle} · lesson{" "}
-            {String(lesson.lessonNumber)}
+          <p dir="auto" className="m-0 mt-2 text-start text-[14px] text-muted">
+            {words.where(
+              numbers.format(lesson.moduleNumber),
+              lesson.moduleTitle,
+              numbers.format(lesson.lessonNumber),
+            )}
           </p>
         </div>
 
@@ -425,7 +442,7 @@ export function LessonPage() {
             }}
             className="h-[38px] cursor-pointer rounded-full border-0 bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Delete lesson
+            {words.deleteLesson}
           </button>
 
           <button
@@ -434,7 +451,7 @@ export function LessonPage() {
             disabled={busy || !dirty}
             className="h-[38px] cursor-pointer rounded-full border-0 bg-accent px-4 text-[13px] font-semibold text-on-accent transition-colors duration-200 hover:bg-accent-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Save changes"}
+            {saving ? t.admin.common.saving : words.saveChanges}
           </button>
         </div>
       </div>
@@ -460,7 +477,7 @@ export function LessonPage() {
         >
           <TextField
             id="lesson-title"
-            label="Title"
+            label={words.title}
             maxLength={TITLE_MAX}
             value={title}
             onChange={(event) => setTitle(event.target.value)}
@@ -472,10 +489,11 @@ export function LessonPage() {
               htmlFor="lesson-description"
               className="mb-2 block text-[13.5px] font-medium text-ink"
             >
-              What the student will learn{" "}
-              <span className="font-normal text-muted">(optional)</span>
+              {words.description}{" "}
+              <span className="font-normal text-muted">{words.optional}</span>
             </label>
             <textarea
+              dir="auto"
               id="lesson-description"
               rows={4}
               maxLength={DESCRIPTION_MAX}
@@ -488,7 +506,7 @@ export function LessonPage() {
           {lesson.modules.length > 1 ? (
             <div>
               <label htmlFor="lesson-module" className="mb-2 block text-[13.5px] font-medium text-ink">
-                Module
+                {words.module}
               </label>
               <select
                 id="lesson-module"
@@ -502,15 +520,14 @@ export function LessonPage() {
                   </option>
                 ))}
               </select>
-              <p className="m-0 mt-2 text-[13px] text-muted">
-                Moving it puts it at the end of that module.
-              </p>
+              <p className="m-0 mt-2 text-[13px] text-muted">{words.movingIt}</p>
             </div>
           ) : null}
 
           <SwitchRow
-            title="Published"
-            note="Students can see this lesson once its video is ready."
+            id="lesson-published"
+            title={words.published}
+            note={words.publishedNote}
             checked={lesson.isPublished}
             saving={savingSwitch === "published"}
             disabled={saving || deleting}
@@ -518,8 +535,9 @@ export function LessonPage() {
           />
 
           <SwitchRow
-            title="Free preview"
-            note="Anyone can watch this lesson before paying."
+            id="lesson-preview"
+            title={words.freePreview}
+            note={words.freePreviewNote}
             checked={lesson.isPreview}
             saving={savingSwitch === "preview"}
             disabled={saving || deleting}
@@ -543,7 +561,7 @@ export function LessonPage() {
                 <path d="M10 6.2v4.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                 <circle cx="10" cy="13.6" r="1" fill="currentColor" />
               </svg>
-              <span>{HIDDEN_REASON[lesson.hiddenReason]}</span>
+              <span>{words.hidden[lesson.hiddenReason]}</span>
             </p>
           )}
         </form>
@@ -590,10 +608,12 @@ export function LessonPage() {
                 setRemoveVideoOpen(false);
                 await loadVideo();
                 await load();
-                setSaid("The video has been removed.");
+                setSaid(words.video.removed);
               })
               .catch((thrown: unknown) => {
-                setNotice(describeAccountError(thrown).message ?? "That didn’t work.");
+                setNotice(
+                  describeAccountError(thrown, t.admin.errors).message ?? words.didntWork,
+                );
               })
               .finally(() => {
                 setRemovingVideo(false);
@@ -616,11 +636,13 @@ export function LessonPage() {
 
       {blocker.state === "blocked" ? (
         <Dialog
-          title={uploading === null ? "Leave without saving?" : "Leave while a file is uploading?"}
+          title={uploading === null ? words.leave.unsavedTitle : words.leave.uploadingTitle}
           onClose={() => blocker.reset?.()}
           footer={
             <>
-              <DialogSecondary onClick={() => blocker.reset?.()}>Stay here</DialogSecondary>
+              <DialogSecondary onClick={() => blocker.reset?.()}>
+                {words.leave.stay}
+              </DialogSecondary>
               <DialogPrimary
                 tone="danger"
                 onClick={() => {
@@ -628,15 +650,15 @@ export function LessonPage() {
                   blocker.proceed?.();
                 }}
               >
-                Leave
+                {words.leave.go}
               </DialogPrimary>
             </>
           }
         >
           <p className="m-0 text-[14px] leading-relaxed text-muted">
             {uploading === null
-              ? "This lesson has changes that haven’t been saved. Leaving now loses them."
-              : `${uploading} hasn’t finished uploading. Leaving now cancels it, and nothing is saved.`}
+              ? words.leave.unsavedBody
+              : words.leave.uploadingBody(uploading)}
           </p>
         </Dialog>
       ) : null}
@@ -670,13 +692,8 @@ const EMPTY_VIDEO: VideoState = {
   upload: null,
 };
 
-const HIDDEN_REASON: Record<"unpublished" | "no_video" | "video_not_ready", string> = {
-  unpublished: "Students can’t see this lesson because it isn’t published.",
-  no_video: "Students can’t see this lesson yet: it has no video. Publishing it now is fine — it appears as soon as the video is ready.",
-  video_not_ready: "Students can’t see this lesson yet: its video is still being processed.",
-};
-
 function SwitchRow({
+  id,
   title,
   note,
   checked,
@@ -684,6 +701,14 @@ function SwitchRow({
   disabled,
   onChange,
 }: {
+  /**
+   * The row's own id, for the note a screen reader reads with the switch.
+   *
+   * Given rather than derived from the title: the title is a translated
+   * sentence, and an `id` built out of one is neither stable across
+   * languages nor, in Arabic, made of characters an id should carry.
+   */
+  id: string;
   title: string;
   note: string;
   checked: boolean;
@@ -691,7 +716,7 @@ function SwitchRow({
   disabled: boolean;
   onChange: (next: boolean) => void;
 }) {
-  const noteId = `${title.toLowerCase().replaceAll(" ", "-")}-note`;
+  const noteId = `${id}-note`;
 
   return (
     <div className="flex items-center justify-between gap-4 rounded-[14px] bg-canvas px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]">
@@ -714,15 +739,18 @@ function SwitchRow({
 }
 
 function BackLink() {
+  const { t } = useI18n();
+
   return (
     <Link
       to="/admin/course"
       // Named, because the sidebar has a "Course" link too and "Course" on
-      // its own does not say that this one goes back.
-      aria-label="Back to the course"
+      // its own does not say that this one goes back. The arrow is part of
+      // the label, because it points the other way in Arabic.
+      aria-label={t.admin.lesson.backLabel}
       className="inline-flex items-center gap-1.5 rounded-[6px] text-[13px] font-medium text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
-      <span aria-hidden="true">←</span> Course
+      {t.admin.lesson.back}
     </Link>
   );
 }

@@ -18,6 +18,21 @@ import type { course } from "./en/course";
 import type { learn } from "./en/learn";
 import type { policies } from "./en/policies";
 import type { notFound } from "./en/notFound";
+import type { admin } from "./en/admin";
+import type { common as adminCommon } from "./en/admin/common";
+import type { nav as adminNav } from "./en/admin/nav";
+import type { door as adminDoor } from "./en/admin/door";
+import type { errors as adminErrors } from "./en/admin/errors";
+import type { account as adminAccount } from "./en/admin/account";
+import type { time as adminTime } from "./en/admin/time";
+import type { students as adminStudents } from "./en/admin/students";
+import type { coupons as adminCoupons } from "./en/admin/coupons";
+import type { settings as adminSettings } from "./en/admin/settings";
+import type { course as adminCourse } from "./en/admin/course";
+import type { lesson as adminLesson } from "./en/admin/lesson";
+import type { home as adminHome } from "./en/admin/home";
+import type { overview as adminOverview } from "./en/admin/overview";
+import type { payments as adminPayments } from "./en/admin/payments";
 
 export type CommonDict = typeof common;
 export type NavDict = typeof nav;
@@ -29,6 +44,26 @@ export type LearnDict = typeof learn;
 export type PoliciesDict = typeof policies;
 export type NotFoundDict = typeof notFound;
 
+/**
+ * The dashboard's own, one type per file so each Arabic file can close with
+ * `satisfies` the matching one and fail at the file that is wrong.
+ */
+export type AdminDict = typeof admin;
+export type AdminCommonDict = typeof adminCommon;
+export type AdminNavDict = typeof adminNav;
+export type AdminDoorDict = typeof adminDoor;
+export type AdminErrorsDict = typeof adminErrors;
+export type AdminAccountDict = typeof adminAccount;
+export type AdminTimeDict = typeof adminTime;
+export type AdminStudentsDict = typeof adminStudents;
+export type AdminCouponsDict = typeof adminCoupons;
+export type AdminSettingsDict = typeof adminSettings;
+export type AdminCourseDict = typeof adminCourse;
+export type AdminLessonDict = typeof adminLesson;
+export type AdminHomeDict = typeof adminHome;
+export type AdminOverviewDict = typeof adminOverview;
+export type AdminPaymentsDict = typeof adminPayments;
+
 export type Dictionary = {
   common: CommonDict;
   nav: NavDict;
@@ -39,4 +74,5 @@ export type Dictionary = {
   learn: LearnDict;
   policies: PoliciesDict;
   notFound: NotFoundDict;
+  admin: AdminDict;
 };

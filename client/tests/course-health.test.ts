@@ -3,6 +3,7 @@ import { whatIsWrong } from "../src/features/admin/course-health";
 import type { CourseOverview } from "../src/features/admin/course.api";
 import type { Offer } from "../src/features/admin/pricing.api";
 import type { SavedSettings } from "../src/features/home/site.api";
+import { en } from "../src/i18n/en";
 
 /**
  * What the dashboard tells the owner about his own course page.
@@ -11,7 +12,21 @@ import type { SavedSettings } from "../src/features/home/site.api";
  * every one of them is a question he asked out loud after opening the page on
  * his own database and finding it empty: where are my lessons, where are the
  * free films, why can nobody pay.
+ *
+ * The rules are handed their wording, so these read it out of the English
+ * dictionary: the sentences asserted below are the ones a reader sees, and a
+ * sentence rewritten there without a thought for the rule it belongs to
+ * fails here.
  */
+
+const WORDS = en.admin.course.health;
+
+/** The rules, with the English wording, which is what is asserted below. */
+const wrongWith = (
+  course: CourseOverview,
+  offer: Offer | null,
+  settings: SavedSettings | null,
+) => whatIsWrong(course, offer, settings, WORDS);
 
 function lesson(
   id: string,
@@ -76,11 +91,11 @@ describe("what the dashboard tells the owner", () => {
         },
       ],
     });
-    expect(whatIsWrong(ok, OFFER, SETTINGS)).toEqual([]);
+    expect(wrongWith(ok, OFFER, SETTINGS)).toEqual([]);
   });
 
   it("explains an unpublished course, and points at the switch", () => {
-    const notes = whatIsWrong(course({ isPublished: false }), OFFER, SETTINGS);
+    const notes = wrongWith(course({ isPublished: false }), OFFER, SETTINGS);
 
     expect(keys(notes)).toContain("unpublished");
     expect(notes[0]?.sees).toBe("Nobody sees any lessons.");
@@ -99,7 +114,7 @@ describe("what the dashboard tells the owner", () => {
         },
       ],
     });
-    const notes = whatIsWrong(hidden, OFFER, SETTINGS);
+    const notes = wrongWith(hidden, OFFER, SETTINGS);
 
     expect(keys(notes)).toContain("no-visible-lessons");
     // Straight to the lesson that is holding it up, named.
@@ -110,11 +125,11 @@ describe("what the dashboard tells the owner", () => {
     const bare = course({
       modules: [{ id: "m1", title: "One", description: null, position: 0, lessons: [] }],
     });
-    expect(whatIsWrong(bare, OFFER, SETTINGS)[0]?.why).toContain("no lessons yet");
+    expect(wrongWith(bare, OFFER, SETTINGS)[0]?.why).toContain("no lessons yet");
   });
 
   it("explains that nothing is free to watch, and offers a lesson to make free", () => {
-    const notes = whatIsWrong(course(), OFFER, SETTINGS);
+    const notes = wrongWith(course(), OFFER, SETTINGS);
 
     expect(keys(notes)).toContain("no-free");
     const free = notes.find((note) => note.key === "no-free");
@@ -123,12 +138,12 @@ describe("what the dashboard tells the owner", () => {
   });
 
   it("does not claim the lessons are hidden when they are simply not free", () => {
-    const notes = whatIsWrong(course(), OFFER, SETTINGS);
+    const notes = wrongWith(course(), OFFER, SETTINGS);
     expect(keys(notes)).not.toContain("no-visible-lessons");
   });
 
   it("explains an unset price and a closed enrolment separately", () => {
-    const notes = whatIsWrong(
+    const notes = wrongWith(
       course(),
       { ...OFFER, priceCents: 0, isEnrollmentOpen: false },
       SETTINGS,
@@ -140,12 +155,12 @@ describe("what the dashboard tells the owner", () => {
   });
 
   it("says which half of the payment is missing", () => {
-    const noNumber = whatIsWrong(course(), OFFER, { ...SETTINGS, whatsappNumber: null });
+    const noNumber = wrongWith(course(), OFFER, { ...SETTINGS, whatsappNumber: null });
     expect(noNumber.find((note) => note.key === "no-way-to-pay")?.why).toContain(
       "no WhatsApp number",
     );
 
-    const cardOnly = whatIsWrong(course(), OFFER, {
+    const cardOnly = wrongWith(course(), OFFER, {
       ...SETTINGS,
       isInstapayOn: false,
       isCardPaymentOn: true,
@@ -154,7 +169,7 @@ describe("what the dashboard tells the owner", () => {
       "no card provider is connected",
     );
 
-    const neither = whatIsWrong(course(), OFFER, {
+    const neither = wrongWith(course(), OFFER, {
       ...SETTINGS,
       isInstapayOn: false,
       isCardPaymentOn: false,
@@ -167,7 +182,7 @@ describe("what the dashboard tells the owner", () => {
   it("does not nag about a way to pay when there is nothing to sell yet", () => {
     /* A course with no price has a price problem; telling him about the till
        as well is noise on top of the thing he has to fix first. */
-    const notes = whatIsWrong(course(), { ...OFFER, priceCents: 0 }, {
+    const notes = wrongWith(course(), { ...OFFER, priceCents: 0 }, {
       ...SETTINGS,
       isInstapayOn: false,
     });
@@ -175,7 +190,7 @@ describe("what the dashboard tells the owner", () => {
   });
 
   it("still says what it knows when the price could not be read", () => {
-    const notes = whatIsWrong(course({ isPublished: false }), null, null);
+    const notes = wrongWith(course({ isPublished: false }), null, null);
     expect(keys(notes)).toEqual(["unpublished"]);
   });
 });

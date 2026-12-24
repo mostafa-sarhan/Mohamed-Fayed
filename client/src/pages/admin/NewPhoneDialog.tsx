@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { QrImage, SecretKeyChip } from "../../components/admin/AuthenticatorKey";
-import { EXPIRED_QR_MESSAGE, ExpiredQrNotice } from "../../components/admin/ExpiredQrNotice";
+import { ExpiredQrNotice } from "../../components/admin/ExpiredQrNotice";
 import { CodeField } from "../../components/admin/CodeField";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { InfoNote } from "../../components/auth/InfoNote";
@@ -12,6 +12,7 @@ import {
 } from "../../features/admin/admin.api";
 import { MAX_PASSWORD_LENGTH } from "../../features/admin/password-rules";
 import { useAccountAction } from "../../features/admin/useAccountAction";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Moving the authenticator to a new phone.
@@ -37,6 +38,9 @@ export function NewPhoneDialog({
   onClose: () => void;
   onMoved: (revokedSessions: number) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.account.newPhone;
+
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [usingRecovery, setUsingRecovery] = useState(false);
@@ -88,25 +92,25 @@ export function NewPhoneDialog({
 
     return (
       <Dialog
-        title="Scan with your new phone"
+        title={words.scanTitle}
         onClose={onClose}
         footer={
           <>
-            <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+            <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
             <DialogPrimary
               form="new-phone-confirm"
               pending={confirm.pending}
-              pendingLabel="Checking…"
+              pendingLabel={t.admin.door.login.checking}
               disabled={newCode.length < 6}
             >
-              Finish
+              {words.finish}
             </DialogPrimary>
           </>
         }
       >
         {rescan ? (
           <div className="mb-5">
-            <ExpiredQrNotice>{EXPIRED_QR_MESSAGE}</ExpiredQrNotice>
+            <ExpiredQrNotice>{t.admin.door.setup.authenticator.expiredQr}</ExpiredQrNotice>
           </div>
         ) : null}
 
@@ -114,9 +118,7 @@ export function NewPhoneDialog({
           <QrImage src={enrolment.qrDataUrl} />
         </div>
 
-        <p className="mt-4 text-[13px] text-muted">
-          Can&rsquo;t scan? Enter this key in the app instead:
-        </p>
+        <p className="mt-4 text-[13px] text-muted">{words.cantScan}</p>
         <div className="mt-2">
           <SecretKeyChip secret={enrolment.secret} />
         </div>
@@ -125,7 +127,7 @@ export function NewPhoneDialog({
           <CodeField
             id="new-phone-code"
             ref={newCodeField}
-            label="Code from the new app"
+            label={words.newCode}
             value={newCode}
             onChange={setNewCode}
             onComplete={() => {
@@ -141,11 +143,7 @@ export function NewPhoneDialog({
             recovery={null}
           />
 
-          <InfoNote flush>
-            Your old phone keeps working until you finish. When you do, it stops working and every
-            other signed-in device is signed out &mdash; in case the old phone is the one you
-            lost. Your recovery codes don&rsquo;t change.
-          </InfoNote>
+          <InfoNote flush>{words.confirmNote}</InfoNote>
         </form>
       </Dialog>
     );
@@ -168,19 +166,19 @@ export function NewPhoneDialog({
 
   return (
     <Dialog
-      title="Move to a new phone"
+      title={words.startTitle}
       onClose={onClose}
       initialFocus={passwordField}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             form="new-phone-start"
             pending={start.pending}
-            pendingLabel="Checking…"
+            pendingLabel={t.admin.door.login.checking}
             disabled={!ready}
           >
-            Continue
+            {t.admin.door.login.continue}
           </DialogPrimary>
         </>
       }
@@ -189,7 +187,7 @@ export function NewPhoneDialog({
         <PasswordField
           id="new-phone-password"
           ref={passwordField}
-          label="Your password"
+          label={words.password}
           autoComplete="current-password"
           maxLength={MAX_PASSWORD_LENGTH}
           value={password}
@@ -200,7 +198,7 @@ export function NewPhoneDialog({
         <CodeField
           id="new-phone-old-code"
           ref={codeField}
-          label="Code from your current app"
+          label={words.code}
           value={code}
           onChange={setCode}
           error={start.failure?.message ?? null}
@@ -214,10 +212,7 @@ export function NewPhoneDialog({
           }}
         />
 
-        <InfoNote flush>
-          Your old phone keeps working until the new one is set up. Your recovery codes
-          don&rsquo;t change.
-        </InfoNote>
+        <InfoNote flush>{words.startNote}</InfoNote>
       </form>
     </Dialog>
   );

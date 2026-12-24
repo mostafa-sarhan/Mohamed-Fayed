@@ -67,7 +67,18 @@ function useSettings(): SavedSettings | null {
 
     void (async () => {
       try {
-        setSettings((await getSite(controller.signal)).settings);
+        const answer = await getSite(controller.signal);
+        /*
+         * An answer with no settings in it is nothing to show.
+         *
+         * The type says they are always there, and the server sends them —
+         * but an answer that arrives without them used to be stored as
+         * `undefined`, which is neither the null this reads as "not known
+         * yet" nor an object the readers below can ask anything of, and
+         * `useSocialLinks` threw on the next line. The footer is on every
+         * page; it must come out empty rather than take the page with it.
+         */
+        setSettings(answer.settings ?? null);
       } catch {
         // Nothing is drawn, which is the honest answer to not knowing.
       }

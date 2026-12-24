@@ -30,11 +30,12 @@
       /*
        * Language, direction, theme and palette, all before the first paint.
        *
-       * Everything here is read from the address, which is why it can run this
-       * early: the language is the first segment of every public route, and
-       * /admin is its own area. Doing it in React instead would mean the first
-       * frame is drawn left-to-right in the wrong palette and then corrected,
-       * which is exactly the flash this avoids.
+       * Everything here is read from the address or from storage, which is why
+       * it can run this early: the language is the first segment of every
+       * public route, and /admin is its own area with its own remembered
+       * language. Doing it in React instead would mean the first frame is
+       * drawn in the wrong direction and the wrong palette and then
+       * corrected, which is exactly the flash this avoids.
        *
        * Keep in step with src/i18n/lang.ts, src/i18n/storage.ts,
        * src/features/theme/theme.ts and src/routes/paths.ts.
@@ -53,12 +54,13 @@
           }
         }
 
-        /* The dashboard is English and left to right, whatever the site is in.
-           Elsewhere: the language in the address, or the remembered one for
-           "/" and the old language-less addresses, which are about to be
-           redirected to exactly that language. */
+        /* The dashboard has no language in its address, so it remembers its
+           own, under its own key — see src/i18n/storage.ts. Elsewhere: the
+           language in the address, or the remembered one for "/" and the old
+           language-less addresses, which are about to be redirected to
+           exactly that language. Arabic is the default on both sides. */
         var lang = isAdmin
-          ? "en"
+          ? stored("admin-lang", "ar", "en") || "ar"
           : segment === "ar" || segment === "en"
             ? segment
             : stored("lang", "ar", "en") || "ar";
@@ -66,7 +68,7 @@
         var theme = stored("theme", "light", "dark") || "light";
 
         root.lang = lang;
-        root.dir = !isAdmin && lang === "ar" ? "rtl" : "ltr";
+        root.dir = lang === "ar" ? "rtl" : "ltr";
         root.dataset.theme = theme;
         root.dataset.area = isAdmin ? "admin" : "site";
 
@@ -77,11 +79,12 @@
         if (meta) meta.setAttribute("content", colour);
 
         /* The Arabic face is a quarter of a megabyte and no English page ever
-           draws a glyph from it, so it is fetched only where it is used. The
-           @font-face rule is declared for both — a browser downloads a face
+           draws a glyph from it, so it is fetched only where it is used — the
+           site in Arabic, and now the dashboard in Arabic too. The @font-face
+           rule is declared for both languages — a browser downloads a face
            only when something matches it — and this preload is what stops the
            Arabic one arriving a round trip late on the pages that do. */
-        if (!isAdmin && lang === "ar") {
+        if (lang === "ar") {
           var preload = document.createElement("link");
           preload.rel = "preload";
           preload.as = "font";

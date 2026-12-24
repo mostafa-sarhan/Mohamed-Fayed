@@ -6,7 +6,14 @@ import {
   type SavedSettings,
   type SettingsSave,
 } from "../../features/admin/site.api";
+import { useI18n } from "../../i18n/useI18n";
 
+/**
+ * The six accounts, in the order the footer draws them.
+ *
+ * Their names are names: Instagram is Instagram on an Arabic page, which is
+ * also how the design writes them, so they are not in the dictionaries.
+ */
 const PLATFORMS = [
   { key: "INSTAGRAM", label: "Instagram" },
   { key: "TIKTOK", label: "TikTok" },
@@ -16,11 +23,7 @@ const PLATFORMS = [
   { key: "LINKEDIN", label: "LinkedIn" },
 ] as const;
 
-const REPLY_TIMES = [
-  { key: "FEW_HOURS", label: "A few hours" },
-  { key: "WITHIN_24_HOURS", label: "Within 24 hours" },
-  { key: "", label: "Do not show a time" },
-] as const;
+const REPLY_TIMES = ["FEW_HOURS", "WITHIN_24_HOURS", ""] as const;
 
 /**
  * Where students reach the owner, how they pay, and whether they may join.
@@ -31,6 +34,9 @@ const REPLY_TIMES = [
  * change is a site that contradicts itself in public.
  */
 export function ContactCards() {
+  const { t } = useI18n();
+  const words = t.admin.settings;
+
   const [settings, setSettings] = useState<SavedSettings | null>(null);
   const [draft, setDraft] = useState<SettingsSave | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -66,14 +72,17 @@ export function ContactCards() {
             .map((s) => ({ platform: s.platform, url: s.url })),
         });
       } catch (thrown) {
-        if (alive) setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+        if (alive)
+          setProblem(
+            describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic,
+          );
       }
     })();
 
     return () => {
       alive = false;
     };
-  }, []);
+  }, [t.admin.errors]);
 
   function change(make: (current: SettingsSave) => SettingsSave): void {
     setDraft((current) => (current === null ? current : make(current)));
@@ -110,9 +119,7 @@ export function ContactCards() {
       const names = wrong.map(
         (social) => PLATFORMS.find((p) => p.key === social.platform)?.label ?? social.platform,
       );
-      setProblem(
-        `${names.join(" and ")} must be a full address starting with https://, or empty.`,
-      );
+      setProblem(words.socials.badUrls(names.join(words.socials.and)));
       return;
     }
 
@@ -127,7 +134,7 @@ export function ContactCards() {
       setSettings(answer);
       setSaved(true);
     } catch (thrown) {
-      setProblem(describeAccountError(thrown).message ?? "That didn’t save. Try again.");
+      setProblem(describeAccountError(thrown, t.admin.errors).message ?? words.failed);
     } finally {
       setSaving(false);
     }
@@ -135,29 +142,29 @@ export function ContactCards() {
 
   if (draft === null) {
     return (
-      <p className="text-[14px] text-muted">{problem === null ? "Loading…" : problem}</p>
+      <p className="text-[14px] text-muted">{problem === null ? words.loading : problem}</p>
     );
   }
 
   return (
     <>
       <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="m-0 text-[17px] font-semibold text-ink">WhatsApp and email</h2>
-        <p className="mt-1.5 text-[14px] text-muted">Where students reach you.</p>
+        <h2 className="m-0 text-[17px] font-semibold text-ink">{words.contact.title}</h2>
+        <p className="mt-1.5 text-[14px] text-muted">{words.contact.description}</p>
 
         <div className="mt-5 grid gap-4">
           <Field
             id="whatsapp"
-            label="WhatsApp number"
-            placeholder="+20 10 1234 5678"
-            hint="In international form, with the country code. That is the only form wa.me understands."
+            label={words.contact.whatsapp}
+            placeholder={words.contact.whatsappPlaceholder}
+            hint={words.contact.whatsappHint}
             value={draft.whatsappNumber ?? ""}
             onChange={(whatsappNumber) => change((c) => ({ ...c, whatsappNumber }))}
           />
           <Field
             id="support-email"
-            label="Support email"
-            placeholder="hello@yourdomain.com"
+            label={words.contact.email}
+            placeholder={words.contact.emailPlaceholder}
             type="email"
             value={draft.supportEmail ?? ""}
             onChange={(supportEmail) => change((c) => ({ ...c, supportEmail }))}
@@ -166,21 +173,21 @@ export function ContactCards() {
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="m-0 text-[17px] font-semibold text-ink">InstaPay</h2>
-        <p className="mt-1.5 text-[14px] text-muted">Sent to the student on WhatsApp.</p>
+        <h2 className="m-0 text-[17px] font-semibold text-ink">{words.instapay.title}</h2>
+        <p className="mt-1.5 text-[14px] text-muted">{words.instapay.description}</p>
 
         <div className="mt-5 grid gap-4">
           <Field
             id="instapay"
-            label="InstaPay address"
-            placeholder="name@instapay"
+            label={words.instapay.address}
+            placeholder={words.instapay.addressPlaceholder}
             value={draft.instapayHandle ?? ""}
             onChange={(instapayHandle) => change((c) => ({ ...c, instapayHandle }))}
           />
 
           <div className="grid gap-1.5">
             <label htmlFor="reply-time" className="text-[13px] font-semibold text-ink">
-              What you usually reply in
+              {words.instapay.replyTime}
             </label>
             <select
               id="reply-time"
@@ -198,22 +205,21 @@ export function ContactCards() {
               className="h-11 rounded-xl border border-line bg-bg px-3 text-[14px] text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
             >
               {REPLY_TIMES.map((choice) => (
-                <option key={choice.key} value={choice.key}>
-                  {choice.label}
+                <option key={choice} value={choice}>
+                  {replyTimeName(choice, words.instapay)}
                 </option>
               ))}
             </select>
             <span id="reply-time-hint" className="text-[13px] text-muted">
-              A promise you cannot keep is worse than none, so one of these is “do not show a
-              time”.
+              {words.instapay.replyTimeHint}
             </span>
           </div>
         </div>
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="m-0 text-[17px] font-semibold text-ink">Social links</h2>
-        <p className="mt-1.5 text-[14px] text-muted">An empty one is hidden from the footer.</p>
+        <h2 className="m-0 text-[17px] font-semibold text-ink">{words.socials.title}</h2>
+        <p className="mt-1.5 text-[14px] text-muted">{words.socials.description}</p>
 
         <div className="mt-5 grid gap-4">
           {PLATFORMS.map((platform) => (
@@ -230,27 +236,25 @@ export function ContactCards() {
       </section>
 
       <section className="rounded-2xl border border-line bg-surface p-5">
-        <h2 className="m-0 text-[17px] font-semibold text-ink">Open or closed</h2>
-        <p className="mt-1.5 text-[14px] text-muted">
-          For a pause, without taking the site down.
-        </p>
+        <h2 className="m-0 text-[17px] font-semibold text-ink">{words.open.title}</h2>
+        <p className="mt-1.5 text-[14px] text-muted">{words.open.description}</p>
 
         <div className="mt-5 grid gap-3">
           <Toggle
-            label="New students can join"
-            detail="When off, the join buttons say the course is closed."
+            label={words.open.joining}
+            detail={words.open.joiningHint}
             on={draft.isRegistrationOpen}
             onChange={(isRegistrationOpen) => change((c) => ({ ...c, isRegistrationOpen }))}
           />
           <Toggle
-            label="Card payment"
-            detail="When off, only InstaPay shows."
+            label={words.open.card}
+            detail={words.open.cardHint}
             on={draft.isCardPaymentOn}
             onChange={(isCardPaymentOn) => change((c) => ({ ...c, isCardPaymentOn }))}
           />
           <Toggle
-            label="InstaPay"
-            detail="When off, only card shows."
+            label={words.open.instapay}
+            detail={words.open.instapayHint}
             on={draft.isInstapayOn}
             onChange={(isInstapayOn) => change((c) => ({ ...c, isInstapayOn }))}
           />
@@ -262,8 +266,7 @@ export function ContactCards() {
           */}
           {!draft.isCardPaymentOn && !draft.isInstapayOn ? (
             <p role="status" className="m-0 text-[13px] text-warn">
-              With both off there is no way to pay, so the join buttons will say the course is
-              closed.
+              {words.open.noWayToPay}
             </p>
           ) : null}
         </div>
@@ -282,14 +285,29 @@ export function ContactCards() {
           onClick={() => void save()}
           className="inline-flex h-11 items-center rounded-full bg-ink px-5 text-[13px] font-semibold text-bg transition-opacity duration-200 hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:opacity-50 nav:h-[38px]"
         >
-          {saving ? "Saving…" : "Save contact details"}
+          {saving ? t.admin.common.saving : words.saveContact}
         </button>
         <p role="status" className="m-0 min-h-5 text-[13px] text-ok">
-          {saved && !saving ? "Saved." : "\u00A0"}
+          {saved && !saving ? words.saved : "\u00A0"}
         </p>
       </div>
     </>
   );
+}
+
+/** The chosen reply time, in whichever language the page is being read in. */
+function replyTimeName(
+  choice: (typeof REPLY_TIMES)[number],
+  words: { fewHours: string; within24: string; noTime: string },
+): string {
+  switch (choice) {
+    case "FEW_HOURS":
+      return words.fewHours;
+    case "WITHIN_24_HOURS":
+      return words.within24;
+    case "":
+      return words.noTime;
+  }
 }
 
 const emptyToNull = (value: string | null): string | null =>
@@ -324,7 +342,10 @@ function Field({
       <label htmlFor={id} className="text-[13px] font-semibold text-ink">
         {label}
       </label>
+      {/* A number, an address or a handle: Latin whatever the page is set
+          in, and `dir="auto"` leaves an empty box to the page. */}
       <input
+        dir="auto"
         id={id}
         type={type}
         value={value}

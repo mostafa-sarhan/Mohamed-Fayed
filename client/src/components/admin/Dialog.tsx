@@ -1,5 +1,6 @@
 import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { useFocusTrap, useScrollLock } from "./useFocusTrap";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * The one dialog the dashboard uses.
@@ -35,6 +36,7 @@ export function Dialog({
   footer?: ReactNode;
   describedBy?: string | undefined;
 }) {
+  const close = useI18n().t.admin.common.close;
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
 
@@ -52,7 +54,7 @@ export function Dialog({
           place to click away. */}
       <button
         type="button"
-        aria-label="Close"
+        aria-label={close}
         tabIndex={-1}
         aria-hidden="true"
         onClick={dismissable ? onClose : undefined}
@@ -74,7 +76,8 @@ export function Dialog({
         <div className="flex flex-none items-start justify-between gap-4 px-5 pb-1 pt-6 nav:px-6 nav:pt-6">
           <h2
             id={titleId}
-            className="m-0 text-[20px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink nav:text-[19px]"
+            dir="auto"
+            className="m-0 text-start text-[20px] font-semibold leading-[1.2] tracking-[-0.03em] text-ink nav:text-[19px] rtl:tracking-normal"
           >
             {title}
           </h2>
@@ -83,10 +86,10 @@ export function Dialog({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close"
+              aria-label={close}
               // 44px on a phone, where it is a thumb target, and the
               // design's 32px circle from 900px up where it is a cursor one.
-              className="-mr-1 -mt-1 grid h-11 w-11 flex-none place-items-center rounded-full text-muted transition-colors duration-200 hover:bg-chip hover:text-ink nav:-mr-2 nav:-mt-2 nav:h-8 nav:w-8"
+              className="-me-1 -mt-1 grid h-11 w-11 flex-none place-items-center rounded-full text-muted transition-colors duration-200 hover:bg-chip hover:text-ink nav:-me-2 nav:-mt-2 nav:h-8 nav:w-8"
             >
               <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
                 <path

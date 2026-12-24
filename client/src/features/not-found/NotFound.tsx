@@ -60,6 +60,8 @@ export function NotFound() {
   const { t } = useI18n();
   const { to } = useLinks();
 
+  /* No `page`, on purpose: this one asks not to be indexed, and a page that
+     is not in the index has no canonical address to name. */
   usePageMeta({ title: t.notFound.title, description: t.notFound.lead, brand: true });
   useRobotsNoindex();
 

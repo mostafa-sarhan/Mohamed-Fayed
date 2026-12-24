@@ -1,18 +1,12 @@
 import { useState } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { TextField } from "../../components/auth/TextField";
-import { formatEgp, parseEgp, type MoneyProblem } from "../../features/admin/money";
+import { amountOf, parseEgp } from "../../features/admin/money";
 import { postGrantAccess, type StudentDetail } from "../../features/admin/students.api";
+import { useI18n } from "../../i18n/useI18n";
 import { useStudentAction } from "./useStudentAction";
 
 type Method = "INSTAPAY" | "FREE";
-
-const MONEY_PROBLEMS: Record<MoneyProblem, string> = {
-  empty: "Enter the amount they paid.",
-  shape: "Enter an amount, like 2500 or 2500.50.",
-  zero: "Enter an amount above zero.",
-  huge: "That amount is too large.",
-};
 
 /**
  * How this student got access.
@@ -33,6 +27,9 @@ export function GrantAccessDialog({
   onDone: (updated: StudentDetail, said: string) => void;
   onClash: (said: string) => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.students.grant;
+
   const [method, setMethod] = useState<Method>("INSTAPAY");
 
   /*
@@ -44,7 +41,7 @@ export function GrantAccessDialog({
   const [amount, setAmount] = useState(() =>
     student.course === null || student.course.priceCents <= 0
       ? ""
-      : formatEgp(student.course.priceCents).replace(/^[A-Z]{3}\s/u, ""),
+      : amountOf(student.course.priceCents),
   );
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
@@ -62,7 +59,7 @@ export function GrantAccessDialog({
             method: "FREE",
             ...(note.trim() === "" ? {} : { note: note.trim() }),
           }),
-        `${student.name} now has access.`,
+        words.done(student.name),
       );
       return;
     }
@@ -71,7 +68,7 @@ export function GrantAccessDialog({
     // wire is an integer. See `money.ts` for why this is not `* 100`.
     const money = parseEgp(amount);
     if ("problem" in money) {
-      setMoneyProblem(MONEY_PROBLEMS[money.problem]);
+      setMoneyProblem(words.money[money.problem]);
       return;
     }
 
@@ -84,7 +81,7 @@ export function GrantAccessDialog({
           reference: reference.trim(),
           ...(note.trim() === "" ? {} : { note: note.trim() }),
         }),
-      `${student.name} now has access.`,
+      words.done(student.name),
     );
   }
 
@@ -93,18 +90,18 @@ export function GrantAccessDialog({
 
   return (
     <Dialog
-      title={`Give ${student.name} access`}
+      title={words.title(student.name)}
       onClose={onClose}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             form="grant-access"
             pending={action.pending}
-            pendingLabel="Giving…"
+            pendingLabel={words.pending}
             disabled={!ready}
           >
-            Give access
+            {words.submit}
           </DialogPrimary>
         </>
       }
@@ -112,7 +109,7 @@ export function GrantAccessDialog({
       <form id="grant-access" onSubmit={submit} noValidate className="flex flex-col gap-4">
         <fieldset className="m-0 border-0 p-0">
           <legend className="mb-2 p-0 text-[13.5px] font-medium text-ink">
-            How did they get it?
+            {words.how}
           </legend>
 
           <div className="flex flex-col gap-2">
@@ -121,16 +118,16 @@ export function GrantAccessDialog({
               value="INSTAPAY"
               chosen={method === "INSTAPAY"}
               onChoose={setMethod}
-              label="Paid by InstaPay"
-              hint="Records the payment against their account."
+              label={words.instapay}
+              hint={words.instapayHint}
             />
             <MethodChoice
               name="grant-method"
               value="FREE"
               chosen={method === "FREE"}
               onChoose={setMethod}
-              label="Free access"
-              hint="No payment is recorded."
+              label={words.free}
+              hint={words.freeHint}
             />
           </div>
         </fieldset>
@@ -139,11 +136,11 @@ export function GrantAccessDialog({
           <>
             <TextField
               id="grant-amount"
-              label="Amount in EGP"
+              label={words.amount}
               inputMode="decimal"
               autoComplete="off"
               value={amount}
-              placeholder="2500"
+              placeholder={words.amountPlaceholder}
               error={moneyProblem}
               onChange={(event) => {
                 setAmount(event.target.value);
@@ -153,10 +150,10 @@ export function GrantAccessDialog({
 
             <TextField
               id="grant-reference"
-              label="InstaPay reference"
+              label={words.reference}
               autoComplete="off"
               value={reference}
-              placeholder="From the transfer receipt"
+              placeholder={words.referencePlaceholder}
               onChange={(event) => {
                 setReference(event.target.value);
               }}
@@ -165,10 +162,10 @@ export function GrantAccessDialog({
         ) : (
           <TextField
             id="grant-note"
-            label="Note (optional)"
+            label={words.note}
             autoComplete="off"
             value={note}
-            placeholder="Why they were given it"
+            placeholder={words.notePlaceholder}
             maxLength={500}
             onChange={(event) => {
               setNote(event.target.value);

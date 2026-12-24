@@ -1,9 +1,11 @@
 import { useRef } from "react";
 import { SidebarContents } from "./SidebarContents";
 import { useFocusTrap, useScrollLock } from "./useFocusTrap";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
- * The sidebar, slid in from the left on a phone.
+ * The sidebar, slid in from the side the page starts on — the left in
+ * English, the right in Arabic, which the flex row gives us for nothing.
  *
  * Modal, with the same four guarantees as a dialog — focus goes in, Tab stays
  * in, Escape closes it, focus goes back to the menu button — because a menu
@@ -16,6 +18,7 @@ import { useFocusTrap, useScrollLock } from "./useFocusTrap";
  */
 export function NavDrawer({ onClose }: { onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
+  const { t } = useI18n();
 
   useScrollLock();
   useFocusTrap(panel, { onEscape: onClose });
@@ -24,7 +27,7 @@ export function NavDrawer({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 flex nav:hidden">
       <button
         type="button"
-        aria-label="Close menu"
+        aria-label={t.admin.nav.closeMenu}
         tabIndex={-1}
         aria-hidden="true"
         onClick={onClose}
@@ -35,8 +38,8 @@ export function NavDrawer({ onClose }: { onClose: () => void }) {
         ref={panel}
         role="dialog"
         aria-modal="true"
-        aria-label="Dashboard menu"
-        className="relative flex h-full w-[min(84vw,300px)] flex-col bg-canvas p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[8px_0_40px_var(--shadow)]"
+        aria-label={t.admin.nav.menuLabel}
+        className="relative flex h-full w-[min(84vw,300px)] flex-col bg-canvas p-3 pb-[max(12px,env(safe-area-inset-bottom))] shadow-[8px_0_40px_var(--shadow)] rtl:shadow-[-8px_0_40px_var(--shadow)]"
       >
         <SidebarContents onNavigate={onClose} />
       </div>

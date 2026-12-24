@@ -7,6 +7,7 @@ import { dropped, moved } from "../src/features/admin/useHomeEditor";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
+import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
 
 /**
  * The owner editing the home page.
@@ -86,6 +87,7 @@ function serve(handler?: Handler) {
       if (given !== undefined) return Promise.resolve(given);
 
       if (url.endsWith("/account/sessions")) return Promise.resolve(json(200, { sessions: [] }));
+      if (isOverview(url)) return Promise.resolve(json(200, QUIET_OVERVIEW));
       if (url.includes("/admin/site")) return Promise.resolve(json(200, SITE));
       return Promise.resolve(json(200, OWNER));
     }),

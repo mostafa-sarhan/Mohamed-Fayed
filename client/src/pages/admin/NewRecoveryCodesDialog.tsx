@@ -5,6 +5,7 @@ import { RecoveryCodes } from "../../components/admin/RecoveryCodes";
 import { InfoNote } from "../../components/auth/InfoNote";
 import { postNewRecoveryCodes } from "../../features/admin/admin.api";
 import { useAccountAction } from "../../features/admin/useAccountAction";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * Making a new set of recovery codes.
@@ -23,6 +24,9 @@ export function NewRecoveryCodesDialog({
   /** Called when the codes are made, so the count on the page can catch up. */
   onMade: () => void;
 }) {
+  const { t } = useI18n();
+  const words = t.admin.account.newCodes;
+
   const [code, setCode] = useState("");
   const [usingRecovery, setUsingRecovery] = useState(false);
   const [codes, setCodes] = useState<string[] | null>(null);
@@ -56,7 +60,7 @@ export function NewRecoveryCodesDialog({
   if (codes) {
     return (
       <Dialog
-        title="Your new recovery codes"
+        title={words.shownTitle}
         // Not dismissable until they are saved: a stray tap outside is how
         // someone loses the only copy of ten codes that cannot be fetched
         // again. The footer button is the way out, and it says why.
@@ -64,13 +68,11 @@ export function NewRecoveryCodesDialog({
         onClose={finish}
         footer={
           <DialogPrimary disabled={!saved} onClick={finish}>
-            Done
+            {t.admin.common.done}
           </DialogPrimary>
         }
       >
-        <p className="text-[14px] leading-[1.5] text-muted">
-          Your old codes no longer work. Each of these signs you in once if you lose your phone.
-        </p>
+        <p className="text-[14px] leading-[1.5] text-muted">{words.shownBody}</p>
 
         <RecoveryCodes codes={codes} saved={saved} onSavedChange={setSaved} compact />
       </Dialog>
@@ -79,32 +81,30 @@ export function NewRecoveryCodesDialog({
 
   return (
     <Dialog
-      title="Make new codes"
+      title={words.askTitle}
       onClose={onClose}
       initialFocus={codeField}
       footer={
         <>
-          <DialogSecondary onClick={onClose}>Cancel</DialogSecondary>
+          <DialogSecondary onClick={onClose}>{t.admin.common.cancel}</DialogSecondary>
           <DialogPrimary
             form="new-recovery-codes"
             pending={action.pending}
-            pendingLabel="Making…"
+            pendingLabel={words.pending}
             disabled={!ready}
           >
-            Make new codes
+            {words.submit}
           </DialogPrimary>
         </>
       }
     >
       <form id="new-recovery-codes" onSubmit={submit} noValidate className="flex flex-col gap-4">
-        <InfoNote flush>
-          Your current recovery codes will stop working, including any you have written down.
-        </InfoNote>
+        <InfoNote flush>{words.askNote}</InfoNote>
 
         <CodeField
           id="new-codes-code"
           ref={codeField}
-          label="Code from your authenticator app"
+          label={words.code}
           value={code}
           onChange={setCode}
           error={action.failure?.message ?? null}

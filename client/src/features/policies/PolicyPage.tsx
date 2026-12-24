@@ -25,7 +25,7 @@ import "./policies.css";
 export function PolicyPage({ doc }: { doc: PolicyDoc }) {
   const { t, lang } = useI18n();
 
-  usePageMeta({ title: doc.title, description: doc.description, brand: true });
+  usePageMeta({ title: doc.title, description: doc.description, brand: true, page: doc.page });
 
   const ids = useMemo(() => doc.answers.map((answer) => answer.id), [doc.answers]);
   const reading = useReading(ids);

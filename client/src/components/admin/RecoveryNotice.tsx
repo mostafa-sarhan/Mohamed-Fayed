@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAdminSession } from "../../features/admin/useAdminSession";
+import { useI18n } from "../../i18n/useI18n";
 
 /**
  * "You signed in with a recovery code" — said once, wherever the owner lands.
@@ -20,6 +21,7 @@ import { useAdminSession } from "../../features/admin/useAdminSession";
 export function RecoveryNotice() {
   const { recoveryNotice, dismissRecoveryNotice } = useAdminSession();
   const [left] = useState(recoveryNotice);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (recoveryNotice !== null) dismissRecoveryNotice();
@@ -32,12 +34,12 @@ export function RecoveryNotice() {
       role="status"
       className="mt-4 rounded-[12px] bg-soft px-3.5 py-3 text-[13px] text-muted shadow-[inset_0_0_0_1px_var(--line)]"
     >
-      You signed in with a recovery code. {left} {left === 1 ? "code is" : "codes are"} left.{" "}
+      {t.admin.nav.recoveryNotice.text(left)}{" "}
       <Link
         to="/admin/account"
         className="rounded-[4px] font-medium text-ink underline underline-offset-[3px] transition-opacity duration-200 hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        Make new codes
+        {t.admin.nav.recoveryNotice.makeNew}
       </Link>
     </p>
   );
