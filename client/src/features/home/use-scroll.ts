@@ -77,14 +77,6 @@ export function smoothstep(value: number, from: number, to: number): number {
   return t * t * (3 - 2 * t);
 }
 
-/** A studio strobe: one short flash, nearly dark again, then full light. */
-export function strobe(value: number): number {
-  if (value < 0.3) return 0;
-  if (value < 0.36) return 0.5 * smoothstep(value, 0.3, 0.36);
-  if (value < 0.42) return 0.5 - 0.4 * smoothstep(value, 0.36, 0.42);
-  return 0.1 + 0.9 * smoothstep(value, 0.42, 0.86);
-}
-
 /**
  * True once the element has been on screen, and true from then on, for the
  * things that happen once. Under reduced motion it is true from the start.

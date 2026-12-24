@@ -7,7 +7,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { clamp, smoothstep, strobe } from "../src/features/home/use-scroll";
+import { clamp, smoothstep } from "../src/features/home/use-scroll";
 
 describe("clamping", () => {
   it("keeps what is already in range", () => {
@@ -39,20 +39,5 @@ describe("easing", () => {
     expect(smoothstep(0.1, 0.2, 0.8)).toBe(0);
     expect(smoothstep(0.5, 0.2, 0.8)).toBeCloseTo(0.5);
     expect(smoothstep(0.9, 0.2, 0.8)).toBe(1);
-  });
-});
-
-describe("the studio strobe", () => {
-  it("flashes once, goes nearly dark, and ends fully lit", () => {
-    expect(strobe(0)).toBe(0);
-    expect(strobe(0.36)).toBeCloseTo(0.5);
-    expect(strobe(0.42)).toBeCloseTo(0.1);
-    expect(strobe(1)).toBe(1);
-  });
-
-  it("never jumps", () => {
-    for (let at = 0; at < 1; at += 0.002) {
-      expect(Math.abs(strobe(at + 0.002) - strobe(at))).toBeLessThan(0.05);
-    }
   });
 });

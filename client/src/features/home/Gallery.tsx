@@ -9,13 +9,23 @@ const EVERY_MS = 2100;
 /** How far a finger has to travel sideways to count as a swipe. */
 const SWIPE_PX = 36;
 
+/** How long after the mouse leaves before the slider carries on. */
+const RESUME_MS = 1000;
+
+/** A focus arriving this soon after a press came from that press, not a key. */
+const FROM_PRESS_MS = 400;
+
 /**
  * The work slider: three films, the middle one full size, moving by itself.
  *
- * It never stops for the mouse, because a pointer left resting on the page
- * would stop it for good. It waits only while the film in the middle has been
- * paused by hand, and carries on as soon as that film plays again or somebody
- * moves along.
+ * It waits while a real mouse rests on it or the keyboard is somewhere inside
+ * it, so nothing moves out from under a reader, and carries on about a second
+ * after the mouse leaves. The film in the middle goes on playing throughout:
+ * only a press on it pauses the picture itself.
+ *
+ * Only a real mouse counts. A touch has no hover to end, and a focus a tap
+ * put there is not keyboard focus, so neither can leave the slider stopped
+ * for good.
  */
 export function Gallery({ content }: { content: HomeContent }) {
   const { gallery, works } = content;
@@ -26,6 +36,9 @@ export function Gallery({ content }: { content: HomeContent }) {
   const [centre, setCentre] = useState(0);
   const [held, setHeld] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
+  const [mouseOver, setMouseOver] = useState(false);
+  const [focusInside, setFocusInside] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const [deal, setDeal] = useState<"waiting" | "dealing" | "dealt">(still ? "dealt" : "waiting");
 
   const go = useCallback(
@@ -57,20 +70,38 @@ export function Gallery({ content }: { content: HomeContent }) {
     return () => window.clearTimeout(timer);
   }, [deal]);
 
+  /* Attended: a mouse resting on it, or the keyboard inside it. The wait
+     outlasts the mouse by a moment, so crossing the slider on the way
+     somewhere else does not make it lurch the instant the pointer is off. */
+  const attended = mouseOver || focusInside;
+  useEffect(() => {
+    if (attended) {
+      setWaiting(true);
+      return;
+    }
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setWaiting(false), RESUME_MS);
+    return () => window.clearTimeout(timer);
+  }, [attended, waiting]);
+
   /* Restarted by every move, so a press is always followed by a full turn. */
   useEffect(() => {
-    if (still || !onScreen || held || count < 2 || deal === "waiting") return;
+    if (still || !onScreen || held || waiting || count < 2 || deal === "waiting") return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") setCentre((at) => (at + 1) % count);
     }, EVERY_MS);
     return () => window.clearInterval(timer);
-  }, [centre, count, deal, held, onScreen, still]);
+  }, [centre, count, deal, held, onScreen, still, waiting]);
 
   /* A swipe on glass or a drag with the mouse. The click that follows one is
      not a press on a film. */
   const from = useRef<number | null>(null);
   const swiped = useRef(false);
+  const pressedAt = useRef(0);
   const onPointerDown = (event: React.PointerEvent): void => {
+    pressedAt.current = Date.now();
+    // A finger or a pen has no hover to end afterwards.
+    if (event.pointerType !== "mouse") setMouseOver(false);
     from.current = event.clientX;
     swiped.current = false;
   };
@@ -107,7 +138,18 @@ export function Gallery({ content }: { content: HomeContent }) {
         onPointerUp={onPointerUp}
         onPointerCancel={() => {
           from.current = null;
+          setMouseOver(false);
         }}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") setMouseOver(true);
+        }}
+        // Whatever the pointer was, it has gone: this can never stay true.
+        onPointerLeave={() => setMouseOver(false)}
+        onFocus={() => {
+          // Focus a press put there goes away with the press, not with a key.
+          if (Date.now() - pressedAt.current > FROM_PRESS_MS) setFocusInside(true);
+        }}
+        onBlur={() => setFocusInside(false)}
         className={`hm-slider is-${deal}`}
       >
         <div className="hm-track">
