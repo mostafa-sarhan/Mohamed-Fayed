@@ -559,7 +559,23 @@ describe("the first save, from a page nobody has edited", () => {
     answer: { en: string; ar: string };
     src: string | null;
   };
-  type Home = Record<string, unknown> & { films: Row[]; logos: Row[]; questions: Row[] };
+  /**
+   * `numbers` is named rather than left to the index signature.
+   *
+   * An object rest drops the index signature that `Record<string, unknown>`
+   * supplies, so `untouched`'s inferred return type had every key it spread
+   * except the ones nobody had written down — and reading `numbers` back off
+   * it did not compile. Declaring it is also the honest thing: the test sends
+   * the pair and asserts on it, so it is part of the shape this file works
+   * with and not an unknown extra.
+   */
+  type Figure = { value: number | null; suffix: string; label: { en: string; ar: string } };
+  type Home = Record<string, unknown> & {
+    films: Row[];
+    logos: Row[];
+    questions: Row[];
+    numbers: [Figure, Figure];
+  };
   type Site = { savedAt: string | null; home: Home };
 
   const read = async (): Promise<Site> =>
@@ -629,7 +645,7 @@ describe("the first save, from a page nobody has edited", () => {
 
   it("never brings back what the owner took away", async () => {
     const sent = untouched(await read());
-    const [, second] = sent.home.numbers as { value: number | null }[];
+    const [, second] = sent.home.numbers;
     const res = await saveHome({
       ...sent,
       home: {
