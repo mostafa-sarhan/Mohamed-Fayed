@@ -748,7 +748,7 @@ function BackLink() {
       // its own does not say that this one goes back. The arrow is part of
       // the label, because it points the other way in Arabic.
       aria-label={t.admin.lesson.backLabel}
-      className="inline-flex items-center gap-1.5 rounded-[6px] text-[13px] font-medium text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      className="-my-3 inline-flex items-center gap-1.5 rounded-[6px] py-3 text-[13px] font-medium text-muted transition-colors duration-200 hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
       {t.admin.lesson.back}
     </Link>

@@ -54,6 +54,7 @@ const OVERVIEW: Overview = {
     fullPriceCents: 550_000,
   },
   waiting: {
+    transfers: 0,
     lessonsWithoutVideo: 2,
     modulesWithoutTitle: 0,
     noWhatsappNumber: true,
@@ -69,6 +70,7 @@ const quiet = {
   joined: 0,
   month: { year: 2026, month: 12, days: DAYS.map((day) => ({ ...day, joined: 0, amountCents: 0, emails: [] })) },
   waiting: {
+    transfers: 0,
     lessonsWithoutVideo: 0,
     modulesWithoutTitle: 0,
     noWhatsappNumber: false,

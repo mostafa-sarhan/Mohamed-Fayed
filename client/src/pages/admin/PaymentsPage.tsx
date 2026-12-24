@@ -9,10 +9,9 @@ import { PaymentRows } from "./PaymentRows";
 /**
  * Every payment, as a list.
  *
- * The same information the Overview strip draws, with the names on it. It is
- * a record and not a queue: there is nothing here that approves or refuses a
- * transfer, and no button that looks as though it might. That arrives with
- * the payment stage; the last column is left for it.
+ * The same information the Overview strip draws, with the names on it. Cards
+ * settle themselves; an InstaPay transfer waits here for the owner, who is
+ * the only one who can see whether the money came.
  */
 export function PaymentsPage() {
   const { t, locale } = useI18n();

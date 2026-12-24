@@ -1,10 +1,10 @@
 /**
- * The payments list, read only.
+ * The payments list. This file only reads; the owner's two decisions about a
+ * transfer on it are in `payment-review.ts`.
  *
  * The same information the Overview strip draws, as a list: who paid, how
  * much, how, with what coupon, under what reference, when, and where it got
- * to. Nothing here approves or refuses anything — that arrives with the
- * payment stage, and until it does this page is a record, not a queue.
+ * to.
  *
  * The query count is fixed, as it is on the students list: one page of rows,
  * one count for the view, four for the tabs, one for the month. Twenty-five
@@ -37,7 +37,9 @@ export type PaymentRow = {
   provider: "XPAY" | "INSTAPAY" | "MANUAL";
   /** The code that was used, or null. Not the discount: the page shows neither. */
   couponCode: string | null;
-  /** The provider's own reference, which is what the owner calls the order. */
+  /** The short number the student has and quotes on WhatsApp. */
+  orderNumber: number;
+  /** The provider's own reference, for matching against a statement. */
   reference: string | null;
   /** When it happened: when it was paid if it was, otherwise when it started. */
   at: string;
@@ -75,7 +77,7 @@ function tabWhere(tab: PaymentTab): Prisma.PaymentWhereInput {
 /**
  * What the search box matches.
  *
- * An email or an order reference, and nothing else. A name is not offered:
+ * An email, an order number or a provider's reference, and nothing else. A name is not offered:
  * the column is an email, and a search that quietly matched something the
  * owner cannot see on the page reads as a bug rather than a feature.
  */
@@ -85,6 +87,9 @@ function searchWhere(q: string | undefined): Prisma.PaymentWhereInput {
     OR: [
       { user: { email: { contains: q, mode: Prisma.QueryMode.insensitive } } },
       { providerRef: { contains: q, mode: Prisma.QueryMode.insensitive } },
+      // Whole, never part of one: 100 is not order 1001. Nine digits is as
+      // many as the column can hold without overflowing.
+      ...(/^#?\d{1,9}$/u.test(q) ? [{ orderNumber: Number(q.replace("#", "")) }] : []),
     ],
   };
 }
@@ -116,6 +121,7 @@ export async function listPayments(
         currency: true,
         provider: true,
         providerRef: true,
+        orderNumber: true,
         status: true,
         paidAt: true,
         createdAt: true,
@@ -144,6 +150,7 @@ export async function listPayments(
       currency: row.currency,
       provider: row.provider,
       couponCode: row.coupon?.code ?? null,
+      orderNumber: row.orderNumber,
       reference: row.providerRef,
       at: (row.paidAt ?? row.createdAt).toISOString(),
       status: row.status,

@@ -36,7 +36,7 @@ export const QUIET_OVERVIEW: Overview = {
     priceCents: 250_000,
     fullPriceCents: 250_000,
   },
-  waiting: {
+  waiting: { transfers: 0,
     lessonsWithoutVideo: 0,
     modulesWithoutTitle: 0,
     noWhatsappNumber: false,

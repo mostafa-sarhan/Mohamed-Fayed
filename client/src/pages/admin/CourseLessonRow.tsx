@@ -105,7 +105,7 @@ export function CourseLessonRow(props: LessonRowProps) {
       <Link
         to={`/admin/course/lessons/${lesson.id}`}
         dir="auto"
-        className="min-w-0 flex-1 basis-[calc(100%-2.75rem)] rounded-[6px] text-start font-medium leading-[1.35] text-ink nav:basis-auto nav:truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        className="-my-2.5 min-w-0 flex-1 basis-[calc(100%-2.75rem)] rounded-[6px] py-2.5 text-start font-medium leading-[1.35] text-ink nav:basis-auto nav:truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
         {lesson.title}
       </Link>

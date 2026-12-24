@@ -53,5 +53,25 @@ export const payments = {
     REFUNDED: "اترجعت",
   },
 
+  review: {
+    open: "افتح الكورس",
+    refuse: "ماوصلش",
+    openFor: (email: string) => `افتح الكورس لـ ${email}`,
+    refuseFor: (email: string) => `تحويل ${email} ماوصلش`,
+    order: "رقم الطلب",
+    openTitle: (money: string) => `وصلك ${money} على حسابك؟`,
+    openBody: "الكورس هيفتحله دلوقتي، وهيوصله إيصال على الإيميل.",
+    openYes: "أيوه، افتح الكورس",
+    refuseTitle: "التحويل ماوصلش؟",
+    refuseBody: "هيوصله إيميل بالسبب ده، ومكانه في العرض هيرجع.",
+    reason: "السبب اللي هيقراه",
+    reasonDefault: "ملقيناش التحويل على الحساب. ابعتلنا صورته تاني من فضلك.",
+    refuseYes: "ابعتله",
+    working: "ثانية واحدة…",
+    opened: (email: string) => `الكورس اتفتح لـ ${email}.`,
+    refused: (email: string) => `بعتنا إيميل لـ ${email}.`,
+    alreadyDone: "التحويل ده اتراجع خلاص.",
+  },
+
   openStudent: (email: string) => `افتح ${email}`,
 } satisfies AdminPaymentsDict;

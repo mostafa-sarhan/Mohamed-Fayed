@@ -15,6 +15,8 @@ import { PaymentProvider, PaymentStatus, Prisma, UserStatus } from "@prisma/clie
 import { env } from "../../../config/env.js";
 import { prisma } from "../../../config/prisma.js";
 import { writeAuditLog, type RequestOrigin } from "../../../lib/audit.js";
+import { afterResponse } from "../../../lib/after-response.js";
+import { sendTransferWaiting } from "../../../lib/payments/payment-mail.js";
 import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
 import { cardHoldUntil, instapayHoldUntil } from "../../../lib/payments/holds.js";
 import { xpay, XpayError } from "../../../lib/payments/xpay/client.js";
@@ -550,6 +552,10 @@ export async function startInstapayCheckout(
     },
     origin,
   });
+
+  // The owner hears of it without having the dashboard open. Afterwards, and
+  // on its own: a letter that will not send must not cost the student his order.
+  afterResponse("transfer-waiting", () => sendTransferWaiting(payment.id));
 
   return {
     orderNumber: payment.orderNumber,

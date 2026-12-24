@@ -33,6 +33,11 @@ export const overview = {
   waiting: {
     title: "Waiting for you",
     nothing: "Nothing is waiting for you. All done.",
+    transfers: {
+      title: (n: number) => `${group(n)} InstaPay transfer${n === 1 ? "" : "s"} to check`,
+      body: "Find the money in your account, then open the course.",
+      action: "Check them",
+    },
     lessonsWithoutVideo: {
       title: (lessons: string) => `${lessons} with no video`,
       body: "Students can\u2019t see them until the video is up.",

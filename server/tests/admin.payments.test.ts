@@ -154,6 +154,33 @@ describe("GET /api/admin/payments", () => {
     expect(body.counts.all).toBe(2);
   });
 
+  it("finds a payment by the number its student quotes", async () => {
+    const { cookies } = await signedIn();
+    const course = await createCourse();
+    await pay(course.id, { email: "sara@example.com" });
+    await pay(course.id, { email: "omar@example.com" });
+    const his = await prisma.payment.findFirstOrThrow({
+      where: { user: { email: "omar@example.com" } },
+    });
+
+    for (const q of [String(his.orderNumber), `#${String(his.orderNumber)}`]) {
+      const found = await request(app)
+        .get("/api/admin/payments")
+        .query({ q })
+        .set("Cookie", cookies)
+        .expect(200);
+      const rows = (found.body as PaymentBody).payments;
+      expect(rows.map((row) => row.email)).toEqual(["omar@example.com"]);
+      expect(rows[0]).toMatchObject({ orderNumber: his.orderNumber });
+    }
+    // A telephone number is not an order, and not an error.
+    await request(app)
+      .get("/api/admin/payments")
+      .query({ q: "201500000000" })
+      .set("Cookie", cookies)
+      .expect(200);
+  });
+
   it("searches an email or an order reference, and nothing else", async () => {
     const { cookies } = await signedIn();
     const course = await createCourse();

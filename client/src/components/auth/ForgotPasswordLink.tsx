@@ -18,7 +18,7 @@ export function ForgotPasswordLink({ email }: { email?: string }) {
   return (
     <Link
       to={to("forgotPassword", { email: email?.trim() })}
-      className="text-[13px] font-normal text-muted transition-colors duration-200 hover:text-ink"
+      className="-my-3.5 inline-block py-3.5 text-[13px] font-normal text-muted transition-colors duration-200 hover:text-ink"
     >
       {t.auth.fields.forgot}
     </Link>

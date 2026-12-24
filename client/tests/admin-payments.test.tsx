@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,9 +12,8 @@ import { resetRefreshState } from "../src/lib/api";
  * The payments list.
  *
  * Like the students list it is driven by the address bar, so most of this is
- * about the URL. The rest is about what the page must *not* grow: there is
- * no approving and no refusing here yet, and a test that says so is how it
- * stays that way until the payment stage arrives.
+ * about the URL. The rest is about the one thing the owner does here: saying
+ * whether an InstaPay transfer has arrived.
  */
 
 const urlOf = (input: RequestInfo | URL): string =>
@@ -40,6 +39,7 @@ const PAID: PaymentRow = {
   currency: "EGP",
   provider: "INSTAPAY",
   couponCode: "TESTCODE",
+  orderNumber: 1052,
   reference: "AB12CD",
   at: "2026-12-23T09:00:00.000Z",
   status: "PAID",
@@ -194,14 +194,71 @@ describe("the payments list", () => {
     expect(screen.getAllByText("Paid").length).toBeGreaterThan(0);
   });
 
-  it("has nothing that approves or refuses a payment", async () => {
-    serve(() => json(200, list()));
+  it("offers the two answers only on a transfer that is waiting", async () => {
+    // A card settles itself, and a paid transfer has been answered.
+    serve(() => json(200, list([PAID, WAITING])));
     renderAdmin();
+    await screen.findAllByText("second.student@example.com");
+    expect(screen.queryByRole("button", { name: /^Open the course for/ })).toBeNull();
+  });
 
-    await screen.findAllByText("first.student@example.com");
-    for (const name of [/approve/i, /refuse/i, /reject/i, /confirm/i, /refund/i]) {
-      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-    }
+  const TRANSFER: PaymentRow = { ...WAITING, provider: "INSTAPAY", orderNumber: 1053 };
+
+  /** The page with one transfer on it, and what was sent about it. */
+  async function withTransfer(answer: () => Response) {
+    const sent: { url: string; body: unknown }[] = [];
+    serve(() => json(200, list([TRANSFER])));
+    const underneath = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === "POST") {
+          sent.push({ url: urlOf(input), body: JSON.parse(init.body as string) as unknown });
+          return Promise.resolve(answer());
+        }
+        return underneath(input, init);
+      }),
+    );
+    renderAdmin();
+    await screen.findAllByText("1053");
+    return sent;
+  }
+
+  it("opens the course once the owner says the money is there", async () => {
+    const sent = await withTransfer(() => json(200, { status: "PAID", changed: true }));
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the course for/ })[0]!);
+
+    // Asked once more, with what he has to compare in front of him.
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("EGP 2,500");
+    expect(dialog).toHaveTextContent("1053");
+    expect(sent).toHaveLength(0);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Yes, open the course" }));
+    expect(await screen.findByText(/^The course is open for second/)).toBeInTheDocument();
+    expect(sent).toEqual([
+      { url: expect.stringContaining("/payments/pay_2/approve") as string, body: { reference: null } },
+    ]);
+  });
+
+  it("will not refuse one without a reason for the student", async () => {
+    const sent = await withTransfer(() => json(200, { status: "FAILED", changed: true }));
+    await userEvent.click(screen.getAllByRole("button", { name: /was not received$/ })[0]!);
+    const dialog = screen.getByRole("dialog");
+    const box = within(dialog).getByRole("textbox");
+    await userEvent.clear(box);
+    expect(within(dialog).getByRole("button", { name: "Tell him" })).toBeDisabled();
+    await userEvent.type(box, "Wrong amount.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Tell him" }));
+    await waitFor(() => expect(sent[0]?.body).toEqual({ reason: "Wrong amount." }));
+  });
+
+  it("says so when it was answered in another tab", async () => {
+    await withTransfer(() => json(409, { error: { code: "ALREADY_REVIEWED", message: "" } }));
+    await userEvent.click(screen.getAllByRole("button", { name: /^Open the course for/ })[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "Yes, open the course" }));
+    expect(await screen.findByText("This one has already been dealt with.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("says so when a search finds nothing", async () => {

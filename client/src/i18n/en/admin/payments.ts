@@ -2,10 +2,6 @@
  * The payments list.
  *
  * English is the source of truth; ../../ar/admin/payments.ts is its mirror.
- *
- * There is no wording here for approving or refusing a transfer, and that is
- * deliberate: the page cannot do it yet, and a button in a dictionary is a
- * button somebody will wire up.
  */
 export const payments = {
   title: "Payments",
@@ -47,6 +43,27 @@ export const payments = {
     FAILED: "Card refused",
     CANCELLED: "Cancelled",
     REFUNDED: "Refunded",
+  },
+
+  /** The owner's two answers to "has this transfer arrived?". */
+  review: {
+    open: "Open course",
+    refuse: "Not received",
+    openFor: (email: string) => `Open the course for ${email}`,
+    refuseFor: (email: string) => `The transfer from ${email} was not received`,
+    order: "Order",
+    openTitle: (money: string) => `Is ${money} in your account?`,
+    openBody: "The course opens for him now, and he gets a receipt by email.",
+    openYes: "Yes, open the course",
+    refuseTitle: "The transfer was not received?",
+    refuseBody: "He gets an email with this reason, and his place goes back.",
+    reason: "The reason he will read",
+    reasonDefault: "We could not find the transfer in the account. Please send us its picture again.",
+    refuseYes: "Tell him",
+    working: "One moment\u2026",
+    opened: (email: string) => `The course is open for ${email}.`,
+    refused: (email: string) => `We have written to ${email}.`,
+    alreadyDone: "This one has already been dealt with.",
   },
 
   /** The student's row opens the student. */

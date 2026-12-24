@@ -10,15 +10,25 @@ import { useI18n } from "../../i18n/useI18n";
  * the page that mends it. When there is nothing, it says so — an empty
  * heading with nothing under it reads as a page that failed to load.
  *
- * The transfers waiting to be approved belong here too, and are not here:
- * they arrive with the payment stage, and a row that cannot be acted on
- * would be a promise this dashboard cannot keep yet.
+ * Transfers come first: somebody has paid and is waiting on the owner.
  */
 export function WaitingList({ waiting }: { waiting: OverviewWaiting }) {
   const { t } = useI18n();
   const words = t.admin.overview.waiting;
 
   const rows: ReactNode[] = [];
+
+  if (waiting.transfers > 0) {
+    rows.push(
+      <Row
+        key="transfers"
+        title={words.transfers.title(waiting.transfers)}
+        body={words.transfers.body}
+        action={words.transfers.action}
+        to={{ pathname: "/admin/payments", search: "?tab=pending" }}
+      />,
+    );
+  }
 
   if (waiting.lessonsWithoutVideo > 0) {
     rows.push(

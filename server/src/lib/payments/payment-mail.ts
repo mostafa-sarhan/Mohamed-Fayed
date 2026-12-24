@@ -146,7 +146,7 @@ export async function sendTransferWaiting(paymentId: string): Promise<void> {
       amountCents: payment.amountCents,
       orderNumber: payment.orderNumber,
       studentEmail: payment.user.email,
-      url: `${env.CLIENT_ORIGIN}/ar/admin/payments`,
+      url: `${env.CLIENT_ORIGIN}/admin/payments?tab=pending`,
     }),
   );
 }

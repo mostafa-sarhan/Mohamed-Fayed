@@ -1,7 +1,7 @@
 import { adminRequest } from "./admin.api";
 
 /**
- * The two read-only pages: Overview and Payments.
+ * Two pages: Overview, and Payments with the owner's two decisions on it.
  *
  * Both answer with everything the page draws and nothing it does not: the
  * dashboard never recomputes the money, the seats or the counts, because the
@@ -19,6 +19,8 @@ export type OverviewDay = {
 };
 
 export type OverviewWaiting = {
+  /** InstaPay transfers nobody has checked yet. */
+  transfers: number;
   lessonsWithoutVideo: number;
   modulesWithoutTitle: number;
   noWhatsappNumber: boolean;
@@ -67,6 +69,8 @@ export type PaymentRow = {
   currency: string;
   provider: PaymentProvider;
   couponCode: string | null;
+  /** The short number the student quotes on WhatsApp. */
+  orderNumber: number;
   reference: string | null;
   at: string;
   status: PaymentStatus;
@@ -96,4 +100,14 @@ export function getPayments(query: PaymentQuery, signal?: AbortSignal): Promise<
   const params = paymentSearchParams(query);
   const tail = params.size === 0 ? "" : `?${params.toString()}`;
   return adminRequest<PaymentList>(`/payments${tail}`, signal ? { signal } : {});
+}
+
+/** The money is in the account: the course opens and the student is told. */
+export function approveTransfer(id: string): Promise<unknown> {
+  return adminRequest(`/payments/${id}/approve`, { method: "POST", body: { reference: null } });
+}
+
+/** The money is not there. The reason goes to the student in an email. */
+export function refuseTransfer(id: string, reason: string): Promise<unknown> {
+  return adminRequest(`/payments/${id}/refuse`, { method: "POST", body: { reason } });
 }

@@ -9,7 +9,7 @@
  * second time here.
  */
 
-import { AssetStatus, PaymentStatus, Role } from "@prisma/client";
+import { AssetStatus, PaymentProvider, PaymentStatus, Role } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
 import { currentOffer } from "../../../offer/services/offer.service.js";
 import { allFlaggedIds } from "../students/filters.js";
@@ -35,6 +35,8 @@ export type OverviewDay = {
 };
 
 export type OverviewWaiting = {
+  /** InstaPay transfers a student says he has made and nobody has checked. */
+  transfers: number;
   /** Lessons that are published but have no video a student could watch. */
   lessonsWithoutVideo: number;
   /** Modules with nothing in the title box. */
@@ -132,7 +134,10 @@ async function whatIsWaiting(): Promise<OverviewWaiting> {
     select: { id: true, isPublished: true, priceCents: true },
   });
 
-  const [lessonsWithoutVideo, modulesWithoutTitle, settings, flagged] = await Promise.all([
+  const [transfers, lessonsWithoutVideo, modulesWithoutTitle, settings, flagged] = await Promise.all([
+    prisma.payment.count({
+      where: { provider: PaymentProvider.INSTAPAY, status: PaymentStatus.PENDING },
+    }),
     course === null
       ? Promise.resolve(0)
       : prisma.lesson.count({
@@ -155,6 +160,7 @@ async function whatIsWaiting(): Promise<OverviewWaiting> {
   const whatsapp = settings?.whatsappNumber ?? null;
 
   return {
+    transfers,
     lessonsWithoutVideo,
     modulesWithoutTitle,
     noWhatsappNumber: whatsapp === null || whatsapp.trim() === "",

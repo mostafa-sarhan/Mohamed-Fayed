@@ -20,7 +20,7 @@ import { sendQuietly } from "../../../lib/mail/mailer.js";
 import { hashPassword, verifyPassword } from "../../../lib/auth/password.js";
 import { AppError } from "../../../utils/app-error.js";
 import type { ChangeEmailInput } from "../schemas/email.schema.js";
-import { type AuthContext, currentUser } from "./auth/index.js";
+import { type AuthContext, currentUser } from "./auth/sessions.js";
 
 /**
  * Confirming an address, and getting back into an account.

@@ -4,7 +4,7 @@ import type { StudentDetail } from "../../features/admin/students.api";
 import { useI18n } from "../../i18n/useI18n";
 import type { Dictionary } from "../../i18n/types";
 import { Card, CardTitle } from "./AccountCards";
-import { DetailRow } from "./StudentPage";
+import { DetailRow } from "./DetailRow";
 
 /** The provider as the owner would name it, not as the database stores it. */
 function methodName(

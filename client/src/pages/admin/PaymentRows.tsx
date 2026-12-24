@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Spinner } from "../../components/auth/Spinner";
 import { formatShortDay, formatMoment } from "../../features/admin/format-date";
@@ -6,6 +7,7 @@ import type { PaymentRow } from "../../features/admin/overview.api";
 import type { usePaymentList } from "../../features/admin/usePaymentList";
 import { useI18n } from "../../i18n/useI18n";
 import type { Dictionary } from "../../i18n/types";
+import { TransferDialog, type Decision } from "./TransferDialog";
 
 type List = ReturnType<typeof usePaymentList>;
 
@@ -19,8 +21,8 @@ type List = ReturnType<typeof usePaymentList>;
  * payment the owner cannot identify is a payment they cannot answer a
  * question about.
  *
- * The last column is empty on purpose. Approving and refusing a transfer
- * arrives with the payment stage; the space it will need is already here.
+ * A transfer nobody has checked carries the owner's two answers where its
+ * status would be: the status of a thing waiting for him is a thing to do.
  */
 const COLUMNS = ["email", "amount", "method", "order", "date", "status"] as const;
 
@@ -32,6 +34,8 @@ export function PaymentRows({ list }: { list: List }) {
   const words = t.admin.payments;
 
   const { result, loading, problem } = list;
+  const [asking, setAsking] = useState<{ payment: PaymentRow; decision: Decision } | null>(null);
+  const [said, setSaid] = useState("");
 
   if (problem !== null) {
     return (
@@ -77,6 +81,21 @@ export function PaymentRows({ list }: { list: List }) {
 
   return (
     <>
+      <p role="status" className="m-0 mt-3 text-[14px] font-medium text-ok empty:hidden">
+        {said}
+      </p>
+      {asking === null ? null : (
+        <TransferDialog
+          payment={asking.payment}
+          decision={asking.decision}
+          onClose={() => setAsking(null)}
+          onDone={(what) => {
+            setAsking(null);
+            setSaid(what);
+            list.retry();
+          }}
+        />
+      )}
       <div
         aria-busy={loading}
         className={`mt-4 transition-opacity duration-200 ${loading ? "opacity-55" : "opacity-100"}`}
@@ -130,17 +149,15 @@ export function PaymentRows({ list }: { list: List }) {
                       )}
                     </td>
 
-                    {/* The order number is the one that gives way: it is
-                        the provider's own string, it can be long, and it is
-                        there to be matched against a receipt rather than
-                        read. `max-w-0` on a `w-full` table means "take what
-                        is left", which is what lets it truncate at all. */}
+                    {/* The number the student quotes on WhatsApp. The
+                        provider's own reference is under the pointer, for
+                        matching against a statement. */}
                     <td
                       dir="ltr"
                       title={payment.reference ?? undefined}
-                      className="hidden max-w-0 truncate px-3.5 py-3 text-start text-[14px] tabular-nums text-muted wide:table-cell wide:px-5"
+                      className="hidden px-3.5 py-3 text-start text-[14px] tabular-nums text-muted wide:table-cell wide:px-5"
                     >
-                      {payment.reference ?? t.admin.common.notSet}
+                      {String(payment.orderNumber)}
                     </td>
 
                     <td className="hidden whitespace-nowrap px-3.5 py-3 text-start text-[14px] text-muted wide:table-cell wide:px-5">
@@ -148,12 +165,12 @@ export function PaymentRows({ list }: { list: List }) {
                     </td>
 
                     <td className="px-3.5 py-3 text-start wide:px-5">
-                      <Status status={payment.status} t={t} />
+                      {isWaitingTransfer(payment) ? (
+                        <Review payment={payment} onAsk={setAsking} />
+                      ) : (
+                        <Status status={payment.status} t={t} />
+                      )}
                     </td>
-
-                    {/* Kept for the approve and refuse buttons the payment
-                        stage brings. Empty until then, and no wider. */}
-                    <td className="w-0 p-0" />
                   </tr>
                 ))}
               </tbody>
@@ -178,22 +195,24 @@ export function PaymentRows({ list }: { list: List }) {
 
                 <div className="mt-1 flex items-end justify-between gap-3">
                   <p className="m-0 min-w-0 flex-1 truncate text-start text-[13px] text-muted">
-                    {/* The order number goes last of the four: it is the
-                        longest and the least read, so when the line runs out
-                        of room it is the one that gives way. */}
                     {[
+                      String(payment.orderNumber),
                       words.method[payment.provider],
                       payment.couponCode,
                       formatShortDay(payment.at, locale),
-                      payment.reference,
                     ]
                       .filter((part): part is string => part !== null && part !== "")
                       .join(" \u00b7 ")}
                   </p>
-                  <span className="flex-none">
-                    <Status status={payment.status} t={t} />
-                  </span>
+                  {isWaitingTransfer(payment) ? null : (
+                    <span className="flex-none">
+                      <Status status={payment.status} t={t} />
+                    </span>
+                  )}
                 </div>
+                {isWaitingTransfer(payment) ? (
+                  <Review payment={payment} onAsk={setAsking} wide />
+                ) : null}
               </li>
             ))}
           </ul>
@@ -227,6 +246,47 @@ function StudentLink({ payment, stretch = false }: { payment: PaymentRow; stretc
     >
       {payment.email}
     </Link>
+  );
+}
+
+/** A transfer the student says he made, which only the owner can confirm. */
+function isWaitingTransfer(payment: PaymentRow): boolean {
+  return payment.provider === "INSTAPAY" && payment.status === "PENDING";
+}
+
+function Review({
+  payment,
+  onAsk,
+  wide = false,
+}: {
+  payment: PaymentRow;
+  onAsk: (asked: { payment: PaymentRow; decision: Decision }) => void;
+  /** On a phone's card: its own line, above the link that covers the card. */
+  wide?: boolean;
+}) {
+  const words = useI18n().t.admin.payments.review;
+  const look =
+    "h-11 cursor-pointer whitespace-nowrap rounded-full px-4 text-[13px] font-semibold transition-[background-color,opacity] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink nav:h-[34px] nav:px-3.5";
+
+  return (
+    <span className={wide ? "relative z-10 mt-3 flex gap-2" : "inline-flex gap-1.5"}>
+      <button
+        type="button"
+        aria-label={words.openFor(payment.email)}
+        onClick={() => onAsk({ payment, decision: "open" })}
+        className={`${look} bg-ink text-bg hover:opacity-90 ${wide ? "flex-1" : ""}`}
+      >
+        {words.open}
+      </button>
+      <button
+        type="button"
+        aria-label={words.refuseFor(payment.email)}
+        onClick={() => onAsk({ payment, decision: "refuse" })}
+        className={`${look} bg-chip text-ink hover:bg-line`}
+      >
+        {words.refuse}
+      </button>
+    </span>
   );
 }
 

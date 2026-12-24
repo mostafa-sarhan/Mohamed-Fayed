@@ -116,6 +116,20 @@ describe("asking to pay by transfer", () => {
     expect(await prisma.enrollment.count()).toBe(0);
   });
 
+  it("tells the owner by email, once, with the order number and where to go", async () => {
+    await aCourse();
+    const { cookies, user } = await aStudent();
+    const first = await ask(cookies, { code: null });
+    await ask(cookies, { code: null });
+    await settleEmail();
+
+    const letters = mail.sent.filter((one) => one.to !== user.email);
+    expect(letters).toHaveLength(1);
+    expect(letters[0]?.text).toContain(String((first.body as InstapayBody).orderNumber));
+    expect(letters[0]?.text).toContain(user.email);
+    expect(letters[0]?.text).toContain("/admin/payments?tab=pending");
+  });
+
   it("refuses an amount from the browser", async () => {
     await aCourse();
     const { cookies } = await aStudent();
