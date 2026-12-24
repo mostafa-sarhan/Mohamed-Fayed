@@ -35,6 +35,7 @@ import {
   updateModule,
   reorder,
   setCoursePublished,
+  setCourseArabicTitle,
   updateLesson,
 } from "../services/course/index.js";
 
@@ -56,9 +57,24 @@ export const lesson: RequestHandler = async (req, res) => {
 
 /* -- the course ------------------------------------------------------------ */
 
+/**
+ * The course itself. Either field, or both — whichever the owner sent.
+ *
+ * Applied in order, so sending both is one request and one answer rather than
+ * two round trips the dashboard would have to sequence itself. The last call
+ * supplies the overview, so the answer always describes the course after
+ * every change in the request, not after the first of them.
+ */
 export const publish: RequestHandler = async (req, res) => {
-  const { isPublished } = req.body as UpdateCourseInput;
-  res.json(await setCoursePublished(isPublished, contextOf(req)));
+  const { isPublished, titleAr } = req.body as UpdateCourseInput;
+  const context = contextOf(req);
+
+  let overview = null;
+  if (isPublished !== undefined) overview = await setCoursePublished(isPublished, context);
+  if (titleAr !== undefined) overview = await setCourseArabicTitle(titleAr, context);
+
+  // The schema refuses a body with neither, so this cannot be null.
+  res.json(overview);
 };
 
 /* -- modules --------------------------------------------------------------- */

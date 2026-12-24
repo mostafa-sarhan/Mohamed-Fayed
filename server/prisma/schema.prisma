@@ -401,6 +401,11 @@ model Course {
   id               String  @id @default(cuid())
   slug             String  @unique
   title            String
+  /// The same name in Arabic. Null means "use `title`", which is what every
+  /// course did before this existed. Read by the card checkout so the
+  /// provider's page names the course in the language the student is buying
+  /// in; the owner writes it, nothing backfills it.
+  titleAr          String?
   subtitle         String?
   description      String?
   /// The full price, in piastres. 0 means the price is not set yet, not that

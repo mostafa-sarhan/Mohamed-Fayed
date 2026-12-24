@@ -57,6 +57,8 @@ export type ModuleSummary = {
 export type CourseOverview = {
   id: string;
   title: string;
+  /** The Arabic name, or null while the owner has not written one. */
+  titleAr: string | null;
   isPublished: boolean;
   moduleCount: number;
   lessonCount: number;
@@ -153,6 +155,7 @@ export async function getCourse(): Promise<CourseOverview> {
   return {
     id: course.id,
     title: course.title,
+    titleAr: course.titleAr,
     isPublished: course.isPublished,
     moduleCount: shaped.length,
     lessonCount,

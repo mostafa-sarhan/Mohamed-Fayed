@@ -58,3 +58,36 @@ export async function setCoursePublished(
 
   return getCourse();
 }
+
+/**
+ * The course's Arabic name.
+ *
+ * Its one job today is the card provider's page, which shows the line item's
+ * name to the buyer: without this, a student reading Arabic and paying in
+ * Arabic reached the payment form and was shown the English name.
+ *
+ * Its own function rather than a branch inside `setCoursePublished`, because
+ * publishing a course and naming it are different decisions and only one of
+ * them belongs in an audit line about publishing.
+ */
+export async function setCourseArabicTitle(
+  titleAr: string | null,
+  context: CourseActionContext,
+): Promise<CourseOverview> {
+  const course = await theCourse();
+
+  await prisma.course.update({ where: { id: course.id }, data: { titleAr } });
+
+  await writeAuditLog({
+    action: "course.renamed_ar",
+    actorId: context.actorId,
+    targetType: "Course",
+    targetId: course.id,
+    // The name itself, so the owner's own history says what it was changed
+    // to. It is his public course name, not anybody's private data.
+    meta: { titleAr },
+    origin: context.origin,
+  });
+
+  return getCourse();
+}

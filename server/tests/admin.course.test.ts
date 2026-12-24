@@ -544,3 +544,44 @@ describe("who may reach these routes", () => {
     }
   });
 });
+
+describe("the course's Arabic name", () => {
+  it("saves it, and hands it back", async () => {
+    await createCourse({ isPublished: true });
+
+    const res = await patch("/").send({ titleAr: "صناعة الإعلانات بالذكاء الاصطناعي" });
+    expect(res.status).toBe(200);
+    expect((res.body as { titleAr: string | null }).titleAr).toBe(
+      "صناعة الإعلانات بالذكاء الاصطناعي",
+    );
+  });
+
+  it("stores an empty name as none at all", async () => {
+    // "He has not written one" and "he wrote nothing" are the same fact, and
+    // only one of them makes the fallback to the English name read properly.
+    await createCourse({ isPublished: true });
+
+    await patch("/").send({ titleAr: "صناعة الإعلانات" }).expect(200);
+    const res = await patch("/").send({ titleAr: "  " });
+
+    expect(res.status).toBe(200);
+    expect((res.body as { titleAr: string | null }).titleAr).toBeNull();
+  });
+
+  it("does not publish the course as a side effect of being named", async () => {
+    // The field used to be required on this route. Had it stayed required,
+    // saving a name would have meant re-sending the publish state, which is
+    // how a form publishes a course by accident.
+    await createCourse({ isPublished: false });
+
+    await patch("/").send({ titleAr: "صناعة الإعلانات" }).expect(200);
+
+    const course = await prisma.course.findFirstOrThrow({ select: { isPublished: true } });
+    expect(course.isPublished).toBe(false);
+  });
+
+  it("refuses a body that asks for nothing", async () => {
+    await createCourse({ isPublished: true });
+    expect((await patch("/").send({})).status).toBe(422);
+  });
+});

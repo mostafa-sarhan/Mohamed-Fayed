@@ -32,10 +32,30 @@ import { catchUp } from "./payment-status.service.js";
 async function theCourse(tx: Prisma.TransactionClient) {
   const course = await tx.course.findFirst({
     orderBy: { createdAt: "asc" },
-    select: { id: true, title: true, currency: true, isEnrollmentOpen: true },
+    select: { id: true, title: true, titleAr: true, currency: true, isEnrollmentOpen: true },
   });
   if (course === null) throw new AppError(404, "COURSE_NOT_FOUND", "There is no course yet.");
   return course;
+}
+
+/**
+ * The name to put in front of the buyer, in the language he is buying in.
+ *
+ * XPay shows the line item's name on its own page, and it was always the
+ * stored English one — so a student reading an Arabic page, who chose to pay
+ * in Arabic, reached the payment form and was shown "AI Commercials".
+ *
+ * Falls back to the English name rather than to nothing: a line item with no
+ * name is worse than one in the wrong language, and until the owner writes an
+ * Arabic name this is exactly what happened before.
+ */
+function courseNameFor(
+  course: { title: string; titleAr: string | null },
+  lang: "ar" | "en",
+): string {
+  if (lang !== "ar") return course.title;
+  const arabic = course.titleAr?.trim() ?? "";
+  return arabic === "" ? course.title : arabic;
 }
 
 export type Buyer = {
@@ -452,7 +472,7 @@ export async function startCardCheckout(
     session = await xpay().createSession({
       amountCents: payment.amountCents,
       currency: payment.currency,
-      productName: (await theCourse(prisma)).title,
+      productName: courseNameFor(await theCourse(prisma), lang),
       // XPay fills the token in with the session's own id.
       returnUrl: `${site}/${lang}/payment/{CHECKOUT_SESSION_ID}`,
       cancelUrl: `${site}/${lang}/payment/{CHECKOUT_SESSION_ID}?cancelled=1`,

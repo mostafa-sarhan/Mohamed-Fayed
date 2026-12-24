@@ -1137,3 +1137,57 @@ describe("a price below what a card can take", () => {
     expect((above.body as { cardPayable: boolean }).cardPayable).toBe(true);
   });
 });
+
+describe("the name XPay puts in front of the buyer", () => {
+  /*
+   * XPay shows the line item's name on its own page. It was always the one
+   * stored English name, so a student reading an Arabic page and choosing to
+   * pay in Arabic arrived at the payment form and was shown "AI Commercials".
+   */
+  const press = (cookies: string, lang: "ar" | "en") =>
+    request(app).post("/api/checkout/card").set("Cookie", cookies).send({ code: null, lang });
+
+  it("is the Arabic name to somebody buying in Arabic", async () => {
+    const course = await aCourse();
+    await prisma.course.update({
+      where: { id: course.id },
+      data: { titleAr: "صناعة الإعلانات بالذكاء الاصطناعي" },
+    });
+    const { cookies } = await aStudent();
+
+    await press(cookies, "ar").expect(200);
+    expect(fake.requests[0]?.productName).toBe("صناعة الإعلانات بالذكاء الاصطناعي");
+    expect(fake.requests[0]?.locale).toBe("ar");
+  });
+
+  it("is the English name to somebody buying in English", async () => {
+    const course = await aCourse();
+    await prisma.course.update({
+      where: { id: course.id },
+      data: { titleAr: "صناعة الإعلانات بالذكاء الاصطناعي" },
+    });
+    const { cookies } = await aStudent();
+
+    await press(cookies, "en").expect(200);
+    expect(fake.requests[0]?.productName).toBe("AI Commercials");
+  });
+
+  it("falls back to the English name while the owner has written no Arabic one", async () => {
+    // A line item with no name is worse than one in the wrong language, and
+    // this is exactly what happened before the column existed.
+    await aCourse();
+    const { cookies } = await aStudent();
+
+    await press(cookies, "ar").expect(200);
+    expect(fake.requests[0]?.productName).toBe("AI Commercials");
+  });
+
+  it("treats a name of only spaces as none at all", async () => {
+    const course = await aCourse();
+    await prisma.course.update({ where: { id: course.id }, data: { titleAr: "   " } });
+    const { cookies } = await aStudent();
+
+    await press(cookies, "ar").expect(200);
+    expect(fake.requests[0]?.productName).toBe("AI Commercials");
+  });
+});
