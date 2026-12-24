@@ -30,7 +30,11 @@ export function JoinButton({ to, children }: { to: string; children: ReactNode }
   );
 }
 
-/** Both ways in. The second needs a number to write to, so it waits for one. */
+/**
+ * Both ways in. The second is the join page with InstaPay already chosen: a
+ * transfer needs an account and an order number behind it, or the owner has
+ * money and nobody to open the course for.
+ */
 export function JoinButtons({
   joinHref,
   join,
@@ -46,10 +50,10 @@ export function JoinButtons({
     <div className="hm-buttons">
       <JoinButton to={joinHref}>{join}</JoinButton>
       {instapayHref === null ? null : (
-        <a href={instapayHref} target="_blank" rel="noopener noreferrer" className="hm-outline">
+        <Link to={instapayHref} className="hm-outline">
           {SOCIAL_ICONS.whatsapp}
           <span>{instapay}</span>
-        </a>
+        </Link>
       )}
     </div>
   );

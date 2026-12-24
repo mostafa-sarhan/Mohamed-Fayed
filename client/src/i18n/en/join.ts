@@ -53,6 +53,8 @@ export const join = {
     cardHint: "You pay on the secure payment page. We never keep your card details.",
     instapayHint: "You transfer from the InstaPay app, then send a picture on WhatsApp.",
     /** This press bought nothing: the figure moved since the page was opened. */
+    waitingPayment:
+      "You have a payment that is still open, like a Fawry code. Pay it and the course opens by itself, or write to us on WhatsApp.",
     priceChanged: "The price has changed. Check it and press again.",
     trouble: "That did not work, and nothing was taken. Try again.",
     working: "One moment…",
@@ -76,11 +78,17 @@ export const join = {
 
   /** A transfer the student has told the owner about. */
   waiting: {
-    heading: "Your transfer is with us.",
-    detail: (order: string) =>
-      `We are checking it against the account. Order ${order}. ` +
-      "You will get an email the moment the course opens.",
-    again: "Open WhatsApp again",
+    heading: "Two steps left.",
+    transfer: (amount: string) => `Transfer ${amount} in the InstaPay app to`,
+    transferNoHandle: (amount: string) =>
+      `You will transfer ${amount} in the InstaPay app. We will send you the address on WhatsApp.`,
+    copy: "Copy",
+    copied: "Copied ✓",
+    send: "Send us a picture of the transfer on WhatsApp.",
+    open: "Open WhatsApp",
+    after: (order: string) =>
+      `Already sent it? We are checking it. The course opens and you get an email as soon as we have. Order ${order}.`,
+    otherWay: "Pay another way",
   },
 
   /** The green card. */

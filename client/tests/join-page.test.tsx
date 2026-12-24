@@ -335,6 +335,18 @@ describe("the price", () => {
   });
 });
 
+describe("when a payment is refused for a reason worth saying", () => {
+  it.each([
+    ["PAYMENT_WAITING", en.join.pay.waitingPayment],
+    ["NO_SEATS_LEFT", en.join.pay.priceChanged],
+  ])("%s", async (code, said) => {
+    mockApi({ user: USER, card: [fail(409, code)] });
+    show();
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Pay EGP/ }));
+    expect(await screen.findByText(said)).toBeVisible();
+  });
+});
+
 describe("paying by InstaPay", () => {
   function openStub(opens = true) {
     const opened = vi.fn((address: string) => {
@@ -345,9 +357,36 @@ describe("paying by InstaPay", () => {
     return opened;
   }
 
-  it("writes the request down, then opens WhatsApp with its number in it", async () => {
+  it("shows where to send the money, and only then WhatsApp", async () => {
     const opened = openStub();
     mockApi({ user: USER });
+    show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: /InstaPay/ }));
+    await user.click(screen.getByRole("button", { name: en.join.pay.payInstapay }));
+
+    // The two steps, in order. Nothing says the transfer has arrived.
+    const [send, picture] = await screen.findAllByRole("listitem");
+    expect(send).toHaveTextContent("Transfer EGP 4,000");
+    expect(send).toHaveTextContent("fayed@instapay");
+    expect(picture).toHaveTextContent(/picture of the transfer/);
+    expect(opened).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: en.join.waiting.open }));
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets him change his mind and pay by card", async () => {
+    mockApi({ user: USER, waiting: { orderNumber: 1040, amountCents: 400_000, currency: "EGP" } });
+    show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: en.join.waiting.otherWay }));
+    expect(await screen.findByRole("radio", { name: /Card/i })).toBeInTheDocument();
+  });
+
+  it("opens WhatsApp at once, with the order in it, when there is no address to show", async () => {
+    const opened = openStub();
+    mockApi({ user: USER, settings: { ...BOTH, instapayHandle: null } });
     show();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("radio", { name: /InstaPay/ }));
@@ -384,7 +423,7 @@ describe("paying by InstaPay", () => {
     show();
 
     expect(await screen.findByText(/Order 1040/)).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Pay/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Pay EGP/ })).toBeNull();
   });
 });
 

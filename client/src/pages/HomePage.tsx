@@ -9,7 +9,8 @@ import { Scene } from "../features/home/Scene";
 import { usePreviewFrame } from "../features/home/preview-frame";
 import { useSiteContent } from "../features/home/use-site-content";
 import { useWhatsAppHref } from "../features/home/use-site-settings";
-import { joinCourse } from "../features/auth/destinations";
+import { isLearner, joinCourse } from "../features/auth/destinations";
+import { usePaySettings } from "../features/course/use-pay-settings";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
 import { usePageMeta } from "../lib/use-page-meta";
@@ -52,9 +53,11 @@ export function HomePage() {
   });
 
   const joinHref = joinCourse({ user, lang });
-  // "Pay with InstaPay on WhatsApp" and "Contact us" both need the owner's
-  // number, so neither is drawn until it has been set in the dashboard.
-  const instapayHref = useWhatsAppHref();
+  // Both wait for the owner's number: one is a chat with him, and the other
+  // ends in one. The second is for somebody who has not bought the course.
+  const contactHref = useWhatsAppHref();
+  const { instapay } = usePaySettings();
+  const instapayHref = instapay && !isLearner(user) ? `${joinHref}?pay=instapay` : null;
 
   return (
     <div className="hm">
@@ -67,7 +70,7 @@ export function HomePage() {
       <Curriculum content={content} />
       <Mentor content={content} />
       <Price content={content} joinHref={joinHref} instapayHref={instapayHref} />
-      <Faq content={content} contactHref={instapayHref} />
+      <Faq content={content} contactHref={contactHref} />
     </div>
   );
 }

@@ -9,6 +9,12 @@ export const nav = {
   /** "EGP 4,000". The currency sits before the amount in English. */
   money: (amount: string) => `EGP ${amount}`,
 
+  /** The round button that opens a chat with the owner. */
+  whatsapp: {
+    label: "Message us on WhatsApp",
+    message: "Hello, I have a question about the course.",
+  },
+
   links: {
     curriculum: "Curriculum",
     gallery: "Gallery",

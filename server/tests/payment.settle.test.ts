@@ -380,8 +380,27 @@ describe("what it refuses to do", () => {
     ).toBe(PaymentStatus.REFUNDED);
   });
 
-  it("does not settle a cancelled payment", async () => {
+  it("opens the course when a card attempt we let go of is paid after all", async () => {
+    // The money was taken. Saying "already settled" would keep it, give the
+    // student nothing and tell nobody.
     const { payment } = await aPendingPayment({ status: PaymentStatus.CANCELLED });
+
+    const outcome = await settlePayment({
+      paymentId: payment.id,
+      paidAt: PAID_AT,
+      by: { kind: "provider_check" },
+    });
+
+    expect(outcome).toMatchObject({ kind: "opened", review: "paid_after_hold_expired" });
+    expect(await prisma.enrollment.count()).toBe(1);
+  });
+
+  it("does not settle a transfer the owner has closed", async () => {
+    const { payment } = await aPendingPayment({ status: PaymentStatus.CANCELLED });
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: { provider: PaymentProvider.INSTAPAY },
+    });
 
     const outcome = await settlePayment({
       paymentId: payment.id,

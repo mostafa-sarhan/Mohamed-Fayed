@@ -8,7 +8,7 @@ import { askToTransfer } from "../course/instapay";
 import type { Coupon } from "../course/use-coupon";
 
 /** What went wrong with a press, in terms the page can say out loud. */
-export type CheckoutProblem = "changed" | "trouble" | null;
+export type CheckoutProblem = "changed" | "waiting" | "trouble" | null;
 
 /** A transfer the server has just written down. */
 export type Transfer = { orderNumber: number; amountCents: number; couponCode: string | null };
@@ -122,9 +122,14 @@ export function useCheckout({
         leaving = true;
         window.setTimeout(stop, LEAVING_MS);
       } catch (error) {
-        if (error instanceof ApiError && error.code === "COUPON_NO_LONGER_VALID") {
+        // The last launch place, or the last use of a code, went to somebody
+        // else a moment ago. There is a new price to agree to.
+        const moved = ["COUPON_NO_LONGER_VALID", "NO_SEATS_LEFT"];
+        if (error instanceof ApiError && moved.includes(error.code)) {
           setProblem("changed");
           void coupon.recheck();
+        } else if (error instanceof ApiError && error.code === "PAYMENT_WAITING") {
+          setProblem("waiting");
         } else if (error instanceof ApiError && error.code === "ALREADY_ENROLLED") {
           // Bought in another tab. Reading the session again moves him on.
           void refresh();

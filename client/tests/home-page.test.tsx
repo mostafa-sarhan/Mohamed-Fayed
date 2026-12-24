@@ -177,7 +177,8 @@ describe("the parts that wait for something that does not exist yet", () => {
     renderHome("en");
     const { play, pending } = homeContent("en").trailer;
     expect(screen.queryByText(pending)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: play }));
+    // Not before the server has answered: the still may be about to change.
+    await user.click(await screen.findByRole("button", { name: play }));
     expect(screen.getByText(pending)).toBeInTheDocument();
   });
 
@@ -349,7 +350,7 @@ describe("the way through WhatsApp", () => {
         if (isOfferRequest(input)) return Promise.resolve(offerResponse());
         const url = input instanceof Request ? input.url : String(input);
         const answer = url.endsWith("/site")
-          ? { ...site, settings: { whatsappNumber: "+201012345678", socials: [] } }
+          ? { ...site, settings: { whatsappNumber: "+201012345678", isInstapayOn: true, socials: [] } }
           : { error: { code: "UNAUTHENTICATED", message: "no" } };
         return Promise.resolve(
           new Response(JSON.stringify(answer), {
@@ -363,9 +364,11 @@ describe("the way through WhatsApp", () => {
 
     const contact = await screen.findByRole("link", { name: "Contact us" });
     expect(contact).toHaveAttribute("href", "https://wa.me/201012345678");
-    expect(
-      screen.getAllByRole("link", { name: homeContent("en").hero.instapay }),
-    ).toHaveLength(2);
+    const transfer = screen.getAllByRole("link", { name: homeContent("en").hero.instapay });
+    expect(transfer).toHaveLength(2);
+    // To the join page and not to a chat: a transfer with no account and no
+    // order behind it is money the owner cannot open the course for.
+    for (const link of transfer) expect(link).toHaveAttribute("href", "/en/join?pay=instapay");
   });
 });
 

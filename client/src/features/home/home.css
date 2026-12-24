@@ -112,6 +112,7 @@
 .hm-trailer.is-moving .hm-play > span {
   inset-inline-start: calc(var(--gutter) + 100px); bottom: 62px; transform: translateY(50%);
 }
+.hm-play[hidden] { display: none; }
 .hm-play:hover i { scale: 1.06; }
 .hm-play:active i { scale: 0.94; }
 .hm-play:focus-visible { outline: 3px solid #fff; outline-offset: -8px; }

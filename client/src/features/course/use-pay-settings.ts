@@ -17,6 +17,8 @@ export type PaySettings = {
   emailHref: string | null;
   /** True once the server has answered. Nothing is drawn before it has. */
   known: boolean;
+  /** What a transfer is sent to in the InstaPay app, or null until it is set. */
+  instapayHandle: string | null;
 };
 
 /**
@@ -82,6 +84,7 @@ export function usePaySettings(): PaySettings {
     instapay: settings?.isInstapayOn === true && whatsappHref !== null,
     whatsappHref,
     emailHref,
+    instapayHandle: (settings?.instapayHandle ?? "").trim() || null,
     known,
   };
 }

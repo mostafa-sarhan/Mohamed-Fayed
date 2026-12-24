@@ -40,7 +40,7 @@ export const publicOffer: RequestHandler = async (_req, res) => {
  */
 export const quote: RequestHandler = async (req, res) => {
   const { code } = req.body as QuoteInput;
-  const answer = await quoteFor(code);
+  const answer = await quoteFor(code, req.auth?.userId ?? null);
 
   res.json({
     listPriceCents: answer.listPriceCents,

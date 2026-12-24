@@ -9,6 +9,7 @@ import { prefersReducedMotion } from "../../lib/motion";
 import { pagePath } from "../../routes/paths";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
+import { WhatsAppButton } from "./WhatsAppButton";
 
 /** Navbar, page, footer — the frame every public page sits in. */
 export function SiteLayout() {
@@ -56,6 +57,7 @@ export function SiteLayout() {
           <Outlet />
         </main>
         <Footer />
+        <WhatsAppButton aboveBar={hasBar} />
       </div>
     </OfferProvider>
   );

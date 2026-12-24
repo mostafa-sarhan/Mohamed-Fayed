@@ -63,7 +63,12 @@ export type HomeContent = {
   };
 
   trailer: {
-    poster: string;
+    /**
+     * Null while it is not known, or there is a film with no still of its
+     * own: the box stands dark rather than showing a picture that is about to
+     * be swapped for another.
+     */
+    poster: string | null;
     /**
      * Null until there is a film. Once there is one it plays by itself,
      * silently, and a press starts it over with its sound.

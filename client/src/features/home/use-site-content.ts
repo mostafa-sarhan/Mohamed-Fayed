@@ -51,6 +51,7 @@ export function useSiteContent(lang: Lang): HomeContent {
   const built = homeContent(lang);
   const [saved, setSaved] = useState<SavedHome | null>(null);
   const [draft, setDraft] = useState<SavedHome | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,6 +61,7 @@ export function useSiteContent(lang: Lang): HomeContent {
         setSaved((await getSite(controller.signal)).home);
       } catch {
         // The built-in page stands. Nothing to say and nobody to say it to.
+        if (!controller.signal.aborted) setFailed(true);
       }
     })();
 
@@ -114,5 +116,12 @@ export function useSiteContent(lang: Lang): HomeContent {
   }, []);
 
   const latest = draft ?? saved;
-  return latest === null ? built : mergeHomeContent(built, latest, lang);
+  if (latest !== null) return mergeHomeContent(built, latest, lang);
+
+  /*
+   * The words can be drawn before the answer; the picture at the top cannot.
+   * A line that changes is a line that changes, but a face that is there for
+   * half a second and then is somebody else's film looks like a mistake.
+   */
+  return failed ? built : { ...built, trailer: { ...built.trailer, poster: null } };
 }

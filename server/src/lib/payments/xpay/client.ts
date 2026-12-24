@@ -37,6 +37,8 @@ export type SessionRequest = {
   returnUrl: string;
   /** Where XPay sends them if they give up. */
   cancelUrl: string;
+  /** Put in the email box on XPay's page, where the student can change it. */
+  email: string;
   /** Our payment id, handed back to us on the webhook. */
   paymentId: string;
   /** Retrying the same attempt must not create a second session. */
@@ -196,6 +198,7 @@ export const liveXpayClient: XpayClient = {
           redirect: { url: request.returnUrl },
         },
         cancelUrl: request.cancelUrl,
+        customerDetails: { email: request.email },
         locale: request.locale,
         lineItems: [
           {

@@ -9,6 +9,11 @@ export const nav = {
   /** "4,000 جنيه" — the currency follows the amount in Arabic. */
   money: (amount: string) => `${amount} جنيه`,
 
+  whatsapp: {
+    label: "كلمنا على واتساب",
+    message: "السلام عليكم، عندي سؤال عن الكورس.",
+  },
+
   links: {
     curriculum: "محتوى البرنامج",
     gallery: "معرض الأعمال",

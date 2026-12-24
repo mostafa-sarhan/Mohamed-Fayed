@@ -19,7 +19,8 @@ import { isCardProviderReady } from "../../../lib/payments/card-provider.js";
 import { cardHoldUntil, instapayHoldUntil } from "../../../lib/payments/holds.js";
 import { xpay, XpayError } from "../../../lib/payments/xpay/client.js";
 import { AppError } from "../../../utils/app-error.js";
-import { currentOffer, quoteFor } from "./offer.service.js";
+import { couponUses, currentOffer, quoteFor } from "./offer.service.js";
+import { catchUp } from "./payment-status.service.js";
 
 /** The one course, for a checkout. */
 async function theCourse(tx: Prisma.TransactionClient) {
@@ -75,7 +76,7 @@ async function agreePrice(buyer: Buyer, code: string | null): Promise<AgreedPric
     throw new AppError(403, "ACCOUNT_SUSPENDED", "This account cannot buy the course.");
   }
 
-  const offer = await currentOffer();
+  const offer = await currentOffer(buyer.id);
   if (!offer.isEnrollmentOpen) {
     throw new AppError(409, "ENROLLMENT_CLOSED", "The course is not open for enrolment.");
   }
@@ -88,11 +89,15 @@ async function agreePrice(buyer: Buyer, code: string | null): Promise<AgreedPric
     throw new AppError(409, "ALREADY_ENROLLED", "You already have this course.");
   }
 
-  if (offer.seatsLeft !== null && offer.seatsLeft <= 0) {
-    throw new AppError(409, "NO_SEATS_LEFT", "The launch places have all gone.");
-  }
-
-  const quote = await quoteFor(code);
+  /*
+   * The launch places running out is **not** a reason to refuse.
+   *
+   * They are places at the launch price, not places on the course: when they
+   * have gone the full price comes back by itself and the course goes on
+   * selling. What must never happen is the launch price being given to one
+   * student too many, and that is checked under the lock in `holdAndCreate`.
+   */
+  const quote = await quoteFor(code, buyer.id);
 
   /*
    * Nothing is sold for less than a pound by accident.
@@ -134,6 +139,9 @@ async function agreePrice(buyer: Buyer, code: string | null): Promise<AgreedPric
   };
 }
 
+/** Two presses this close together are one press. Longer than XPay may take to answer. */
+const SAME_MOMENT_MS = 25_000;
+
 /**
  * Takes the place and the coupon use, under a lock, and writes the row.
  *
@@ -152,6 +160,8 @@ async function holdAndCreate(args: {
   provider: PaymentProvider;
   holdsUntil: Date;
   lang: "ar" | "en";
+  /** An earlier request at another price, which this one stands in for. */
+  replaces?: string | undefined;
 }): Promise<{ id: string; orderNumber: number; amountCents: number; currency: string }> {
   return prisma.$transaction(async (tx) => {
     const course = await theCourse(tx);
@@ -159,15 +169,39 @@ async function holdAndCreate(args: {
     await tx.$queryRaw`SELECT "id" FROM "Course" WHERE "id" = ${course.id} FOR UPDATE`;
 
     /*
-     * Counted again, inside the lock.
+     * The same person, twice in the same moment.
      *
-     * `agreePrice` already looked, and that look is worth having — it
-     * refuses the common case cheaply and without waiting on a lock. This
-     * is the one that decides: it is the only count that cannot be overtaken
-     * between reading and writing.
+     * Two tabs, or a press the network sent twice. The second would make a
+     * second session, and a student who then finished both would have paid
+     * twice. Asked only about the last few seconds: an attempt older than
+     * that has its session by now and was dealt with before coming here, and
+     * one whose server died half-way must not lock him out.
      */
-    const offer = await currentOffer();
-    if (offer.seatsLeft !== null && offer.seatsLeft <= 0) {
+    const twin = await tx.payment.findFirst({
+      where: {
+        userId: args.buyer.id,
+        provider: args.provider,
+        status: PaymentStatus.PENDING,
+        createdAt: { gt: new Date(Date.now() - SAME_MOMENT_MS) },
+        ...(args.replaces === undefined ? {} : { id: { not: args.replaces } }),
+      },
+      select: { id: true },
+    });
+    if (twin !== null) {
+      throw new AppError(409, "PAYMENT_ALREADY_STARTED", "This payment has just been started.");
+    }
+
+    /*
+     * The price again, inside the lock.
+     *
+     * The price agreed a moment ago was worked out without waiting for
+     * anybody, so somebody else may have taken the last launch place since.
+     * This is the count that cannot be overtaken between reading and
+     * writing. A different answer refuses the attempt, and the page shows
+     * the new price for the student to agree to.
+     */
+    const offer = await currentOffer(args.buyer.id);
+    if (offer.priceCents !== args.price.listPriceCents) {
       throw new AppError(409, "NO_SEATS_LEFT", "The launch places have all gone.");
     }
 
@@ -177,15 +211,7 @@ async function holdAndCreate(args: {
         select: { maxUses: true },
       });
       if (coupon?.maxUses != null) {
-        const used = await tx.payment.count({
-          where: {
-            couponId: args.price.couponId,
-            OR: [
-              { status: PaymentStatus.PAID },
-              { status: PaymentStatus.PENDING, holdsUntil: { gt: new Date() } },
-            ],
-          },
-        });
+        const used = await couponUses(args.price.couponId, args.buyer.id);
         if (used >= coupon.maxUses) {
           throw new AppError(409, "COUPON_NO_LONGER_VALID", "That code has just run out.");
         }
@@ -251,6 +277,119 @@ function siteUrl(): string {
   return url.replace(/\/+$/u, "");
 }
 
+/** How long an attempt can still be paid at XPay: its sessions last a day. */
+const ATTEMPT_LIVES_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * What to do about an attempt this student has already made.
+ *
+ * Pressing the button twice is the ordinary thing a nervous person does, and
+ * it must never be how somebody pays twice. So before a new session is made,
+ * XPay is asked what became of the last one:
+ *
+ * - **Paid.** The delivery is late or lost. It is settled now, and there is
+ *   nothing left to buy.
+ * - **Finished but not paid**, which is Fawry: he has a code and is on his way
+ *   to a shop with it. That code goes on working whatever we do here, so a
+ *   second way to pay is not offered while it does.
+ * - **Still open, for the same money.** He is sent back to the same page.
+ * - **Anything else** is ended at XPay first, so that it cannot be paid later,
+ *   and only then let go here.
+ *
+ * The hold having lapsed does not matter: it is about the place, not about
+ * whether the page can still take money.
+ */
+async function standingAttempt(buyer: Buyer, price: AgreedPrice): Promise<CardCheckout | null> {
+  const last = await prisma.payment.findFirst({
+    where: {
+      userId: buyer.id,
+      provider: PaymentProvider.XPAY,
+      status: PaymentStatus.PENDING,
+      sessionId: { not: null },
+      createdAt: { gt: new Date(Date.now() - ATTEMPT_LIVES_MS) },
+    },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      sessionId: true,
+      amountCents: true,
+      orderNumber: true,
+      couponId: true,
+      holdsUntil: true,
+    },
+  });
+  if (last === null || last.sessionId === null) return null;
+
+  let session;
+  try {
+    session = await xpay().getSession(last.sessionId);
+  } catch {
+    // Not known is not "not paid". Nothing new is started on a guess.
+    throw providerUnreachable();
+  }
+
+  if (session.paymentStatus === "paid") {
+    await catchUp(last.sessionId);
+    const enrolled = await prisma.enrollment.count({
+      where: { userId: buyer.id, revokedAt: null },
+    });
+    if (enrolled > 0) {
+      throw new AppError(409, "ALREADY_ENROLLED", "You already have this course.");
+    }
+    // Paid, and something about it did not agree. The owner is looking at
+    // it; taking the money a second time is not the way to sort it out.
+    throw paymentWaiting();
+  }
+
+  const over = session.isExpired || session.status === "expired";
+  if (session.status === "complete" && !over) {
+    throw paymentWaiting();
+  }
+
+  const held = last.holdsUntil !== null && last.holdsUntil.getTime() > Date.now();
+  const sameMoney = last.amountCents === price.payCents && last.couponId === price.couponId;
+  if (!over && held && sameMoney && session.url !== null && checkoutUrlIsXpay(session.url)) {
+    return { url: session.url, orderNumber: last.orderNumber };
+  }
+
+  if (!over) {
+    try {
+      await xpay().expireSession(last.sessionId);
+    } catch {
+      // Let go of here all the same. If it is somehow paid after this,
+      // `settlePayment` opens the course and tells the owner.
+    }
+  }
+  await prisma.payment.updateMany({
+    // The status again, so a payment settling this very moment is not undone.
+    where: { id: last.id, status: PaymentStatus.PENDING },
+    data: { status: PaymentStatus.CANCELLED, holdsUntil: null },
+  });
+  return null;
+}
+
+function paymentWaiting(): AppError {
+  return new AppError(
+    409,
+    "PAYMENT_WAITING",
+    "A payment you already started is waiting to be completed.",
+  );
+}
+
+/**
+ * An unreachable provider is the student's problem to see, not a 500.
+ *
+ * The provider's own message is deliberately not passed through; it can echo
+ * the request, and the request carries the key.
+ */
+function providerUnreachable(): AppError {
+  return new AppError(
+    502,
+    "CARD_PROVIDER_UNREACHABLE",
+    "The card provider could not be reached. Try again, or pay by transfer.",
+  );
+}
+
 export async function startCardCheckout(
   buyer: Buyer,
   code: string | null,
@@ -270,61 +409,8 @@ export async function startCardCheckout(
 
   const price = await agreePrice(buyer, code);
 
-  /*
-   * One open attempt per student.
-   *
-   * Pressing the button twice is the ordinary thing a nervous person does,
-   * and it must not make two sessions, two holds and two coupon uses. If the
-   * attempt already standing is for the same money, they are sent back to
-   * the same XPay page. If the price has moved underneath it, the old
-   * session is expired *at XPay first* — so it cannot still be paid — and
-   * only then released here.
-   */
-  const open = await prisma.payment.findFirst({
-    where: {
-      userId: buyer.id,
-      provider: PaymentProvider.XPAY,
-      status: PaymentStatus.PENDING,
-      holdsUntil: { gt: new Date() },
-      sessionId: { not: null },
-    },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, sessionId: true, amountCents: true, orderNumber: true, couponId: true },
-  });
-
-  if (open !== null && open.sessionId !== null) {
-    const sameMoney = open.amountCents === price.payCents && open.couponId === price.couponId;
-
-    if (sameMoney) {
-      const session = await xpay().getSession(open.sessionId);
-      if (
-        !session.isExpired &&
-        session.status === "open" &&
-        session.url !== null &&
-        checkoutUrlIsXpay(session.url)
-      ) {
-        return { url: session.url, orderNumber: open.orderNumber };
-      }
-    }
-
-    // Either the money changed or XPay's session is gone. Expire it there
-    // before releasing it here: the other order leaves a session that is
-    // free of our books and can still be paid.
-    try {
-      await xpay().expireSession(open.sessionId);
-    } catch {
-      // Already expired, or XPay is unreachable. Releasing our hold is
-      // still right: an expired session cannot be paid, and a session we
-      // cannot reach must not keep a place from somebody who can pay.
-      //
-      // `try` rather than `.catch()` on the promise: a client that threw
-      // synchronously would escape the latter entirely.
-    }
-    await prisma.payment.update({
-      where: { id: open.id },
-      data: { status: PaymentStatus.CANCELLED, holdsUntil: null },
-    });
-  }
+  const standing = await standingAttempt(buyer, price);
+  if (standing !== null) return standing;
 
   const payment = await holdAndCreate({
     buyer,
@@ -345,6 +431,7 @@ export async function startCardCheckout(
       // XPay fills the token in with the session's own id.
       returnUrl: `${site}/${lang}/payment/{CHECKOUT_SESSION_ID}`,
       cancelUrl: `${site}/${lang}/payment/{CHECKOUT_SESSION_ID}?cancelled=1`,
+      email: buyer.email,
       paymentId: payment.id,
       // The payment's own id: pressing twice in the same second reaches XPay
       // twice with one key and gets one session back, rather than two.
@@ -359,23 +446,7 @@ export async function startCardCheckout(
       data: { status: PaymentStatus.FAILED, holdsUntil: null },
     });
 
-    /*
-     * An unreachable provider is the student's problem to see, not a 500.
-     *
-     * `XpayError` carries a status but is not an `AppError`, so the error
-     * handler would answer 500 with "something went wrong" — which reads as
-     * *our* bug and tells the page nothing it can act on. Turned into a
-     * refusal the page understands: try again, or pay by transfer. The
-     * provider's own message is deliberately not passed through; it can
-     * echo the request, and the request carries the key.
-     */
-    if (error instanceof XpayError) {
-      throw new AppError(
-        502,
-        "CARD_PROVIDER_UNREACHABLE",
-        "The card provider could not be reached. Try again, or pay by transfer.",
-      );
-    }
+    if (error instanceof XpayError) throw providerUnreachable();
     throw error;
   }
 
@@ -464,6 +535,7 @@ export async function startInstapayCheckout(
     provider: PaymentProvider.INSTAPAY,
     holdsUntil: instapayHoldUntil(),
     lang,
+    replaces: waiting?.id,
   });
 
   await writeAuditLog({

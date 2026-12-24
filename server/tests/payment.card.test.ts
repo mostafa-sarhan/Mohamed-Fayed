@@ -399,7 +399,119 @@ describe("starting an attempt", () => {
   });
 });
 
+describe("coming back to an attempt already made", () => {
+  const press = (cookies: string, code: string | null = null) =>
+    request(app).post("/api/checkout/card").set("Cookie", cookies).send({ code });
+
+  it("puts the student's own email in XPay's box", async () => {
+    await aCourse();
+    const { user, cookies } = await aStudent();
+    await press(cookies);
+    expect(fake.requests[0]?.email).toBe(user.email);
+  });
+
+  it("settles one that was paid, instead of selling the course twice", async () => {
+    // The delivery is late, and he presses pay again rather than waiting.
+    await aCourse();
+    const { user, cookies } = await aStudent();
+    await press(cookies);
+    fake.pay(fake.sessions[0]!.id);
+
+    const again = await press(cookies);
+    expect(again.status).toBe(409);
+    expect((again.body as ErrorBody).error.code).toBe("ALREADY_ENROLLED");
+    expect(await prisma.enrollment.count({ where: { userId: user.id } })).toBe(1);
+    expect(fake.sessions).toHaveLength(1);
+  });
+
+  it("does not offer a second way to pay while a Fawry code is waiting", async () => {
+    await aCourse();
+    const { user, cookies } = await aStudent();
+    await press(cookies);
+    fake.takeFawryCode(fake.sessions[0]!.id);
+    // An hour later: the place has lapsed and the code has not.
+    await prisma.payment.updateMany({ data: { holdsUntil: new Date(Date.now() - 1000) } });
+
+    const again = await press(cookies);
+    expect(again.status).toBe(409);
+    expect((again.body as ErrorBody).error.code).toBe("PAYMENT_WAITING");
+    expect(fake.sessions).toHaveLength(1);
+    // And the code still opens the course when it is paid.
+    expect(await prisma.payment.count({ where: { status: PaymentStatus.PENDING } })).toBe(1);
+    await nothingWasSold(user.id);
+  });
+
+  it("starts nothing new when XPay cannot say what became of the last one", async () => {
+    await aCourse();
+    const { cookies } = await aStudent();
+    await press(cookies);
+    fake.failNext();
+    expect((await press(cookies)).status).toBe(502);
+    expect(await prisma.payment.count()).toBe(1);
+  });
+
+  it("closes a transfer he asked about once the card has gone through", async () => {
+    await aCourse();
+    const { user, cookies } = await aStudent();
+    await request(app).post("/api/checkout/instapay").set("Cookie", cookies).send({ code: null });
+    expect((await press(cookies)).status).toBe(200);
+    const { id } = fake.sessions[0]!;
+    fake.pay(id);
+    await request(app).get(`/api/checkout/payment/${id}`).set("Cookie", cookies).expect(200);
+
+    expect(await prisma.enrollment.count({ where: { userId: user.id } })).toBe(1);
+    // Nothing left in the owner's list to approve by mistake.
+    expect(await prisma.payment.count({ where: { status: PaymentStatus.PENDING } })).toBe(0);
+  });
+
+  it("makes one attempt of two presses in the same moment", async () => {
+    await aCourse();
+    const { user } = await aStudent();
+    const buyer = { id: user.id, email: user.email, status: user.status };
+    const results = await Promise.allSettled([
+      startCardCheckout(buyer, null, "ar", {}),
+      startCardCheckout(buyer, null, "ar", {}),
+      startCardCheckout(buyer, null, "ar", {}),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(fake.sessions).toHaveLength(1);
+  });
+});
+
 describe("the last place and the last coupon", () => {
+  it("goes on selling at the full price when the launch places have gone", async () => {
+    await aCourse({ priceCents: 250_000, seats: 1 });
+    const first = await aStudent();
+    await request(app).post("/api/checkout/card").set("Cookie", first.cookies).send({ code: null });
+
+    const next = await aStudent();
+    const res = await request(app)
+      .post("/api/checkout/card")
+      .set("Cookie", next.cookies)
+      .send({ code: null });
+    expect(res.status).toBe(200);
+    expect(fake.requests.map((sent) => sent.amountCents)).toEqual([150_000, 250_000]);
+  });
+
+  it("does not count somebody's own place, or his own code, against him", async () => {
+    await aCourse({ priceCents: 250_000, seats: 1 });
+    await aCoupon({ code: "ONCE", percentOff: 10, maxUses: 1 });
+    const { cookies } = await aStudent();
+    const press = () =>
+      request(app).post("/api/checkout/card").set("Cookie", cookies).send({ code: "ONCE" });
+
+    const first = await press();
+    const quote = await request(app)
+      .post("/api/checkout/quote")
+      .set("Cookie", cookies)
+      .send({ code: "ONCE" });
+    expect(quote.body).toMatchObject({ payCents: 135_000, couponApplied: true });
+
+    const second = await press();
+    expect(second.status).toBe(200);
+    expect((second.body as CardBody).url).toBe((first.body as CardBody).url);
+  });
+
   it("lets only one of two students racing take the last place", async () => {
     await aCourse({ seats: 1 });
     const one = await aStudent();

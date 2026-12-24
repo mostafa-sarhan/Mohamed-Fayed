@@ -1,6 +1,5 @@
 import { useCallback, useId, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
-import { ConfirmNote } from "../components/auth/ConfirmNote";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { TermsLine } from "../components/auth/TermsLine";
 import { isLearner } from "../features/auth/destinations";
 import type { User } from "../features/auth/auth.types";
@@ -14,6 +13,7 @@ import { useSelling, type Selling } from "../features/course/use-selling";
 import { useWaitingTransfer } from "../features/course/use-waiting-transfer";
 import { Account, type AccountHandle } from "../features/join/Account";
 import { Card } from "../features/join/Card";
+import { TransferSteps } from "../features/join/TransferSteps";
 import { useCheckout, type Transfer } from "../features/join/use-checkout";
 import { openWhatsApp } from "../features/join/whatsapp";
 import { useOffer } from "../features/offer/useOffer";
@@ -48,7 +48,11 @@ export function JoinPage() {
   });
 
   /* Remembered for the trip to the sign-in page and back. */
-  const [chosen, setChosen] = useState<PayMethod | null>(() => recallCheckout().method);
+  const [query] = useSearchParams();
+  const [chosen, setChosen] = useState<PayMethod | null>(() =>
+    // The home page's InstaPay button arrives with the choice already made.
+    query.get("pay") === "instapay" ? "instapay" : recallCheckout().method,
+  );
   const coupon = useCoupon(chosen);
   const offer = useOffer();
   const selling = useSelling(coupon.state === "trouble" && coupon.quote === null);
@@ -69,8 +73,11 @@ export function JoinPage() {
   /** A transfer made on this visit, which is newer than one from before it. */
   const [asked, setAsked] = useState<Transfer | null>(null);
   const before = useWaitingTransfer(user !== null && settings.instapay);
-  const waiting: Transfer | null =
-    asked ?? (before.transfer === null ? null : { ...before.transfer, couponCode: null });
+  /** He asked to transfer, and has changed his mind about how to pay. */
+  const [otherWay, setOtherWay] = useState(false);
+  const waiting: Transfer | null = otherWay
+    ? null
+    : asked ?? (before.transfer === null ? null : { ...before.transfer, couponCode: null });
 
   const writeToOwner = useCallback(
     (transfer: Transfer, buyer: User): void => {
@@ -98,7 +105,10 @@ export function JoinPage() {
     refresh,
     onTransfer: (transfer, buyer) => {
       setAsked(transfer);
-      writeToOwner(transfer, buyer);
+      setOtherWay(false);
+      // With an address on the page the money comes first. Without one, he
+      // has to ask for it.
+      if (settings.instapayHandle === null) writeToOwner(transfer, buyer);
     },
   });
 
@@ -121,19 +131,14 @@ export function JoinPage() {
       /* The ways to pay are replaced, not drawn beside this: leaving them up
          would invite a second transfer for a course already paid for. */
       return (
-        <section className="jn-sent">
-          <h2>{t.join.waiting.heading}</h2>
-          <p>{t.join.waiting.detail(orderNumber(waiting.orderNumber))}</p>
-          {settings.whatsappHref === null ? null : (
-            <button type="button" className="cp-join" onClick={() => writeToOwner(waiting, user)}>
-              <span>{t.join.waiting.again}</span>
-              <i aria-hidden="true">
-                <ArrowGlyph />
-              </i>
-            </button>
-          )}
-          <ConfirmNote />
-        </section>
+        <TransferSteps
+          transfer={waiting}
+          amount={money(waiting.amountCents)}
+          settings={settings}
+          fresh={asked !== null}
+          onWrite={() => writeToOwner(waiting, user)}
+          onOtherWay={ways.length > 1 ? () => setOtherWay(true) : null}
+        />
       );
     }
 
@@ -187,7 +192,9 @@ export function JoinPage() {
               ? null
               : problem === "changed"
                 ? t.join.pay.priceChanged
-                : t.join.pay.trouble}
+                : problem === "waiting"
+                  ? t.join.pay.waitingPayment
+                  : t.join.pay.trouble}
           </p>
           <p className="jn-small">
             {method === "card" ? t.join.pay.cardHint : t.join.pay.instapayHint}

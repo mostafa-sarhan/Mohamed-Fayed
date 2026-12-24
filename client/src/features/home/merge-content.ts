@@ -106,7 +106,11 @@ export function mergeHomeContent(built: HomeContent, saved: SavedHome, lang: Lan
     trailer: {
       ...built.trailer,
       src: saved.trailerSrc ?? built.trailer.src,
-      poster: saved.trailerPosterSrc ?? built.trailer.poster,
+      // The site's own still belongs to a page with no film. Once there is
+      // one, even one being prepared, the old picture is never shown for it.
+      poster:
+        saved.trailerPosterSrc ??
+        (saved.trailerSrc === null && saved.trailerAssetId == null ? built.trailer.poster : null),
     },
 
     works,

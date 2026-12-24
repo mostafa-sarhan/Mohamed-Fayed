@@ -69,20 +69,22 @@ export function Trailer({ content }: { content: HomeContent }) {
   return (
     <div ref={box} className={`hm-trailer ${playing ? "is-playing" : moving ? "is-moving" : ""}`}>
       {playing && trailer.src !== null ? (
-        <video src={trailer.src} poster={trailer.poster} controls autoPlay playsInline />
+        <video src={trailer.src} poster={trailer.poster ?? undefined} controls autoPlay playsInline />
       ) : (
         <>
           {trailer.src === null ? (
-            <img
-              src={trailer.poster}
-              alt={trailer.alt}
-              width={1600}
-              height={900}
-              // The largest thing above the fold. Lowercase and spread because
-              // React 18 warns about the camelCase name.
-              {...{ fetchpriority: "high" }}
-              decoding="async"
-            />
+            trailer.poster === null ? null : (
+              <img
+                src={trailer.poster}
+                alt={trailer.alt}
+                width={1600}
+                height={900}
+                // The largest thing above the fold. Lowercase and spread because
+                // React 18 warns about the camelCase name.
+                {...{ fetchpriority: "high" }}
+                decoding="async"
+              />
+            )
           ) : (
             <SilentTrailer
               key={trailer.src}
@@ -94,6 +96,8 @@ export function Trailer({ content }: { content: HomeContent }) {
           <button
             type="button"
             className="hm-play"
+            // Nothing to press on an empty box; the room is kept.
+            hidden={trailer.src === null && trailer.poster === null}
             onClick={() => {
               if (trailer.src === null) setWaiting(true);
               else setPlaying(true);
@@ -121,7 +125,7 @@ function SilentTrailer({
   onMoving,
 }: {
   src: string;
-  poster: string;
+  poster: string | null;
   onMoving: () => void;
 }) {
   const film = useFilm({ wanted: true });
@@ -131,7 +135,7 @@ function SilentTrailer({
       ref={film.ref}
       className="hm-silent"
       src={src}
-      poster={poster}
+      poster={poster ?? undefined}
       muted
       loop
       playsInline

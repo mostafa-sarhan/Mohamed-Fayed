@@ -25,6 +25,8 @@ export type FakeXpay = {
   readonly idempotencyKeys: string[];
   /** Mark a session paid, as XPay would after a card went through. */
   pay(sessionId: string, options?: { amountTotal?: number; currency?: string }): void;
+  /** Finished on XPay's page with a Fawry code, which is not paid yet. */
+  takeFawryCode(sessionId: string): void;
   /** Mark a session expired. */
   expire(sessionId: string): void;
   session(sessionId: string): XpaySession;
@@ -138,6 +140,11 @@ export function useFakeXpay(): FakeXpay {
         ...(options.amountTotal === undefined ? {} : { amountTotal: options.amountTotal }),
         ...(options.currency === undefined ? {} : { currency: options.currency }),
       });
+    },
+    takeFawryCode(sessionId) {
+      const session = sessions.get(sessionId);
+      if (session === undefined) throw new Error(`No fake session ${sessionId}`);
+      sessions.set(sessionId, { ...session, status: "complete", paymentStatus: "unpaid" });
     },
     expire(sessionId) {
       const session = sessions.get(sessionId);

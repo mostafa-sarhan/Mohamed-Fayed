@@ -181,21 +181,30 @@ export async function settlePayment(input: SettleInput): Promise<SettleOutcome> 
     }
 
     /*
-     * A refunded or cancelled payment is not settled by a late event.
+     * A refunded payment is not settled by a late event.
      *
      * XPay does not promise order, so `async_payment_succeeded` can arrive
      * after a refund has already been processed. Re-opening the course
      * because an older event turned up last is exactly the bug this guard
-     * exists for.
+     * exists for. Nor is a transfer the owner has already closed.
+     *
+     * A **card** attempt we had let go of is the opposite case. We let go
+     * because XPay was asked to end the session; if the money came through
+     * regardless then it really was taken, and answering "already settled"
+     * would keep a student's money, give him nothing, and tell nobody. It
+     * settles, and the owner is shown it.
      */
+    const letGo =
+      payment.status === PaymentStatus.CANCELLED && payment.provider === PaymentProvider.XPAY;
     if (
       payment.status === PaymentStatus.REFUNDED ||
-      payment.status === PaymentStatus.CANCELLED
+      (payment.status === PaymentStatus.CANCELLED && !letGo)
     ) {
       return { kind: "already_settled", paymentId: payment.id } as const;
     }
 
-    const expired = payment.holdsUntil !== null && payment.holdsUntil.getTime() < Date.now();
+    const expired =
+      letGo || (payment.holdsUntil !== null && payment.holdsUntil.getTime() < Date.now());
 
     const existing = await tx.enrollment.findUnique({
       where: { userId_courseId: { userId: payment.userId, courseId: payment.courseId } },
@@ -270,6 +279,24 @@ export async function settlePayment(input: SettleInput): Promise<SettleOutcome> 
         review: "already_enrolled",
       } as const;
     }
+
+    /*
+     * A transfer he asked about and then paid by card instead.
+     *
+     * Closed, as it is when the owner gives access by hand: left standing it
+     * would sit in the owner's list as something to approve, for a student
+     * who already has the course.
+     */
+    await tx.payment.updateMany({
+      where: {
+        userId: payment.userId,
+        courseId: payment.courseId,
+        id: { not: payment.id },
+        provider: PaymentProvider.INSTAPAY,
+        status: PaymentStatus.PENDING,
+      },
+      data: { status: PaymentStatus.CANCELLED, holdsUntil: null },
+    });
 
     if (existing === null) {
       await tx.enrollment.create({

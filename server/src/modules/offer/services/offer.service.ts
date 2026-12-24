@@ -70,8 +70,17 @@ async function theCourse(): Promise<
  * The count is deliberately one query over both: the page, the dashboard and
  * the checkout all come here, so there is no second definition of "taken"
  * anywhere that could drift from this one.
+ *
+ * `forBuyer` leaves one person's own unfinished attempts out. The last place
+ * is held *for* him, so counting it *against* him would mean that going back
+ * from XPay's page and pressing pay again finds the offer over, and asks him
+ * the full price for the place he is standing in.
  */
-export async function seatsTaken(courseId: string, since: Date | null): Promise<number> {
+export async function seatsTaken(
+  courseId: string,
+  since: Date | null,
+  forBuyer: string | null = null,
+): Promise<number> {
   const paid: Prisma.PaymentWhereInput = {
     status: PaymentStatus.PAID,
     enrollment: { is: { revokedAt: null } },
@@ -81,6 +90,7 @@ export async function seatsTaken(courseId: string, since: Date | null): Promise<
   const held: Prisma.PaymentWhereInput = {
     status: PaymentStatus.PENDING,
     holdsUntil: { gt: new Date() },
+    ...(forBuyer === null ? {} : { userId: { not: forBuyer } }),
     // Held *since the offer started*, by when the attempt was made: a hold
     // has no paidAt to go by, and createdAt is the moment the place was
     // claimed, which is the thing being counted.
@@ -91,11 +101,13 @@ export async function seatsTaken(courseId: string, since: Date | null): Promise<
 }
 
 /** What the course costs right now, and how many launch places are left. */
-export async function currentOffer(): Promise<
-  Offer & { currency: string; isEnrollmentOpen: boolean }
-> {
+export async function currentOffer(
+  forBuyer: string | null = null,
+): Promise<Offer & { currency: string; isEnrollmentOpen: boolean }> {
   const course = await theCourse();
-  const taken = course.offerIsOn ? await seatsTaken(course.id, course.offerStartedAt) : 0;
+  const taken = course.offerIsOn
+    ? await seatsTaken(course.id, course.offerStartedAt, forBuyer)
+    : 0;
 
   return {
     ...offerNow(course, taken),
@@ -110,15 +122,22 @@ export async function currentOffer(): Promise<
  * Paid uses and live holds together, for the same reason as the places above
  * — a coupon limited to ten uses must not be given to an eleventh student
  * while the tenth is on the provider's page paying with it. A hold that
- * lapses stops counting by itself.
+ * lapses stops counting by itself. `forBuyer` as above.
  */
-export async function couponUses(couponId: string): Promise<number> {
+export async function couponUses(
+  couponId: string,
+  forBuyer: string | null = null,
+): Promise<number> {
   return prisma.payment.count({
     where: {
       couponId,
       OR: [
         { status: PaymentStatus.PAID },
-        { status: PaymentStatus.PENDING, holdsUntil: { gt: new Date() } },
+        {
+          status: PaymentStatus.PENDING,
+          holdsUntil: { gt: new Date() },
+          ...(forBuyer === null ? {} : { userId: { not: forBuyer } }),
+        },
       ],
     },
   });
@@ -132,10 +151,13 @@ export async function couponUses(couponId: string): Promise<number> {
  * is still the answer, and `couponApplied` says plainly that it was not used.
  * One shape, one answer, nothing to tell apart.
  */
-export async function quoteFor(code: string | null): Promise<
+export async function quoteFor(
+  code: string | null,
+  forBuyer: string | null = null,
+): Promise<
   Quote & { couponApplied: boolean; couponCode: string | null; couponId: string | null }
 > {
-  const offer = await currentOffer();
+  const offer = await currentOffer(forBuyer);
 
   if (code === null || code.trim() === "") {
     return {
@@ -156,7 +178,7 @@ export async function quoteFor(code: string | null): Promise<
     };
   }
 
-  const uses = await couponUses(coupon.id);
+  const uses = await couponUses(coupon.id, forBuyer);
   if (couponUsable(coupon, uses, new Date()) !== true) {
     return {
       ...quoteWithout(offer.priceCents),
