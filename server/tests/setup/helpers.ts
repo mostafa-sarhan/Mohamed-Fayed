@@ -319,6 +319,35 @@ export async function settleEmail(): Promise<void> {
   await afterResponseIdle();
 }
 
+/**
+ * Waits until something is true, or gives up and says what it was waiting for.
+ *
+ * For the work a controller does *after* `res.json` without going through
+ * `afterResponse` — deleting the bytes a deleted lesson's files used to be,
+ * for one — which supertest cannot wait for, because the response it resolves
+ * on is the thing that happened first.
+ *
+ * A fixed sleep is the wrong tool for that and is wrong in both directions:
+ * short enough to be quick is short enough to fail on a loaded machine, and
+ * long enough to be safe adds that long to every run. This returns the moment
+ * the condition holds and fails with a sentence rather than an assertion on a
+ * value that was simply read too early.
+ */
+export async function waitFor(
+  what: string,
+  condition: () => Promise<boolean> | boolean,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    if (await condition()) return;
+    if (Date.now() > until) {
+      throw new Error(`waited ${String(timeoutMs)}ms for ${what}, and it never happened`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 /** How many unused tokens of one purpose an account has. */
 export function liveTokenCount(userId: string, purpose: EmailTokenPurpose) {
   return prisma.emailToken.count({ where: { userId, purpose, usedAt: null } });

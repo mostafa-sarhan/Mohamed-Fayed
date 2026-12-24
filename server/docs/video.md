@@ -136,7 +136,11 @@ longer clock.
 
 - the extension is one of mp4, mov, m4v, webm, mkv
 - the declared size is within `MAX_VIDEO_GB`
-- the disk has room for the original **plus about 1.5× for the output**
+- the disk has room for the original **plus about 2.5× for the output** —
+  3.5× the upload in all, which is `OUTPUT_SPACE_FACTOR` in
+  `services/video/upload.ts` plus the original itself. Three renditions of a
+  well-compressed source commonly come to rather more than the source, and
+  the original has to sit there the whole time it is being read.
 
 The disk check is the one worth having. Running out of space halfway through
 an hour-long encode wastes the upload, the encode and the owner's afternoon,
@@ -144,7 +148,9 @@ and answers with whatever ffmpeg happened to say. Checked up front it is one
 sentence before anything is sent:
 
 > There is not enough room on the server for this video. It needs about
-> 12 GB free and there is 4 GB. Free some space and try again.
+> 14 GB free and there is 4 GB. Free some space and try again.
+
+(14 GB being what a 4 GB upload reserves: 3.5 × 4.)
 
 The first bytes are checked against the container's signature as they
 arrive, and the whole file goes through ffprobe before anything is queued.

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { LEGAL_LINKS, SOCIALS } from "../../config/site";
+import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import type { Dictionary } from "../../i18n/types";
 import { prefersReducedMotion } from "../../lib/motion";
@@ -23,6 +24,8 @@ type Column = { title: string; links: { key: string; label: string; to: string }
 export function Footer() {
   const { t } = useI18n();
   const { to, section } = useLinks();
+  const { status } = useAuth();
+  const signedIn = status === "authenticated";
   // A year is not a quantity: it takes no thousands separator, in either
   // language. Both designs print 2026, not 2,026.
   const year = String(new Date().getFullYear());
@@ -56,9 +59,23 @@ export function Footer() {
       links: [
         { key: "faq", label: f.help.faq, to: section("faq") },
         { key: "contact", label: f.help.contact, to: section("faq") },
-        // The design points this at the pricing section, which is a slip in a
-        // static mock-up: here it is the sign-in page, in this language.
-        { key: "signIn", label: f.help.signIn, to: to("login") },
+        /*
+         * "Sign in", or "My account" for somebody who already is.
+         *
+         * The design points this at the pricing section, which is a slip in a
+         * static mock-up: here it is the sign-in page, in this language. And
+         * offering to sign in to a reader who is signed in is the same kind of
+         * slip one step further on — the link worked, it just took them to a
+         * page that redirected them straight back out.
+         *
+         * While the session is still being read the sign-in wording stays:
+         * it is what the great majority of readers want, and a label that
+         * changes under them after the page has settled is worse than one
+         * that was right all along.
+         */
+        signedIn
+          ? { key: "account", label: t.nav.account.label, to: to("account") }
+          : { key: "signIn", label: f.help.signIn, to: to("login") },
       ],
     },
     ...(legal.length > 0 ? [{ title: f.columns.legal, links: legal }] : []),

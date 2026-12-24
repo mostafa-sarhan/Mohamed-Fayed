@@ -478,6 +478,15 @@ export function describeVideoUploadFailure(failure: unknown, fileName: string): 
       return `${fileName} is not a kind of video this site can prepare. Use MP4, MOV, M4V, WebM or MKV.`;
     case "NOT_A_VIDEO":
       return `${fileName} does not contain a video the server could read. It may be damaged.`;
+    /*
+     * Not the same answer as NOT_A_VIDEO, and the difference matters most
+     * here. The server reached no verdict on the file — ffprobe timed out or
+     * would not start — so every byte is still sitting on it, complete, and
+     * the one thing the owner must not conclude is that the evening was
+     * wasted and the whole thing has to be sent again.
+     */
+    case "VIDEO_CHECK_FAILED":
+      return `The server couldn’t check ${fileName} just now. Nothing has been lost — the whole file is on the server. Try again in a few minutes.`;
     case "NOT_ENOUGH_SPACE":
       return failure.message;
     case "UPLOAD_IN_PROGRESS":

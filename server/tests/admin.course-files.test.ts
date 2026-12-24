@@ -31,6 +31,7 @@ import {
   resetDatabase,
   settleEmail,
   setUpOwner,
+  waitFor,
 } from "./setup/helpers.js";
 
 let owner: OwnerAccount;
@@ -572,6 +573,19 @@ describe("renaming and removing", () => {
     expect(res.status).toBe(200);
     expect(await prisma.lessonAttachment.count()).toBe(0);
     expect(await prisma.asset.count()).toBe(0);
+
+    /*
+     * The bytes go after the answer, so this has to wait for them.
+     *
+     * The controller sends the course and *then* unlinks the files, on
+     * purpose: the owner's screen does not wait on two unlinks, and a file
+     * that will not delete is a line in the log rather than a failed delete.
+     * Supertest resolves on the response, which by design is the thing that
+     * happened first, so reading the directory straight after it was reading
+     * it before the work had finished — green on a quiet machine, red on a
+     * busy one, and never because anything was wrong.
+     */
+    await waitFor("the lesson's files to be deleted", async () => (await storedFiles()).length === 0);
     expect(await storedFiles()).toEqual([]);
   });
 

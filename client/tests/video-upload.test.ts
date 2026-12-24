@@ -544,10 +544,32 @@ describe("what the card shows", () => {
     expect(say("VIDEO_TOOLS_MISSING")).toMatch(/ffmpeg is not installed/);
     expect(say("VIDEO_TYPE_REFUSED")).toMatch(/MP4, MOV, M4V, WebM or MKV/);
     expect(say("NOT_A_VIDEO")).toMatch(/may be damaged/);
+    expect(say("VIDEO_CHECK_FAILED", 503)).toMatch(/Nothing has been lost/);
     expect(say("UPLOAD_IN_PROGRESS")).toMatch(/Cancel that one first/);
     expect(say("LESSON_NOT_FOUND")).toMatch(/no longer there/);
     // A server that did not answer is a different thing from one that did.
     expect(say("UNKNOWN", 0)).toMatch(/didn’t answer/);
+  });
+
+  /**
+   * "Could not be checked" and "is not a video" are opposite answers.
+   *
+   * One means the file is fine as far as anybody knows and every byte of it
+   * is still on the server; the other means those bytes are of no use to
+   * anyone. Told the wrong one, an owner re-sends nine gigabytes they did not
+   * need to, or throws away a file that was never the problem.
+   */
+  it("tells a video it could not check apart from one that is not a video", () => {
+    const checked = describeVideoUploadFailure(
+      new ApiError(503, "VIDEO_CHECK_FAILED", "server words"),
+      "lesson.mp4",
+    );
+
+    expect(checked).toContain("lesson.mp4");
+    expect(checked).toMatch(/whole file is on the server/);
+    expect(checked).toMatch(/few minutes/);
+    // Nothing that suggests the file is to blame.
+    expect(checked).not.toMatch(/damaged/);
   });
 
   it("passes the server's own words through for the ones it writes best", () => {

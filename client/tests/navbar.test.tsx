@@ -183,7 +183,8 @@ describe("the bar, signed in", () => {
     renderChrome("en");
 
     expect(await screen.findByRole("button", { name: /My account/ })).toBeInTheDocument();
-    // Scoped to the bar: the footer has a "Sign in" of its own, and it stays.
+    // Scoped to the bar, because the footer now says "My account" too and
+    // this is about the bar's own controls.
     const bar = screen.getByRole("banner");
     expect(within(bar).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
     // Enrol stays.
@@ -251,6 +252,56 @@ describe("the footer", () => {
       "href",
       "/ar/login",
     );
+  });
+
+  /**
+   * And it stops offering it to somebody who is already signed in.
+   *
+   * The link worked; it just took them to a page that sent them straight back
+   * out again. "My account" is the same row, the same column and the same
+   * wording the bar uses, so there is one name for one place.
+   */
+  it("offers the account instead of signing in, to somebody signed in", async () => {
+    mockSession(USER);
+    renderChrome("en");
+
+    const help = await screen.findByRole("navigation", { name: "Help" });
+    await waitFor(() => {
+      expect(within(help).getByRole("link", { name: "My account" })).toHaveAttribute(
+        "href",
+        "/en/account",
+      );
+    });
+    expect(within(help).queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+  });
+
+  it("does the same in Arabic", async () => {
+    mockSession(USER);
+    renderChrome("ar");
+
+    const help = await screen.findByRole("navigation", { name: "المساعدة" });
+    await waitFor(() => {
+      expect(within(help).getByRole("link", { name: "حسابي" })).toHaveAttribute(
+        "href",
+        "/ar/account",
+      );
+    });
+    expect(within(help).queryByRole("link", { name: "تسجيل الدخول" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * While the session is still unknown the visitor's wording stands.
+   *
+   * It is what nearly every reader wants, and a label that rewrites itself
+   * after the page has settled is worse than one that was right all along.
+   */
+  it("says Sign in while the session is still being read", async () => {
+    // A request that never comes back, so the provider stays in "loading".
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    renderChrome("en");
+
+    const help = await screen.findByRole("navigation", { name: "Help" });
+    expect(within(help).getByRole("link", { name: "Sign in" })).toBeInTheDocument();
   });
 
   /**

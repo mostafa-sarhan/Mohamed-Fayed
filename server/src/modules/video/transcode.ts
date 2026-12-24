@@ -149,6 +149,17 @@ export class TranscodeFailed extends Error {
 export async function transcode(options: TranscodeOptions): Promise<TranscodeResult> {
   const { sourcePath, demuxer, workDir, onProgress, signal } = options;
 
+  /*
+   * Nothing is spawned for an encode that has already been called off.
+   *
+   * `runTool` adds its abort listener after the spawn, and a listener added
+   * to a signal that has already fired is never called — so a signal aborted
+   * before this point would have run ffprobe and then every rendition to the
+   * end. The caller checks too; this is the line that makes it true however
+   * the signal got here.
+   */
+  if (signal.aborted) throw new TranscodeFailed("cancelled", "The video was cancelled.");
+
   const facts = await probeVideo(sourcePath, demuxer);
 
   /*

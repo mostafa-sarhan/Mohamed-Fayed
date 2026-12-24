@@ -120,6 +120,42 @@ export async function requeueAbandoned(now = new Date()): Promise<number> {
   };
 
   /*
+   * A job whose video is already published is finished, not abandoned.
+   *
+   * It gets here when the encode succeeded, the rows were written, and only
+   * the last UPDATE saying "done" did not land — a dropped connection at the
+   * one moment it costs the most. Everything below would then do damage:
+   * queueing it again re-encodes a video whose original has already been
+   * deleted, and a job out of attempts is given up on, which marks a
+   * published, playable video FAILED.
+   *
+   * So it is settled first, and falls out of both queries below by no longer
+   * being RUNNING. The asset is the authority here, not the job: READY is
+   * written inside the same transaction that points the lesson at it, so an
+   * asset that says READY has a video a student can watch.
+   */
+  const finished = await prisma.videoJob.findMany({
+    where: { ...abandoned, asset: { status: AssetStatus.READY } },
+    select: { id: true },
+  });
+
+  if (finished.length > 0) {
+    await prisma.videoJob.updateMany({
+      where: { id: { in: finished.map((job) => job.id) } },
+      data: {
+        status: VideoJobStatus.DONE,
+        progress: 100,
+        reason: null,
+        claimedBy: null,
+        claimedAt: null,
+      },
+    });
+    console.log(
+      `Video: ${String(finished.length)} job(s) had finished without being marked done.`,
+    );
+  }
+
+  /*
    * The ones that are out of attempts, failed before anything is requeued.
    *
    * Read first because the asset has to be marked too and the update loses

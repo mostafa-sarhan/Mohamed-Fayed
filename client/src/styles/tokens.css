@@ -70,7 +70,12 @@
   --field: #6b6a65;
 
   --accent: #17704a;
-  --accent-2: #1f8458;
+  /* The hover. Lighter than the resting colour, as in the light theme — but
+     only as far as contrast allows: #1f8458 put the label (--on-accent) at
+     4.13:1, so the one state a button spends its time in while being pressed
+     was the one state that failed AA. #1B7B4E is 4.66:1 and still reads as a
+     lift against #17704a's 5.38:1. */
+  --accent-2: #1b7b4e;
   --on-accent: #f3f1eb;
   --accent-soft: rgba(255, 255, 255, 0.16);
   --green-text: #47cd89;

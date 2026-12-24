@@ -622,19 +622,148 @@ relative, so a file's imports say where it sits. And a service is imported
 through its folder's `index.ts` or its own file, never through a path that
 reaches inside somebody else's folder.
 
-### Colours and theme
+### Languages
 
-`client/src/styles/tokens.css` is the source of truth. `tailwind.config.ts`
-maps every colour key to a CSS variable from that file, so light and dark are
-one `data-theme` attribute on `<html>` and there are no `dark:` classes.
+The site is published in Arabic and English. **Arabic is the default** — the
+course is taught in it — and a visitor with no remembered choice gets it;
+the browser's own `Accept-Language` is deliberately not consulted. The
+dashboard is English only, in one direction, whatever the site is set to.
 
-The accent is black (`--accent`), inverted to cream in dark mode so the primary
-button stays visible either way, with `--on-accent` for its label and
-`--accent-soft` for the wash inside it. The light background is pure white.
+The language is in the address, not in state: `/ar/login`, `/en/login`. That
+is what makes the page someone opened, the page they bookmarked and the page
+they came back to the same page in the same language, and it is what lets the
+back button move between languages the way it moves between pages. The
+segments themselves stay English in both — `/ar/login` is a page *in* Arabic,
+not a page *named* in Arabic — so a link pasted into a support reply keeps
+working whichever language the reader was in.
 
-The static files in `designs/` are the reference for structure, sizes, spacing
-and behaviour, but they still show the original cream background and a green
-accent. Where they disagree with `tokens.css`, `tokens.css` wins.
+| File | What it holds |
+| --- | --- |
+| `src/i18n/lang.ts` | the two codes, the default, the direction and the Intl locale for each |
+| `src/routes/paths.ts` | every address, once; both languages' routes are generated from it |
+| `src/i18n/en/`, `src/i18n/ar/` | the dictionaries, one file per area (`nav`, `auth`, `account`, `devices`, `errors`, `common`) |
+| `src/i18n/LanguageProvider.tsx` | sets `lang` and `dir` on `<html>` and hands the dictionary down |
+| `src/i18n/useI18n.ts` | `const { t, lang, dir, locale } = useI18n()` |
 
-Every animation stops under `prefers-reduced-motion`, tap targets are at least
-44px, and focus is always visible.
+Three rules. `tests/dictionaries.test.ts` enforces the first two outright and
+checks the digits of the third:
+
+1. **The English file first, and the Arabic one matches it.** Same keys, same
+   shape, same function arities. A key in one and not the other is a test
+   failure, not a missing string discovered by a reader.
+2. **No text inside a component.** Every word a person reads comes from a
+   dictionary, including `aria-label`s and the alt text. A component that
+   needs a new word gets a new key, in both files.
+3. **Numbers and dates go through `localeOf(lang)`**, never through
+   `toLocaleString()` with no locale. Arabic asks for Latin digits explicitly
+   (`ar-EG-u-nu-latn`): Egypt's default numbering for `ar` is Arabic-Indic,
+   and the design uses Western digits throughout. A year is the exception and
+   is printed plainly — a year takes no thousands separator in either
+   language.
+
+Arabic is not English with the words swapped. `dir="rtl"` flips the layout,
+and anything that must *not* flip is handled on purpose: a play triangle, a
+logo and a clock stay as they are, while an arrow that means "back" carries
+`.flip-rtl`. An email address, a password, a one-time code and a phone number
+are `direction: ltr` whatever the page is, because a string of Latin letters
+laid out right to left comes apart — which is why anything positioned against
+one of those fields is spelled physically (`right`), not logically (`end`):
+the two resolve against different directions and disagree.
+
+### Colours and themes
+
+`client/src/styles/tokens.css` is the source of truth, and the only place a
+colour is written down. `tailwind.config.ts` maps every colour key to a
+variable from that file, so there are no `dark:` classes anywhere — a theme
+is one attribute on `<html>`.
+
+Two attributes, both set by the inline script in `index.html` before first
+paint and kept right afterwards by `LanguageProvider` and `AdminDocument`:
+
+| Attribute | Values | What it chooses |
+| --- | --- | --- |
+| `data-area` | `site`, `admin` | which palette: the public and student pages, or the dashboard |
+| `data-theme` | `light`, `dark` | which version of it |
+
+The `admin` blocks come last in the file and name both attributes, so the
+dashboard wins over the public pair whatever the theme.
+
+**The site** is cream (`--bg: #f3f1eb`) with white surfaces, near-black ink,
+and **green as the one accent** — `--accent`, which is never the page, never
+a surface and never body text. `--on-accent` is its label, `--accent-2` the
+hover, `--accent-soft` the wash inside the button's arrow circle, and
+`--green-text` is green used as text on the page's own background, where the
+accent itself would be too dark to read small. Dark swaps the pair over:
+`#111110` page, cream ink, and a lighter green that still clears 4.5:1
+against its own label.
+
+**The dashboard** is black on white, in English, and is untouched by any of
+that: its accent is black, inverted to cream in dark so the primary button
+stays visible either way.
+
+Beyond colour, three things hold for every screen: every animation stops
+under `prefers-reduced-motion`, tap targets are at least 44px, and focus is
+always visible — where a field replaces the global outline it draws its own
+border change and a 4px ring instead, which is a clear enough change to
+stand in for it.
+
+`designs/` and `../fayed-design` are the reference for structure, sizes,
+spacing and behaviour. Where a static file disagrees with `tokens.css`,
+`tokens.css` wins.
+
+### Fonts
+
+Two faces, self-hosted from `client/public/fonts/`, because a font request to
+somebody else's domain is a round trip before the first word is drawn and a
+third party on every page view.
+
+| | Face | Files |
+| --- | --- | --- |
+| Latin | Instrument Sans | one variable `.ttf`, plus an italic variable |
+| Arabic | IBM Plex Sans Arabic | three static `.woff2` — regular, medium, semibold |
+
+`--font-sans` and `--font-arabic` in `tokens.css` name them, with
+`system-ui` and the usual fallbacks behind the Latin one. `html[lang="ar"]
+body` puts the Arabic face first and keeps Instrument Sans behind it for the
+Latin that still appears on an Arabic page — an email address, a price,
+"Bonus".
+
+Arabic is not simply the same type at the same settings. Latin here is set
+tight: `-0.01em` on the body and down to `-0.05em` on a heading, with a
+1.0 line height. Arabic letterforms join, so that tracking closes gaps the
+script needs, and that line height crowds its ascenders and clips its
+descenders outright. So `letter-spacing` goes back to `0` and headings get
+`line-height: 1.35`.
+
+The Latin variable font is preloaded in the markup. The Arabic regular is
+preloaded by the inline script, and only on a public page in Arabic: both
+`@font-face` rules are declared for both languages — a browser downloads a
+face only when something matches it — so that conditional preload is what
+stops an English reader fetching a quarter of a megabyte they will never see,
+and stops the Arabic one arriving a round trip late on the pages that do use
+it. Medium and semibold are left to arrive with the headings that want them.
+
+### The offer
+
+The price is the server's, always. Nothing a student's browser sends decides
+what anything costs, and no route accepts a price from one.
+
+All money is **whole piastres** in an `Int` (1 EGP = 100), never a float, with
+a currency code beside it. `Course.priceCents` is the full price, and `0`
+means *not set yet* rather than free. Formatting — the separators, the digits,
+where the currency sits — belongs to the language and happens in the
+dictionaries, so the numbers that move around the code are plain.
+
+`client/src/config/site.ts` holds the few facts the chrome states out loud:
+the current price, the price it will go back up to, and how many places the
+launch price covers. **They are constants for now and are about to stop being
+any**: the owner sets them from the dashboard, and when that lands this file
+becomes one fetch and nothing else in the client changes, because nothing else
+in the client knows the price.
+
+Where the figures appear: the green strip above the navbar, the phone buy bar,
+and the price section on the home page. The rule for all three is the same —
+while the figures are not known the space is kept so nothing jumps, and if
+they cannot be had at all the strip and the figures are left out and the page
+and its buttons still work. A site that will not load a price is still a site
+somebody can read.

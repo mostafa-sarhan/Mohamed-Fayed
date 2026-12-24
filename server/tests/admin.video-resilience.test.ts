@@ -30,6 +30,7 @@ import { checkVideoTools, runTool } from "../src/lib/video/video-tools.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import * as queue from "../src/modules/video/queue.js";
 import { MAX_ATTEMPTS, requeueAbandoned } from "../src/modules/video/queue.js";
+import * as transcoder from "../src/modules/video/transcode.js";
 import { heartbeatTick, startVideoWorker, stopVideoWorker } from "../src/modules/video/worker.js";
 import {
   adminCookies,
@@ -42,6 +43,7 @@ import {
   resetDatabase,
   settleEmail,
   setUpOwner,
+  waitFor,
 } from "./setup/helpers.js";
 
 const tools = await checkVideoTools();
@@ -687,5 +689,259 @@ describe.runIf(haveTools)("a video published to the disk whose rows cannot be wr
       ),
     );
     expect(published.filter((name) => !known.has(name))).toEqual([]);
+  });
+});
+
+/* -- 7. a job that finished but could not say so --------------------------- */
+
+/**
+ * `finishJob` is the last line, and it used to be able to undo everything.
+ *
+ * The encode is over, the folder is published, the rows are written and the
+ * lesson plays. All that is left is one UPDATE setting the job to DONE — and
+ * a dropped pool connection at that moment fell through to the ordinary
+ * failure path: `failJob` queued the finished job to be encoded again, from
+ * an original that had already been deleted, and on the third attempt marked
+ * a perfectly playable video FAILED. One timed-out statement turned a ready
+ * lesson into a broken one.
+ */
+describe.runIf(haveTools)("a video that is published but cannot be marked done", () => {
+  it("is not queued again, not failed, and still plays", async () => {
+    await uploadThrough(await clip("finish-fails.mp4"));
+
+    // Both attempts — the call and the one retry — refused.
+    const finish = vi
+      .spyOn(queue, "finishJob")
+      .mockRejectedValueOnce(new Error("the pool went away"))
+      .mockRejectedValueOnce(new Error("the pool went away again"));
+    const fail = vi.spyOn(queue, "failJob");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    startVideoWorker();
+    await waitFor(
+      "the video to be published",
+      async () => (await prisma.asset.findFirstOrThrow()).status === AssetStatus.READY,
+      180_000,
+    );
+    await stopVideoWorker();
+
+    expect(finish).toHaveBeenCalledTimes(2);
+
+    /*
+     * The one assertion that says it all: the failure path was never entered.
+     *
+     * `failJob` is what queues a job again and what marks it FAILED, so a
+     * `finishJob` that cannot be written must never reach it.
+     */
+    expect(fail).not.toHaveBeenCalled();
+
+    const job = await prisma.videoJob.findFirstOrThrow();
+    expect(job.status).not.toBe(VideoJobStatus.QUEUED);
+    expect(job.status).not.toBe(VideoJobStatus.FAILED);
+
+    // And the video the student watches is untouched.
+    const asset = await prisma.asset.findFirstOrThrow();
+    expect(asset.status).toBe(AssetStatus.READY);
+    expect(asset.variants.length).toBeGreaterThan(0);
+    const lesson = await prisma.lesson.findUniqueOrThrow({ where: { id: lessonId } });
+    expect(lesson.videoAssetId).toBe(asset.id);
+  });
+
+  /**
+   * And the sweep that finds it later agrees.
+   *
+   * The row is left RUNNING with a heartbeat that has stopped, which is
+   * exactly what an abandoned job looks like. Without this, the next restart
+   * would re-encode a video whose original is gone — or, finding it out of
+   * attempts, mark it FAILED, which is the same damage arriving an hour late.
+   */
+  it("is settled by the sweep rather than queued or failed", async () => {
+    const { asset, job } = await jobFor({ attempts: 1 });
+    await prisma.asset.update({ where: { id: asset.id }, data: { status: AssetStatus.READY } });
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+    // Nothing was requeued.
+    expect(await requeueAbandoned()).toBe(0);
+
+    const after = await prisma.videoJob.findUniqueOrThrow({ where: { id: job.id } });
+    expect(after.status).toBe(VideoJobStatus.DONE);
+    expect(after.progress).toBe(100);
+    expect(after.claimedBy).toBeNull();
+    expect((await prisma.asset.findUniqueOrThrow({ where: { id: asset.id } })).status).toBe(
+      AssetStatus.READY,
+    );
+  });
+
+  /** Out of attempts makes no difference: a published video is not a failure. */
+  it("is not given up on even with every attempt spent", async () => {
+    const { asset, job } = await jobFor({ attempts: MAX_ATTEMPTS });
+    await prisma.asset.update({ where: { id: asset.id }, data: { status: AssetStatus.READY } });
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+    await requeueAbandoned();
+
+    const after = await prisma.videoJob.findUniqueOrThrow({ where: { id: job.id } });
+    expect(after.status).toBe(VideoJobStatus.DONE);
+    expect((await prisma.asset.findUniqueOrThrow({ where: { id: asset.id } })).status).toBe(
+      AssetStatus.READY,
+    );
+  });
+
+  /** An asset that is not READY is still an abandoned job, as before. */
+  it("still queues an interrupted job whose video was never published", async () => {
+    const { asset, job } = await jobFor({ attempts: 1 });
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+
+    expect(await requeueAbandoned()).toBe(1);
+
+    expect((await prisma.videoJob.findUniqueOrThrow({ where: { id: job.id } })).status).toBe(
+      VideoJobStatus.QUEUED,
+    );
+    expect((await prisma.asset.findUniqueOrThrow({ where: { id: asset.id } })).status).toBe(
+      AssetStatus.PROCESSING,
+    );
+  });
+});
+
+/* -- 8. a shutdown that lands on a job just claimed ------------------------ */
+
+/**
+ * The gap between claiming a job and having a handle on it.
+ *
+ * `stopVideoWorker` aborts whatever `inFlight` names and waits for it. While
+ * that was registered further down — after the asset lookup, after the
+ * heartbeat was set up — a shutdown arriving in between found `inFlight`
+ * null, concluded there was nothing running, and returned. `runOne` then
+ * carried on into `transcode` and started ffmpeg, in a process already
+ * shutting down: the orphaned encode the whole shutdown path exists to
+ * prevent, and the next server would find the job stale and start a second
+ * ffmpeg on the same video beside it.
+ */
+describe.runIf(haveTools)("a shutdown that arrives while a job is being claimed", () => {
+  it("does not start ffmpeg, and hands the job back with its attempt", async () => {
+    await jobFor({ status: VideoJobStatus.QUEUED, attempts: 1, heartbeatAt: null });
+
+    // ffmpeg must not be reached at all. If it is, this makes it loud.
+    const encode = vi
+      .spyOn(transcoder, "transcode")
+      .mockRejectedValue(new Error("ffmpeg was started during a shutdown"));
+
+    /*
+     * The shutdown lands while the claim is in flight: the row is already
+     * RUNNING and this process owns it, and `inFlight` is still null.
+     */
+    const realClaim = queue.claimNextJob;
+    vi.spyOn(queue, "claimNextJob").mockImplementationOnce(async () => {
+      const claimed = await realClaim();
+      await stopVideoWorker();
+      return claimed;
+    });
+
+    startVideoWorker();
+
+    /*
+     * Queued *and* unclaimed. The row starts queued, so status alone would be
+     * satisfied by the state before the claim and prove nothing.
+     */
+    await waitFor("the job to be handed back", async () => {
+      const job = await prisma.videoJob.findFirst();
+      return job?.status === VideoJobStatus.QUEUED && job.claimedBy === null;
+    });
+    await stopVideoWorker();
+
+    expect(encode).not.toHaveBeenCalled();
+
+    /*
+     * Back in the queue with the attempt returned, exactly as an interrupted
+     * encode is: a job a deploy took away has not been tried.
+     */
+    const after = await prisma.videoJob.findFirstOrThrow();
+    expect(after.status).toBe(VideoJobStatus.QUEUED);
+    expect(after.attempts).toBe(1);
+    expect(after.claimedBy).toBeNull();
+    expect(after.heartbeatAt).toBeNull();
+
+    // And nothing was left half-written.
+    expect(await readdir(join(env.STORAGE_DIR, WORK_DIR)).catch(() => [])).toEqual([]);
+  });
+
+  /** A signal already aborted stops `transcode` before it spawns anything. */
+  it("refuses to encode for a signal that has already been aborted", async () => {
+    const stopper = new AbortController();
+    stopper.abort();
+    const spawn = vi.spyOn(videoTools, "runTool");
+
+    await expect(
+      transcoder.transcode({
+        sourcePath: join(fixtures, "never-read.mp4"),
+        demuxer: "mov,mp4,m4a,3gp,3g2,mj2",
+        workDir: fixtures,
+        signal: stopper.signal,
+        onProgress: () => undefined,
+      }),
+    ).rejects.toBeInstanceOf(transcoder.TranscodeFailed);
+
+    expect(spawn).not.toHaveBeenCalled();
+  });
+});
+
+/* -- 9. two page loads finishing one upload -------------------------------- */
+
+/**
+ * Both tabs are right, and only one job may exist.
+ *
+ * The browser calls `start` on every page load while an upload is unfinished,
+ * so a reload during the recovery case — the file complete, the job never
+ * created — can put two of these in flight at once. With the job created
+ * first the second tripped the unique constraint on `assetId`, and the owner
+ * was shown a 500 for an upload that had in fact just succeeded.
+ */
+describe("two page loads finishing the same completed upload", () => {
+  it("both get a sensible answer, and one job exists", async () => {
+    const { asset, bytes } = await completedUpload();
+    vi.spyOn(videoProbe, "probeVideo").mockResolvedValue(facts);
+
+    const send = () =>
+      request(app)
+        .post(videoRoute("/start"))
+        .set("Cookie", cookies)
+        .send({ fileName: "lecture.mp4", sizeBytes: bytes, lastModifiedMs: 1 });
+
+    const [first, second] = await Promise.all([send(), send()]);
+
+    // Neither is told their upload went wrong, because neither did.
+    for (const res of [first, second]) {
+      expect(res.status).toBe(201);
+      const body = res.body as { complete: boolean; receivedBytes: number };
+      expect(body.complete).toBe(true);
+      expect(body.receivedBytes).toBe(bytes);
+    }
+
+    // Exactly one job, and one is all the asset can have.
+    expect(await prisma.videoJob.count()).toBe(1);
+    const job = await prisma.videoJob.findUniqueOrThrow({ where: { assetId: asset.id } });
+    expect(job.status).toBe(VideoJobStatus.QUEUED);
+    expect(job.attempts).toBe(0);
+
+    // And the upload row is gone exactly once.
+    expect(await prisma.videoUpload.count()).toBe(0);
+    expect((await prisma.asset.findUniqueOrThrow({ where: { id: asset.id } })).status).toBe(
+      AssetStatus.PROCESSING,
+    );
+  });
+
+  /** A third load afterwards finds nothing to finish, and says so plainly. */
+  it("starts a fresh upload once the first has been handed to the worker", async () => {
+    const { bytes } = await completedUpload();
+    vi.spyOn(videoProbe, "probeVideo").mockResolvedValue(facts);
+
+    const body = { fileName: "lecture.mp4", sizeBytes: bytes, lastModifiedMs: 1 };
+    await request(app).post(videoRoute("/start")).set("Cookie", cookies).send(body);
+
+    // The upload row has gone, so this is a new upload of the same file.
+    const again = await request(app).post(videoRoute("/start")).set("Cookie", cookies).send(body);
+    expect(again.status).toBe(201);
+    expect((again.body as { receivedBytes: number }).receivedBytes).toBe(0);
+    expect((again.body as { complete: boolean }).complete).toBe(false);
   });
 });

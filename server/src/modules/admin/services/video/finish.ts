@@ -78,13 +78,33 @@ export async function finishUpload(
     throw failure;
   }
 
-  await prisma.$transaction(async (tx) => {
+  /*
+   * The upload row is the gate, so two page loads make one job.
+   *
+   * The browser calls `start` on every load while an upload is unfinished,
+   * and two tabs — or one tab reloaded twice — can both find the file
+   * complete and both arrive here. With the job created first, the second
+   * tripped the unique constraint on `assetId` and the owner got a 500 for
+   * an upload that had in fact just succeeded; with the delete last, the
+   * second also found no row to delete and failed on that instead.
+   *
+   * Deleting first turns the race into a lock. Postgres makes the second
+   * DELETE wait for the first transaction to commit and then match nothing,
+   * so exactly one caller sees `count: 1` and goes on to create the job. The
+   * other has nothing to do and says the same thing to the browser: the
+   * upload is finished and the video is on its way. Which of the two tabs won
+   * is not information anybody wants.
+   */
+  const queued = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.videoUpload.deleteMany({ where: { id: uploadId } });
+    if (claimed.count === 0) return false;
+
     await tx.asset.update({ where: { id: assetId }, data: { status: AssetStatus.PROCESSING } });
     await tx.videoJob.create({ data: { assetId, lessonId } });
-    await tx.videoUpload.delete({ where: { id: uploadId } });
+    return true;
   });
 
-  wake();
+  if (queued) wake();
   return true;
 }
 

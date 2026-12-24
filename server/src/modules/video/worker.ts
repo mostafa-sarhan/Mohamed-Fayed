@@ -205,41 +205,23 @@ async function runOne(): Promise<boolean> {
   const job = await claimNextJob();
   if (!job) return false;
 
-  const asset = await prisma.asset.findUnique({
-    where: { id: job.assetId },
-    select: { id: true, storageKey: true, originalName: true, mimeType: true },
-  });
-
-  // The lesson was deleted, or the upload cancelled, between queueing and
-  // claiming. Nothing to do and nothing to report.
-  if (!asset) {
-    await finishJob(job.id);
-    return true;
-  }
-
   const stopper = new AbortController();
-  const original = videoStorage.partialPath(asset.storageKey);
-  let workDir: string | null = null;
 
   /*
-   * The heartbeat is also the cancellation channel.
-   *
-   * It fails when the row has gone — a deleted lesson, a cancelled upload —
-   * and that is the signal to stop ffmpeg. Twenty seconds is the worst case
-   * between the owner pressing Cancel and the encode actually stopping,
-   * which is far better than discovering it at the end of an hour.
-   */
-  let lastProgress = 0;
-  const beat = setInterval(() => {
-    void heartbeatTick(job.id, lastProgress, stopper);
-  }, HEARTBEAT_INTERVAL_MS);
-
-  /*
-   * A handle on this encode, for the length of it.
+   * A handle on this encode, registered before anything else is awaited.
    *
    * `release` is called from the `finally` below, once ffmpeg has exited and
    * the job row has been dealt with — so a shutdown awaiting `finished` is
    * awaiting exactly the thing it needs to be sure of.
+   *
+   * It is set here, immediately after the claim, rather than further down,
+   * because `stopVideoWorker` has nothing to abort and nothing to wait for
+   * while it is null. A shutdown landing in that gap used to return at once,
+   * reporting the worker stopped, and this function then carried on into
+   * `transcode` and started ffmpeg — the orphaned encode the shutdown exists
+   * to prevent, with the process already on its way out. Registering first
+   * leaves one window, between the claim and this line, and the check at the
+   * top of the try below closes it by handing the job straight back.
    */
   let release!: () => void;
   inFlight = {
@@ -249,7 +231,59 @@ async function runOne(): Promise<boolean> {
     }),
   };
 
+  let beat: ReturnType<typeof setInterval> | null = null;
+  let workDir: string | null = null;
+  /**
+   * The video is on the disk and the rows name it: the encode succeeded.
+   *
+   * From here nothing that goes wrong is this video's fault, and the failure
+   * path below must not be taken — it would queue a finished job to be
+   * encoded again, or, out of attempts, mark a published video FAILED.
+   */
+  let published = false;
+
   try {
+    /*
+     * The shutdown arrived while the claim was in flight.
+     *
+     * Handed back without spending an attempt, exactly as an interrupted
+     * encode is, and ffmpeg is never started: a job claimed by a process
+     * that is going down has not been tried.
+     */
+    if (shuttingDown) {
+      await releaseJob(job.id).catch((failure: unknown) => {
+        console.error(`Video: could not hand job ${job.id} back to the queue:`, failure);
+      });
+      return true;
+    }
+
+    const asset = await prisma.asset.findUnique({
+      where: { id: job.assetId },
+      select: { id: true, storageKey: true, originalName: true, mimeType: true },
+    });
+
+    // The lesson was deleted, or the upload cancelled, between queueing and
+    // claiming. Nothing to do and nothing to report.
+    if (!asset) {
+      await finishJob(job.id);
+      return true;
+    }
+
+    const original = videoStorage.partialPath(asset.storageKey);
+
+    /*
+     * The heartbeat is also the cancellation channel.
+     *
+     * It fails when the row has gone — a deleted lesson, a cancelled upload —
+     * and that is the signal to stop ffmpeg. Twenty seconds is the worst case
+     * between the owner pressing Cancel and the encode actually stopping,
+     * which is far better than discovering it at the end of an hour.
+     */
+    let lastProgress = 0;
+    beat = setInterval(() => {
+      void heartbeatTick(job.id, lastProgress, stopper);
+    }, HEARTBEAT_INTERVAL_MS);
+
     workDir = await videoStorage.workingDirectory();
 
     const result = await transcode({
@@ -297,9 +331,34 @@ async function runOne(): Promise<boolean> {
       throw failure;
     }
 
+    published = true;
+
     await finishJob(job.id);
     return true;
   } catch (failure) {
+    /*
+     * The video is published. Whatever this was, it was not the encode.
+     *
+     * `finishJob` is one UPDATE and it is the last thing that happens — but
+     * it is still a database call, and a dropped connection at that moment
+     * used to fall through to the failure path below: `failJob` queued a
+     * finished job to be encoded again from an original that had just been
+     * deleted, and on the third attempt marked a perfectly good video FAILED.
+     * The owner's lesson went from ready to broken because one UPDATE timed
+     * out.
+     *
+     * So it is tried once more, and if that fails too the job is left to
+     * `requeueAbandoned`, which recognises a RUNNING job whose asset is
+     * already READY and settles it rather than queueing it.
+     */
+    if (published) {
+      console.error(`Video: job ${job.id} finished but could not be marked done:`, failure);
+      await finishJob(job.id).catch((retry: unknown) => {
+        console.error(`Video: marking job ${job.id} done failed a second time:`, retry);
+      });
+      return true;
+    }
+
     /*
      * The server is going down. Not a failure, and not this job's fault.
      *
@@ -346,7 +405,7 @@ async function runOne(): Promise<boolean> {
 
     return true;
   } finally {
-    clearInterval(beat);
+    if (beat !== null) clearInterval(beat);
     if (workDir !== null) await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
     // Last, and in that order: whoever is waiting on `finished` is waiting
     // to be told that ffmpeg has gone and the job has been dealt with.
