@@ -20,6 +20,7 @@ import {
   userOf,
   VALID_PASSWORD,
 } from "./setup/helpers.js";
+import { confirmEmailSubject } from "../src/lib/mail/mail-templates.js";
 
 const body = {
   email: "nadia@example.com",
@@ -55,12 +56,14 @@ describe("the confirmation email", () => {
 
     expect(mail.sent).toHaveLength(1);
     expect(mail.last()?.to).toBe("nadia@example.com");
-    expect(mail.last()?.subject).toBe("Confirm your email");
-    expect(mail.link().startsWith(`${env.CLIENT_ORIGIN}/verify-email?token=`)).toBe(true);
+    // Arabic, and an Arabic link: no language header came with the request,
+    // and Arabic is what the server falls back to.
+    expect(mail.last()?.subject).toBe(confirmEmailSubject("ar"));
+    expect(mail.link().startsWith(`${env.CLIENT_ORIGIN}/ar/verify-email?token=`)).toBe(true);
     // Both parts, always: a client that shows the text one must have something
     // to show.
     expect(mail.last()?.text).toContain(mail.link());
-    expect(mail.last()?.html).toContain("Confirm email");
+    expect(mail.last()?.html).toContain("أكد الإيميل");
   });
 
   it("stores only the hash of the token it sent", async () => {

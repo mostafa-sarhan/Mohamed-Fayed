@@ -64,6 +64,15 @@ export type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  /**
+   * Extra headers for this one request.
+   *
+   * Deliberately not a way to set `Accept` or `Content-Type`: those are
+   * merged in after these, so a caller cannot change what this client sends
+   * or how it reads the answer back. It is for the small, advisory kind —
+   * the one that tells the server which language to write an email in.
+   */
+  headers?: Record<string, string>;
 };
 
 type Listener = () => void;
@@ -219,12 +228,14 @@ export function createHttpClient(config: ClientConfig): HttpClient {
   }
 
   async function send(path: string, options: RequestOptions): Promise<Response> {
-    const { method = "GET", body, signal } = options;
+    const { method = "GET", body, signal, headers } = options;
 
     const init: RequestInit = {
       method,
       credentials: "include",
       headers: {
+        // The caller's first, so the two below always win.
+        ...headers,
         Accept: "application/json",
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },

@@ -1,3 +1,5 @@
+import type { PageKey } from "../routes/paths";
+
 /*
  * The price used to be three constants here.
  *
@@ -27,11 +29,19 @@ export const SOCIALS: { name: SocialName; href: string | null }[] = [
 ];
 
 /**
- * The footer's legal column. Same rule as the socials: these three pages do
- * not exist yet, so the column is not drawn. Give one a path and it appears.
+ * The footer's legal column, in the order the design draws it.
+ *
+ * `page: null` means the page does not exist yet and the link is left out;
+ * with all three null the column is not drawn at all. All three exist now,
+ * so all three appear. A page key rather than a path, because every address
+ * on this site carries a language and the footer builds one for whichever
+ * language is being read — a literal "/privacy" would be right in neither.
  */
-export const LEGAL_LINKS: { key: "privacy" | "terms" | "refund"; href: string | null }[] = [
-  { key: "privacy", href: null },
-  { key: "terms", href: null },
-  { key: "refund", href: null },
+export const LEGAL_LINKS: {
+  key: "privacy" | "terms" | "refund";
+  page: PageKey | null;
+}[] = [
+  { key: "privacy", page: "privacy" },
+  { key: "terms", page: "terms" },
+  { key: "refund", page: "refund" },
 ];

@@ -1,0 +1,316 @@
+/* The three policy pages, as the approved design draws them.
+
+   Its own stylesheet for the same reason the home page has one: the green
+   opening, the sticky index and the contact rows are a handful of grids and
+   clamps that read better together than spread through class attributes.
+   Every class starts with pl-, and every colour is a token — the green panel
+   is the one place that names its own light, because it is light type on the
+   accent in both themes and the page's --ink would be the wrong colour there.
+
+   Matched to pages-design/site/{refund,terms,privacy}.html. */
+
+.pl {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --gutter: clamp(16px, 5.55vw, 96px);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.pl-wide { padding-inline: var(--gutter); }
+.pl :is(h1, h2, p, ul, ol, dl, dd) { margin: 0; padding: 0; }
+.pl :is(ul, ol) { list-style: none; }
+.pl :is(h1, h2) { font-weight: 500; }
+
+/* -- the green opening ----------------------------------------------------- */
+
+.pl-head {
+  background: var(--accent);
+  color: var(--on-accent);
+  padding-block: clamp(20px, 2.4vw, 34px) clamp(40px, 6vw, 96px);
+  transition: background-color 0.4s;
+}
+
+/* The three tabs. On a phone they scroll sideways, with no scrollbar drawn
+   and the current one brought into view — see PolicyTabs. */
+.pl-tabs {
+  display: flex;
+  gap: clamp(18px, 2.4vw, 38px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pl-tabs::-webkit-scrollbar { display: none; }
+.pl-tabs a {
+  flex: none;
+  padding-block: 10px;
+  font-size: 17px;
+  font-weight: 500;
+  opacity: 0.72;
+  border-bottom: 2px solid transparent;
+  transition: opacity 0.25s;
+}
+.pl-tabs a:hover { opacity: 1; }
+.pl-tabs [aria-current] { opacity: 1; border-color: currentColor; }
+
+.pl-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: 40px clamp(36px, 6vw, 110px);
+  margin-top: clamp(34px, 5vw, 80px);
+}
+.pl-head h1 {
+  font-size: clamp(46px, 6.9vw, 124px);
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+[dir="rtl"] .pl-head h1 {
+  font-size: clamp(44px, 6.5vw, 116px);
+  line-height: 1.22;
+  letter-spacing: 0;
+}
+.pl .pl-sub {
+  margin-top: clamp(16px, 1.8vw, 28px);
+  font-size: clamp(19px, 1.65vw, 27px);
+  line-height: 1.65;
+  max-width: 27em;
+  text-wrap: pretty;
+}
+.pl .pl-date { margin-top: 20px; font-size: 15px; opacity: 0.75; }
+
+/* -- refund: work it out --------------------------------------------------- */
+
+.pl-calc fieldset { border: 0; margin: 0; padding: 0; }
+.pl-calc :is(legend, label) {
+  display: block;
+  padding: 0;
+  margin-bottom: 12px;
+  font-size: 17px;
+  font-weight: 500;
+}
+.pl-days { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
+.pl-days button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 1.25;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font: inherit;
+  font-size: clamp(17px, 1.5vw, 24px);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.3s, color 0.3s, translate 0.3s var(--ease);
+}
+.pl-days button:hover { translate: 0 -4px; }
+/* Lit: every day up to and including the one chosen. */
+.pl-days button[data-lit="true"] { background: #f3f1eb; color: #006039; }
+/* The last chip is "more than the policy allows", so it lights up black. */
+.pl-days button[data-over="true"][data-lit="true"] { background: #11110f; color: #f3f1eb; }
+
+.pl-watched { margin-top: 30px; }
+.pl-watched label { display: flex; justify-content: space-between; }
+.pl-watched input {
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  cursor: pointer;
+  background:
+    linear-gradient(#f3f1eb, #f3f1eb) var(--slider-from, 0%) 50% / var(--watched, 5%) 6px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.24)) 50% / 100% 6px no-repeat;
+}
+[dir="rtl"] .pl-watched input { --slider-from: 100%; }
+.pl-watched input::-webkit-slider-thumb {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #f3f1eb;
+}
+.pl-watched input::-moz-range-thumb {
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f1eb;
+}
+.pl-calc :focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 6px; }
+
+/* A fixed height, so the panel does not jump as the verdict changes under it. */
+.pl-verdict {
+  display: block;
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: clamp(25px, 2.4vw, 40px);
+  font-weight: 500;
+  line-height: 1.35;
+  min-height: 3.6em;
+}
+.pl-verdict small {
+  display: block;
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+/* -- terms: two devices, and a third crossed out --------------------------- */
+
+.pl-devices svg { width: 100%; height: auto; overflow: visible; }
+.pl-devices .pl-gone { opacity: 0.42; }
+
+/* -- privacy: what we know, and what we do not ----------------------------- */
+
+.pl-know { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.pl-know h2 {
+  font-size: 17px;
+  line-height: 1.5;
+  letter-spacing: 0;
+  opacity: 0.8;
+  margin-bottom: 10px;
+}
+.pl-know li {
+  padding-block: 13px;
+  border-top: 1px solid rgba(255, 255, 255, 0.3);
+  font-size: clamp(20px, 1.75vw, 29px);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.pl-know > div + div li {
+  opacity: 0.62;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+/* -- the answers, with the index beside them ------------------------------- */
+
+.pl-body {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 0 clamp(36px, 6vw, 110px);
+  padding-block: clamp(48px, 6.4vw, 110px);
+}
+.pl-index { position: sticky; top: 110px; align-self: start; }
+.pl-index a {
+  display: block;
+  padding: 9px 0;
+  font-size: 16.5px;
+  color: var(--muted);
+  transition: color 0.25s, translate 0.4s var(--ease);
+}
+.pl-index a:hover { color: var(--ink); }
+.pl-index a[data-reading="true"] { color: var(--ink); font-weight: 600; translate: 10px 0; }
+[dir="rtl"] .pl-index a[data-reading="true"] { translate: -10px 0; }
+
+.pl-answers section + section { margin-top: clamp(38px, 4.2vw, 68px); }
+.pl-answers section { scroll-margin-top: 110px; }
+.pl-answers h2 {
+  font-size: clamp(25px, 2.4vw, 40px);
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+[dir="rtl"] .pl-answers h2 { letter-spacing: 0; line-height: 1.45; }
+.pl-answers p {
+  margin-top: 10px;
+  font-size: clamp(18px, 1.32vw, 21px);
+  line-height: 1.85;
+  max-width: 34em;
+  text-wrap: pretty;
+}
+
+/* -- the contact block ----------------------------------------------------- */
+
+.pl-contact {
+  border-top: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  gap: 26px clamp(36px, 6vw, 110px);
+  padding-block: clamp(44px, 5.6vw, 92px);
+}
+.pl-contact h2 { font-size: clamp(30px, 3vw, 50px); letter-spacing: -0.045em; line-height: 1.04; }
+[dir="rtl"] .pl-contact h2 { letter-spacing: 0; line-height: 1.3; }
+.pl-contact h2 + p { margin-top: 8px; color: var(--muted); }
+.pl-contact dl > div {
+  display: grid;
+  grid-template-columns: clamp(90px, 10vw, 150px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  min-height: 74px;
+  border-bottom: 1px solid var(--line);
+}
+.pl-contact dl > div:first-child { border-top: 1px solid var(--line); }
+.pl-contact dt { color: var(--muted); }
+.pl-contact dd { font-size: clamp(18px, 1.5vw, 24px); font-weight: 500; }
+.pl-contact dl a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--green-text);
+  text-decoration: underline;
+  text-underline-offset: 6px;
+}
+
+/* -- the phone ------------------------------------------------------------- */
+
+@media (max-width: 899px) {
+  .pl-hero,
+  .pl-body,
+  .pl-contact { grid-template-columns: minmax(0, 1fr); }
+  .pl-index { display: none; }
+  /* Full-bleed, so a tab can sit against the edge as it scrolls. */
+  .pl-tabs { margin-inline: calc(var(--gutter) * -1); padding-inline: var(--gutter); }
+  .pl-days { gap: 5px; }
+  .pl-days button { aspect-ratio: 1 / 1.35; }
+  .pl-know { gap: 18px; }
+  .pl-contact dl > div { grid-template-columns: 78px minmax(0, 1fr) auto; }
+  .pl-devices { max-width: 420px; }
+}
+
+/* -- on paper -------------------------------------------------------------- */
+
+/* Printed, a policy is the words. The green panel would use a page of ink to
+   say what the heading already says, the index points at anchors that do not
+   exist on paper, and the calculator is a control nobody can press. */
+@media print {
+  /* The green fades over 0.4s when the theme changes, and a print that
+     starts inside that window would put a half-tinted band across the top
+     of the page. Nothing on paper moves, so nothing on paper transitions. */
+  .pl *,
+  .pl *::before,
+  .pl *::after { transition: none !important; animation: none !important; }
+  .pl-head { background: none; color: #000; padding-block: 0 24px; }
+  .pl-tabs,
+  .pl-index,
+  .pl-calc,
+  .pl-devices,
+  .pl-know { display: none; }
+  .pl-hero { display: block; margin-top: 0; }
+  /* Both selectors, and both with `.pl` in front, so these outrank the
+     screen rules they are replacing: the Arabic heading is set by
+     `[dir="rtl"] .pl-head h1`, and the subtitle by `.pl .pl-sub`, and a
+     single-class rule here would lose to either and print at screen size. */
+  .pl .pl-head h1,
+  [dir="rtl"] .pl .pl-head h1 { font-size: 28pt; line-height: 1.2; }
+  /* The on-screen measure is set for a column beside the picture; on paper
+     there is no picture and the whole page is the column. */
+  .pl .pl-sub { font-size: 13pt; max-width: none; }
+  .pl .pl-date { font-size: 10pt; }
+  .pl-body { display: block; padding-block: 0; }
+  .pl-answers section { break-inside: avoid; margin-top: 18pt; }
+  .pl-answers h2 { font-size: 14pt; }
+  .pl-answers p { font-size: 11pt; line-height: 1.5; max-width: none; }
+  .pl-contact { display: block; }
+}
+
+/* -- less movement --------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .pl *,
+  .pl *::before,
+  .pl *::after { transition: none !important; animation: none !important; }
+  .pl-index a[data-reading="true"] { translate: none; }
+  .pl-days button:hover { translate: none; }
+}

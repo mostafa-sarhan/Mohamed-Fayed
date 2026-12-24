@@ -93,8 +93,17 @@ export const routes: RouteObject[] = [
   ...legacyRoutes,
   languageRoute,
 
-  // Anything else at all: the remembered language's home page.
-  { path: "*", element: <HomeRedirect /> },
+  /*
+   * Anything else at all: an address with no language that is not one of the
+   * old ones either.
+   *
+   * It is not a page, and it says so — at the address as typed, in whichever
+   * language this visitor was last reading. `LanguageRoute` is reused rather
+   * than a second component: it already decides what to do when there is no
+   * language it recognises, and that is exactly this case with the parameter
+   * missing instead of wrong.
+   */
+  { path: "*", element: <LanguageRoute /> },
 ];
 
 export const router = createBrowserRouter(routes);

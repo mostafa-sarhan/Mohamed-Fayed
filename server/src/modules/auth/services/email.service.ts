@@ -3,6 +3,7 @@ import { prisma } from "../../../config/prisma.js";
 import { afterResponse } from "../../../lib/after-response.js";
 import { writeAuditLog } from "../../../lib/audit.js";
 import { consumeEmailToken, issueEmailToken, tokenInvalid } from "../../../lib/auth/email-tokens.js";
+import type { MailLang } from "../../../lib/mail/mail-language.js";
 import {
   confirmEmailMessage,
   resetPasswordMessage,
@@ -37,13 +38,19 @@ const OK: OkResult = { ok: true };
  * *after* they have decided their answer: the token write and the SMTP
  * conversation are the two slowest things in either request, and neither is
  * something the person is waiting to be told about.
+ *
+ * `lang` is the language the visitor was reading, read off the request by
+ * `mailLangFrom`. It decides the words and the link, and nothing else — see
+ * lib/mail/mail-language.ts. Required rather than defaulted here, so a new
+ * caller has to decide instead of quietly sending Arabic to somebody who was
+ * reading English.
  */
-export function sendVerificationEmail(user: User): void {
+export function sendVerificationEmail(user: User, lang: MailLang): void {
   afterResponse("verification-email", async () => {
     const token = await issueEmailToken(user.id, EmailTokenPurpose.VERIFY_EMAIL);
     await sendQuietly(
       "confirm-email",
-      confirmEmailMessage(user.email, { name: user.name, url: verifyEmailUrl(token) }),
+      confirmEmailMessage(user.email, { lang, url: verifyEmailUrl(token, lang) }),
     );
   });
 }
@@ -103,11 +110,11 @@ export async function verifyEmail(token: string, context: AuthContext): Promise<
  * the answer to "is this address confirmed" leaks — the bar that offers this
  * button is only drawn for an unconfirmed account anyway.
  */
-export async function resendVerification(userId: string): Promise<OkResult> {
+export async function resendVerification(userId: string, lang: MailLang): Promise<OkResult> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
 
   if (user && user.emailVerifiedAt === null && user.status === UserStatus.ACTIVE) {
-    sendVerificationEmail(user);
+    sendVerificationEmail(user, lang);
   }
 
   return OK;
@@ -142,7 +149,7 @@ function mayReceiveResetLink(user: User): boolean {
  * sending afterwards would still have leaked: a real address would have paid
  * for two extra writes before the 200 went out.
  */
-export async function forgotPassword(email: string): Promise<OkResult> {
+export async function forgotPassword(email: string, lang: MailLang): Promise<OkResult> {
   const user = await prisma.user.findUnique({ where: { email } });
 
   afterResponse("password-reset-email", async () => {
@@ -151,7 +158,7 @@ export async function forgotPassword(email: string): Promise<OkResult> {
     const token = await issueEmailToken(user.id, EmailTokenPurpose.RESET_PASSWORD);
     await sendQuietly(
       "reset-password",
-      resetPasswordMessage(user.email, { name: user.name, url: resetPasswordUrl(token) }),
+      resetPasswordMessage(user.email, { lang, url: resetPasswordUrl(token, lang) }),
     );
   });
 

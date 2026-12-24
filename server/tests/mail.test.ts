@@ -4,11 +4,33 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { env, MAIL_TO_CONSOLE } from "../src/config/env.js";
+import { longDate, money, stamp } from "../src/lib/mail/mail-format.js";
+import { subjectLine } from "../src/lib/mail/mail-layout.js";
 import {
+  DEFAULT_MAIL_LANG,
+  isMailLang,
+  MAIL_LANG_HEADER,
+  MAIL_LANGS,
+  mailLangFrom,
+  type MailLang,
+} from "../src/lib/mail/mail-language.js";
+import {
+  adminCodeGuessingMessage,
+  adminCodeLockMessage,
+  adminNewDeviceMessage,
+  adminPasswordChangedMessage,
+  adminRecoveryCodesMessage,
+  adminRecoveryCodeUsedMessage,
+  adminTotpRotatedMessage,
   confirmEmailMessage,
+  confirmEmailSubject,
+  courseOpenedMessage,
   escapeHtml,
   resetPasswordMessage,
+  resetPasswordSubject,
   resetPasswordUrl,
+  transferNotFoundMessage,
+  transferWaitingMessage,
   verifyEmailUrl,
 } from "../src/lib/mail/mail-templates.js";
 import { maskEmail, redactEmails } from "../src/lib/mail/mailer.js";
@@ -37,95 +59,267 @@ afterEach(async () => {
   clearFakeMailer();
 });
 
-describe("the templates", () => {
-  const context = { name: "Nadia Hassan", url: "https://example.test/verify-email?token=abc" };
+/*
+ * The messages, as the design stage left them.
+ *
+ * Two languages now, so almost everything here runs over both: a check that
+ * only ever sees English would not notice an Arabic template that had lost
+ * its direction, its words or its link.
+ */
 
-  it("carries a subject, an HTML part and a text part", () => {
-    for (const message of [
-      confirmEmailMessage("nadia@example.com", context),
-      resetPasswordMessage("nadia@example.com", context),
-    ]) {
-      expect(message.subject.length).toBeGreaterThan(0);
-      expect(message.html).toContain("<!doctype html>");
-      expect(message.text.length).toBeGreaterThan(0);
-      // The link is in both, because a text client has no button to press.
-      expect(message.html).toContain(context.url);
-      expect(message.text).toContain(context.url);
+const URL_SAMPLE = "https://example.test/ar/verify-email?token=abc";
+
+/** Every message there is, in one language, for the checks that hold for all. */
+function everyMessage(lang: MailLang) {
+  const when = new Date("2026-12-24T09:30:00Z");
+  const notice = { name: "Mohamed", device: "Chrome on macOS", when, lang };
+
+  return [
+    confirmEmailMessage("nadia@example.com", { lang, url: URL_SAMPLE }),
+    resetPasswordMessage("nadia@example.com", { lang, url: URL_SAMPLE }),
+    courseOpenedMessage("nadia@example.com", {
+      lang,
+      amountCents: 400_000,
+      orderNumber: 1052,
+      method: "card",
+      paidAt: when,
+      url: "https://example.test/ar/learn",
+    }),
+    transferNotFoundMessage("nadia@example.com", {
+      lang,
+      amountCents: 400_000,
+      orderNumber: 1052,
+      url: "https://wa.me/201001234567",
+    }),
+    transferWaitingMessage("owner@example.com", {
+      lang,
+      amountCents: 400_000,
+      orderNumber: 1052,
+      studentEmail: "nadia@example.com",
+      url: "https://example.test/admin/students",
+    }),
+    adminNewDeviceMessage("owner@example.com", notice),
+    adminPasswordChangedMessage("owner@example.com", notice),
+    adminTotpRotatedMessage("owner@example.com", notice),
+    adminRecoveryCodesMessage("owner@example.com", notice),
+    adminRecoveryCodeUsedMessage("owner@example.com", { ...notice, codesLeft: 7 }),
+    adminCodeGuessingMessage("owner@example.com", notice),
+    adminCodeLockMessage("owner@example.com", notice),
+  ];
+}
+
+describe("every message", () => {
+  for (const lang of MAIL_LANGS) {
+    describe(`in ${lang}`, () => {
+      it("carries a subject, an HTML part and a text part", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.subject.length).toBeGreaterThan(0);
+          expect(message.html).toContain("<!doctype html>");
+          expect(message.text.trim().length).toBeGreaterThan(0);
+        }
+      });
+
+      /**
+       * An inbox is not a browser. Gmail drops <style> blocks in some
+       * clients, Outlook lays out with Word's engine, and an image that does
+       * not load is a message that says nothing.
+       */
+      it("is tables and inline styles, with no stylesheet, image or script", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.html).toContain("<table");
+          expect(message.html).not.toContain("<style");
+          expect(message.html).not.toContain("<link");
+          expect(message.html).not.toContain("<img");
+          expect(message.html).not.toContain("<script");
+          expect(message.html).not.toContain("class=");
+        }
+      });
+
+      /**
+       * Light only, said three ways.
+       *
+       * Without this a client applies its own dark filter by guesswork, and
+       * a green header with a cream button comes out as black on black.
+       */
+      it("asks every client to leave the colours alone", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.html).toContain('name="color-scheme" content="light only"');
+          expect(message.html).toContain('name="supported-color-schemes" content="light"');
+        }
+      });
+
+      /** The green top is a cell with a background colour, never a picture. */
+      it("paints the green top with a background colour", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.html).toContain("background:#006239");
+        }
+      });
+
+      it("is 600 wide and no wider", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.html).toContain('width="600"');
+          expect(message.html).toContain("max-width:600px");
+        }
+      });
+
+      it("puts its link in the text part as well, on a line of its own", () => {
+        for (const message of everyMessage(lang)) {
+          const link = /https?:\/\/\S+/.exec(message.text)?.[0];
+          expect(link).toBeDefined();
+          expect(message.html).toContain(link ?? "never");
+        }
+      });
+
+      it("hides a preheader for the line beside the subject", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.html).toContain("display:none;max-height:0");
+        }
+      });
+
+      it("never carries a line break into a subject", () => {
+        for (const message of everyMessage(lang)) {
+          expect(message.subject).not.toMatch(/[\r\n]/);
+        }
+      });
+
+      /**
+       * The owner's name as it is written in this language. The server
+       * carries one `APP_NAME` and the design writes two, because a name in
+       * Arabic is not a transliteration of itself.
+       */
+      it("names the owner in the language of the message", () => {
+        const brand = lang === "ar" ? "محمد فايد" : "Mohamed Fayed";
+        for (const message of everyMessage(lang)) {
+          expect(message.html).toContain(brand);
+        }
+      });
+    });
+  }
+});
+
+/*
+ * Right to left, done properly.
+ *
+ * Not `dir` on one element and a hope: Outlook and several webmail clients
+ * lay a table out left to right whatever the body says, so the direction is
+ * on the document, the body and every table, and every cell carries its own
+ * alignment.
+ */
+describe("an Arabic message", () => {
+  it("sets the direction on the document, the body and every table", () => {
+    for (const message of everyMessage("ar")) {
+      expect(message.html).toContain('<html lang="ar" dir="rtl">');
+      expect(message.html).toContain('<body dir="rtl"');
+      const tables = message.html.match(/<table[^>]*>/g) ?? [];
+      expect(tables.length).toBeGreaterThan(2);
+      // The outermost pair are the page wrapper and are centred by `align`;
+      // every table that holds words states its direction.
+      const withoutDir = tables.filter((tag) => !tag.includes('dir="rtl"'));
+      expect(withoutDir.every((tag) => tag.includes('width="100%"') || tag.includes("role="))).toBe(
+        true,
+      );
     }
   });
 
-  /**
-   * Nearly everybody has no name, because nobody is asked for one.
-   *
-   * The greeting is left out rather than filled in with the address: "Hi
-   * sara.ali@gmail.com," reads as a machine working through a list, which is
-   * the opposite of what the first email from a course should sound like. The
-   * sentence simply starts on its own, with a capital letter.
-   */
-  describe("a message to somebody with no name", () => {
-    const nameless = { name: null, url: "https://example.test/verify-email?token=abc" };
-
-    it("starts with the sentence instead of a greeting", () => {
-      for (const message of [
-        confirmEmailMessage("nadia@example.com", nameless),
-        resetPasswordMessage("nadia@example.com", nameless),
-      ]) {
-        expect(message.html).not.toContain("Hi ");
-        expect(message.text).not.toContain("Hi ");
-        // Not an empty greeting left behind either.
-        expect(message.text).not.toMatch(/^\s*,/);
-        expect(message.html).not.toContain("Hi ,");
+  it("aligns every cell that holds words, rather than leaving it to the client", () => {
+    for (const message of everyMessage("ar")) {
+      const cells = message.html.match(/<td[^>]*>/g) ?? [];
+      for (const cell of cells) {
+        const aligned =
+          cell.includes("text-align:right") ||
+          cell.includes('align="right"') ||
+          cell.includes('align="left"') ||
+          cell.includes('align="center"') ||
+          // The button's cell holds a link, which carries its own alignment.
+          cell.includes("border-radius:12px");
+        expect(aligned, cell).toBe(true);
       }
-    });
-
-    it("capitalises the sentence that the greeting used to run into", () => {
-      expect(confirmEmailMessage("a@b.com", nameless).html).toContain(
-        "Thanks for creating an account",
-      );
-      expect(resetPasswordMessage("a@b.com", nameless).html).toContain(
-        "We got a request to reset the password",
-      );
-    });
-
-    it("never puts the address where the name would have been", () => {
-      const message = confirmEmailMessage("sara.ali@example.com", nameless);
-      // The address is who it is *to*, not what it calls them.
-      expect(message.to).toBe("sara.ali@example.com");
-      expect(message.html).not.toContain("Hi sara.ali@example.com");
-      expect(message.text).not.toContain("Hi sara.ali@example.com");
-    });
-
-    /** And a name, when there is one, is still used and still escaped. */
-    it("still greets somebody who has a name", () => {
-      const named = confirmEmailMessage("a@b.com", { name: "Nadia", url: nameless.url });
-      expect(named.html).toContain("Hi Nadia, thanks for creating an account");
-      expect(named.text).toContain("Hi Nadia,");
-    });
-
-    it("still escapes a name that is trying to be markup", () => {
-      const message = confirmEmailMessage("a@b.com", {
-        name: '<script>alert(1)</script>',
-        url: nameless.url,
-      });
-      expect(message.html).not.toContain("<script>");
-      expect(message.html).toContain("&lt;script&gt;");
-    });
+    }
   });
 
-  it("uses the subjects the stage asked for", () => {
-    expect(confirmEmailMessage("a@b.com", context).subject).toBe("Confirm your email");
-    expect(resetPasswordMessage("a@b.com", context).subject).toBe("Reset your password");
+  it("keeps addresses, codes and links the right way round", () => {
+    const message = transferWaitingMessage("owner@example.com", {
+      lang: "ar",
+      amountCents: 400_000,
+      orderNumber: 1052,
+      studentEmail: "nadia@example.com",
+      url: "https://example.test/admin/students",
+    });
+
+    // An address and an order number read left to right in an Arabic message;
+    // reversed, a code is a different code.
+    expect(message.html).toContain('<span dir="ltr">nadia@example.com</span>');
+    expect(message.html).toContain('<span dir="ltr">1052</span>');
+    expect(message.html).toContain('<a dir="ltr" href=');
+    // The amount is Arabic prose and reads with the message.
+    expect(message.html).toContain('<span dir="rtl">4,000 جنيه</span>');
   });
 
-  it("escapes the name, so a sign-up cannot write markup into an inbox", () => {
-    const message = confirmEmailMessage("nadia@example.com", {
-      ...context,
-      name: '<img src=x onerror="alert(1)">',
+  it("writes Arabic, not English with Arabic punctuation", () => {
+    for (const message of everyMessage("ar")) {
+      expect(message.text).toMatch(/[\u0600-\u06FF]/);
+      expect(message.subject).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+});
+
+describe("an English message", () => {
+  it("is left to right throughout", () => {
+    for (const message of everyMessage("en")) {
+      expect(message.html).toContain('<html lang="en" dir="ltr">');
+      expect(message.html).toContain('<body dir="ltr"');
+      expect(message.html).not.toContain('dir="rtl"');
+    }
+  });
+
+  it("writes English", () => {
+    for (const message of everyMessage("en")) {
+      expect(message.text).not.toMatch(/[\u0600-\u06FF]/);
+      expect(message.subject).not.toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+});
+
+/*
+ * Escaping and subjects.
+ *
+ * Every value that reaches a message came from somewhere — a form, a user
+ * agent, a field in the dashboard — so none of them is assumed safe.
+ */
+describe("values that are trying to be something else", () => {
+  const nasty = '<img src=x onerror="alert(1)">';
+
+  it("escapes markup in a reason the owner typed", () => {
+    const message = transferNotFoundMessage("a@b.com", {
+      lang: "ar",
+      amountCents: 100,
+      orderNumber: 1,
+      reason: nasty,
+      url: "https://wa.me/20100",
     });
 
     expect(message.html).not.toContain("<img");
     expect(message.html).toContain("&lt;img");
-    expect(message.html).not.toContain("onerror=\"alert(1)\"");
+    expect(message.html).not.toContain('onerror="alert(1)"');
+  });
+
+  it("escapes markup in a device string and a student's address", () => {
+    const device = adminNewDeviceMessage("a@b.com", {
+      name: "x",
+      device: nasty,
+      when: new Date(),
+    });
+    expect(device.html).not.toContain("<img");
+    expect(device.html).toContain("&lt;img");
+
+    const waiting = transferWaitingMessage("a@b.com", {
+      lang: "ar",
+      amountCents: 100,
+      orderNumber: 1,
+      studentEmail: nasty,
+      url: "https://example.test",
+    });
+    expect(waiting.html).not.toContain("<img");
   });
 
   it("escapes every character HTML cares about", () => {
@@ -134,20 +328,395 @@ describe("the templates", () => {
     expect(escapeHtml("&lt;")).toBe("&amp;lt;");
   });
 
-  it("names the brand from the environment", () => {
-    const message = confirmEmailMessage("a@b.com", context);
-    expect(message.html).toContain(env.APP_NAME);
-    expect(message.text).toContain(env.APP_NAME);
+  /**
+   * A newline in a header is header injection: everything after it is read
+   * as another header, so a value with one in it could add a `Bcc:`.
+   */
+  it("takes every kind of line break out of a subject", () => {
+    expect(subjectLine("Order\r\n1052")).toBe("Order 1052");
+    expect(subjectLine("a\nb\tc")).toBe("a b c");
+    expect(subjectLine("a\u2028b")).toBe("a b");
+    expect(subjectLine("  spaced   out  ")).toBe("spaced out");
+  });
+});
+
+describe("the student's two", () => {
+  /**
+   * No greeting by name, in either language.
+   *
+   * The design has none, and signing up here takes an address and a password
+   * and nothing else — so for all but the Google accounts there is no name,
+   * and "Hi sara.ali@gmail.com," reads as a machine working through a list.
+   */
+  it("starts with its sentence rather than a greeting", () => {
+    for (const lang of MAIL_LANGS) {
+      for (const message of [
+        confirmEmailMessage("sara.ali@example.com", { lang, url: URL_SAMPLE }),
+        resetPasswordMessage("sara.ali@example.com", { lang, url: URL_SAMPLE }),
+      ]) {
+        expect(message.html).not.toContain("Hi ");
+        expect(message.text).not.toContain("Hi ");
+        expect(message.text).not.toMatch(/^\s*,/);
+        // The address is who it is *to*, not what it calls them.
+        expect(message.html).not.toContain("Hi sara.ali@example.com");
+      }
+    }
   });
 
-  it("builds both links against the client origin", () => {
-    expect(verifyEmailUrl("tok en")).toBe(`${env.CLIENT_ORIGIN}/verify-email?token=tok%20en`);
-    expect(resetPasswordUrl("tok en")).toBe(`${env.CLIENT_ORIGIN}/reset-password?token=tok%20en`);
+  it("uses the subject the design gives it, in each language", () => {
+    expect(confirmEmailSubject("ar")).toBe("أكد إيميلك");
+    expect(confirmEmailSubject("en")).toBe("Confirm your email");
+    expect(resetPasswordSubject("ar")).toBe("غيّر كلمة السر");
+    expect(resetPasswordSubject("en")).toBe("Choose a new password");
   });
 
-  it("says how long each link lasts", () => {
-    expect(confirmEmailMessage("a@b.com", context).html).toContain("24 hours");
-    expect(resetPasswordMessage("a@b.com", context).html).toContain("30 minutes");
+  it("still says how long each link lasts", () => {
+    expect(confirmEmailMessage("a@b.com", { lang: "en", url: URL_SAMPLE }).html).toContain(
+      "24 hours",
+    );
+    expect(confirmEmailMessage("a@b.com", { lang: "ar", url: URL_SAMPLE }).html).toContain(
+      "24 ساعة",
+    );
+    expect(resetPasswordMessage("a@b.com", { lang: "en", url: URL_SAMPLE }).html).toContain(
+      "30 minutes",
+    );
+    expect(resetPasswordMessage("a@b.com", { lang: "ar", url: URL_SAMPLE }).html).toContain(
+      "30 دقيقة",
+    );
+  });
+
+  /** A link in an Arabic email that lands on an English page failed at the last step. */
+  it("builds a link that opens the page in the message's own language", () => {
+    expect(verifyEmailUrl("tok en", "ar")).toBe(
+      `${env.CLIENT_ORIGIN}/ar/verify-email?token=tok%20en`,
+    );
+    expect(verifyEmailUrl("tok en", "en")).toBe(
+      `${env.CLIENT_ORIGIN}/en/verify-email?token=tok%20en`,
+    );
+    expect(resetPasswordUrl("t", "en")).toBe(`${env.CLIENT_ORIGIN}/en/reset-password?token=t`);
+    // Arabic when nobody says otherwise.
+    expect(resetPasswordUrl("t")).toBe(`${env.CLIENT_ORIGIN}/ar/reset-password?token=t`);
+  });
+});
+
+/*
+ * The owner's seven security notices.
+ *
+ * PAGES.md counts six; there are seven in the code, and the seventh — the
+ * lock on the account actions — is as much worth an email as the rest. All
+ * seven were moved, and this is the list.
+ */
+describe("the owner's security notices", () => {
+  const when = new Date("2026-12-24T09:30:00Z");
+  const context = { name: "Mohamed", device: "Chrome on macOS", when };
+
+  const notices = {
+    newDevice: adminNewDeviceMessage("owner@example.com", context),
+    passwordChanged: adminPasswordChangedMessage("owner@example.com", context),
+    totpRotated: adminTotpRotatedMessage("owner@example.com", context),
+    recoveryCodes: adminRecoveryCodesMessage("owner@example.com", context),
+    recoveryCodeUsed: adminRecoveryCodeUsedMessage("owner@example.com", {
+      ...context,
+      codesLeft: 7,
+    }),
+    codeGuessing: adminCodeGuessingMessage("owner@example.com", context),
+    codeLock: adminCodeLockMessage("owner@example.com", context),
+  };
+
+  it("is seven of them, all in Arabic", () => {
+    const all = Object.values(notices);
+    expect(all).toHaveLength(7);
+    for (const message of all) {
+      expect(message.html).toContain('dir="rtl"');
+      expect(message.subject).toMatch(/[\u0600-\u06FF]/);
+    }
+  });
+
+  it("says when and from what device, every time", () => {
+    for (const message of Object.values(notices)) {
+      expect(message.html).toContain("الوقت");
+      expect(message.html).toContain("الجهاز");
+      expect(message.html).toContain("Chrome on macOS");
+      expect(message.html).toContain(stamp(when, "ar"));
+      // And in the text part too, for a client that shows only that.
+      expect(message.text).toContain("Chrome on macOS");
+    }
+  });
+
+  it("points at the dashboard and nowhere else", () => {
+    for (const message of Object.values(notices)) {
+      expect(message.html).toContain(`${env.CLIENT_ORIGIN}/admin/login`);
+    }
+  });
+
+  /** A warning that leaks what it warns about is worse than none. */
+  it("never carries a code, a secret or a recovery list", () => {
+    for (const message of Object.values(notices)) {
+      // The text part, not the HTML: the HTML is full of #006239 and the
+      // like, and a six-digit colour is not a six-digit code.
+      expect(message.text).not.toMatch(/\b[0-9]{6}\b/);
+      expect(message.text.toLowerCase()).not.toContain("otpauth");
+      expect(message.html.toLowerCase()).not.toContain("otpauth");
+      expect(message.text.toLowerCase()).not.toContain("secret");
+    }
+  });
+
+  /**
+   * The device is a Latin string in an Arabic message and says so; the
+   * timestamp is Arabic prose with numbers in it and does not.
+   */
+  it("marks the device left to right and leaves the time alone", () => {
+    expect(notices.newDevice.html).toContain('<span dir="ltr">Chrome on macOS</span>');
+    expect(notices.newDevice.html).toContain(`<span dir="rtl">${stamp(when, "ar")}</span>`);
+  });
+
+  it("keeps every fact the old English ones carried", () => {
+    // Signed out of everything else.
+    expect(notices.passwordChanged.html).toContain("كل الجلسات التانية");
+    // The old app stopped working, and the recovery codes did not change.
+    expect(notices.totpRotated.html).toContain("التطبيق القديم");
+    expect(notices.totpRotated.html).toContain("أكواد الاسترجاع زي ما هي");
+    // The written-down list stopped working, and codes are never emailed.
+    expect(notices.recoveryCodes.html).toContain("بقت مش شغالة");
+    expect(notices.recoveryCodes.html).toContain("عمرها ما بتتبعت في إيميل");
+    // How many are left, and that this one is spent.
+    expect(notices.recoveryCodeUsed.html).toContain("الباقي");
+    expect(notices.recoveryCodeUsed.html).toContain("فاضل 7 أكواد");
+    expect(notices.recoveryCodeUsed.html).toContain("اتستهلك");
+    // They did not get in, but they had the password.
+    expect(notices.codeGuessing.html).toContain("ما دخلش");
+    expect(notices.codeGuessing.html).toContain("كلمة السر كانت معاه");
+    // And it will not be repeated for an hour.
+    expect(notices.codeGuessing.html).toContain("قبل ساعة");
+    // Signed out, and locked for fifteen minutes.
+    expect(notices.codeLock.html).toContain("الجلسة دي اتقفلت");
+    expect(notices.codeLock.html).toContain("15 دقيقة");
+    // Nothing to do if it was you.
+    expect(notices.newDevice.html).toContain("مفيش حاجة تعملها");
+  });
+
+  it("names the command that takes the account back, as a command", () => {
+    expect(notices.totpRotated.html).toContain("<code>npm run admin:setup -- --reset</code>");
+    // And in the text part without the markup.
+    expect(notices.totpRotated.text).toContain("`npm run admin:setup -- --reset`");
+    expect(notices.totpRotated.text).not.toContain("<code>");
+  });
+
+  /** Arabic does not count the way English does, so the last one gets its own sentence. */
+  it("counts one code left in the singular", () => {
+    const one = adminRecoveryCodeUsedMessage("a@b.com", { ...context, codesLeft: 1 });
+    expect(one.html).toContain("فاضل كود واحد");
+    expect(one.html).not.toContain("1 أكواد");
+  });
+});
+
+/*
+ * The three the payment stage will send.
+ *
+ * Written and tested; sent by nothing yet. They take their values as typed
+ * arguments — piastres, a Date, a number — rather than strings somebody else
+ * formatted, so two messages about one payment cannot disagree.
+ */
+describe("the three that nothing sends yet", () => {
+  it("is called from nowhere in the application code", async () => {
+    const { execFile } = await import("node:child_process");
+    const { promisify } = await import("node:util");
+    const run = promisify(execFile);
+
+    const names = ["courseOpenedMessage", "transferNotFoundMessage", "transferWaitingMessage"];
+    for (const name of names) {
+      const { stdout } = await run("grep", ["-rl", name, "src"]).catch(
+        (error: { stdout?: string }) => ({ stdout: error.stdout ?? "" }),
+      );
+      const files = stdout.split("\n").filter((line) => line !== "");
+      // Only where it is defined and where it is exported from.
+      expect(files).toEqual(["src/lib/mail/mail-templates.ts"]);
+    }
+  });
+
+  it("writes the receipt from the numbers it was handed", () => {
+    const paidAt = new Date("2026-12-24T12:00:00Z");
+    const message = courseOpenedMessage("nadia@example.com", {
+      lang: "ar",
+      amountCents: 400_000,
+      orderNumber: 1052,
+      method: "card",
+      paidAt,
+      url: "https://example.test/ar/learn",
+    });
+
+    expect(message.html).toContain("4,000 جنيه");
+    expect(message.html).toContain("كارت");
+    expect(message.html).toContain("1052");
+    expect(message.html).toContain(longDate(paidAt, "ar"));
+    // The same four lines in the text part.
+    expect(message.text).toContain("المبلغ: 4,000 جنيه");
+    expect(message.text).toContain("رقم الطلب: 1052");
+  });
+
+  it("gives the good news a taller top, as the design does", () => {
+    const opened = courseOpenedMessage("a@b.com", {
+      lang: "en",
+      amountCents: 400_000,
+      orderNumber: 1,
+      method: "instapay",
+      paidAt: new Date(),
+      url: "https://example.test",
+    });
+    expect(opened.html).toContain("font-size:52px");
+    expect(opened.html).toContain("padding:64px 30px 40px");
+
+    const other = transferNotFoundMessage("a@b.com", {
+      lang: "en",
+      amountCents: 1,
+      orderNumber: 1,
+      url: "https://example.test",
+    });
+    expect(other.html).toContain("font-size:40px");
+    expect(other.html).toContain("padding:38px 30px 30px");
+  });
+
+  it("falls back to the design's reason when the owner gave none", () => {
+    const ar = transferNotFoundMessage("a@b.com", {
+      lang: "ar",
+      amountCents: 1,
+      orderNumber: 1,
+      url: "https://example.test",
+    });
+    expect(ar.html).toContain("التحويل ماوصلش");
+
+    const given = transferNotFoundMessage("a@b.com", {
+      lang: "ar",
+      amountCents: 1,
+      orderNumber: 1,
+      reason: "الاسم مختلف",
+      url: "https://example.test",
+    });
+    expect(given.html).toContain("الاسم مختلف");
+    expect(given.html).not.toContain("التحويل ماوصلش");
+  });
+
+  it("writes money in Latin digits in both languages", () => {
+    expect(money(400_000, "ar")).toBe("4,000 جنيه");
+    expect(money(400_000, "en")).toBe("EGP 4,000");
+    // Arabic-Indic digits would not match the price on the page.
+    expect(money(400_000, "ar")).not.toMatch(/[\u0660-\u0669]/);
+  });
+});
+
+/*
+ * Which language, and where it comes from.
+ *
+ * A header, on the requests that lead to an email. It changes the words and
+ * the link, and nothing else: no database column, no change to what a route
+ * accepts or answers, and nothing trusted to it.
+ */
+describe("choosing the language", () => {
+  function reqWith(value: string | undefined) {
+    return {
+      get: (name: string) => (name === MAIL_LANG_HEADER ? value : undefined),
+    } as unknown as Parameters<typeof mailLangFrom>[0];
+  }
+
+  it("takes ar or en from the header", () => {
+    expect(mailLangFrom(reqWith("ar"))).toBe("ar");
+    expect(mailLangFrom(reqWith("en"))).toBe("en");
+  });
+
+  it("is not fussy about case or stray spaces", () => {
+    expect(mailLangFrom(reqWith("EN"))).toBe("en");
+    expect(mailLangFrom(reqWith("  Ar  "))).toBe("ar");
+  });
+
+  it("falls back to Arabic for anything else", () => {
+    expect(DEFAULT_MAIL_LANG).toBe("ar");
+    for (const value of [undefined, "", "fr", "en-GB", "ar,en;q=0.9", "../../etc/passwd", "AR-EG"]) {
+      expect(mailLangFrom(reqWith(value))).toBe("ar");
+    }
+  });
+
+  it("recognises exactly the two", () => {
+    expect(MAIL_LANGS).toEqual(["ar", "en"]);
+    expect(isMailLang("ar")).toBe(true);
+    expect(isMailLang("fr")).toBe(false);
+    expect(isMailLang(null)).toBe(false);
+  });
+});
+
+describe("the header, end to end", () => {
+  async function signUpWith(header: string | null): Promise<string> {
+    const call = request(app)
+      .post("/api/auth/register")
+      .send({ email: "sara@example.com", password: VALID_PASSWORD });
+    if (header !== null) call.set(MAIL_LANG_HEADER, header);
+    await call;
+    await settleEmail();
+    return "";
+  }
+
+  it("writes the confirmation in the language the visitor was reading", async () => {
+    const mail = useFakeMailer();
+    await signUpWith("en");
+
+    const message = mail.last();
+    expect(message?.subject).toBe("Confirm your email");
+    expect(message?.html).toContain('dir="ltr"');
+    // And the link opens the English page.
+    expect(mail.link()).toContain("/en/verify-email");
+  });
+
+  it("writes Arabic when the header is absent", async () => {
+    const mail = useFakeMailer();
+    await signUpWith(null);
+
+    expect(mail.last()?.subject).toBe("أكد إيميلك");
+    expect(mail.link()).toContain("/ar/verify-email");
+  });
+
+  it("writes Arabic when the header is something else", async () => {
+    const mail = useFakeMailer();
+    await signUpWith("fr");
+
+    expect(mail.last()?.subject).toBe("أكد إيميلك");
+  });
+
+  /** The header changes the words. It does not change the answer. */
+  it("leaves what the route accepts and answers exactly as it was", async () => {
+    useFakeMailer();
+    const withHeader = await request(app)
+      .post("/api/auth/register")
+      .set(MAIL_LANG_HEADER, "en")
+      .send({ email: "one@example.com", password: VALID_PASSWORD });
+    await settleEmail();
+    await resetDatabase();
+    await resetRateLimits();
+
+    const without = await request(app)
+      .post("/api/auth/register")
+      .send({ email: "one@example.com", password: VALID_PASSWORD });
+    await settleEmail();
+
+    expect(withHeader.status).toBe(without.status);
+    expect(Object.keys(withHeader.body as object).sort()).toEqual(
+      Object.keys(without.body as object).sort(),
+    );
+  });
+
+  it("writes the password email in the language of the request too", async () => {
+    const mail = useFakeMailer();
+    await request(app)
+      .post("/api/auth/register")
+      .send({ email: "sara@example.com", password: VALID_PASSWORD });
+    await settleEmail();
+
+    await request(app)
+      .post("/api/auth/forgot-password")
+      .set(MAIL_LANG_HEADER, "en")
+      .send({ email: "sara@example.com" });
+    await settleEmail();
+
+    expect(mail.last()?.subject).toBe("Choose a new password");
+    expect(mail.link()).toContain("/en/reset-password");
   });
 });
 

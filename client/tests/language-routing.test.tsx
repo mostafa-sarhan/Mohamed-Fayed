@@ -133,21 +133,46 @@ describe('"/" and the addresses with no language', () => {
   });
 });
 
+/**
+ * These used to assert a quiet redirect to the home page. They do not any
+ * more, and the behaviour they now describe is the point of the change: an
+ * address that is not a page says so, at the address that was typed. Going
+ * home instead looked exactly like the site working, and lost the only
+ * evidence of what went wrong — a link with a typo, one that has rotted and
+ * a page that was renamed are three different problems and the address bar
+ * is what tells them apart.
+ */
 describe("an address that is not a page", () => {
-  it("goes to the remembered language's home page", async () => {
+  it("says so in the remembered language, at the address as typed", async () => {
     localStorage.setItem(LANG_STORAGE_KEY, "en");
     const router = openAt("/nothing-here");
-    await waitFor(() => expect(where(router)).toBe("/en"));
+
+    expect(await screen.findByRole("heading", { name: "This scene was cut." })).toBeInTheDocument();
+    expect(where(router)).toBe("/nothing-here");
   });
 
   it("stays in the language it was asked for", async () => {
     const router = openAt("/en/nothing-here");
-    await waitFor(() => expect(where(router)).toBe("/en"));
+
+    expect(await screen.findByRole("heading", { name: "This scene was cut." })).toBeInTheDocument();
+    expect(where(router)).toBe("/en/nothing-here");
   });
 
   it("treats a language it does not have as not a page", async () => {
     const router = openAt("/fr/login");
-    await waitFor(() => expect(where(router)).toBe("/ar"));
+
+    expect(await screen.findByRole("heading", { name: "المشهد ده اتقص." })).toBeInTheDocument();
+    expect(where(router)).toBe("/fr/login");
+  });
+
+  it("asks search engines to leave it out", async () => {
+    openAt("/en/nothing-here");
+
+    await waitFor(() =>
+      expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+        "noindex",
+      ),
+    );
   });
 });
 

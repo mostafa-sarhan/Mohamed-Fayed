@@ -6,6 +6,7 @@
  * which paths it is sent to, and when a refusal is worth one more try.
  */
 import { createHttpClient, type RequestOptions } from "./http";
+import { mailLangHeader } from "./mail-language";
 
 // Re-exported so the rest of the app keeps importing these from one place.
 // `ApiError` goes out as a value, not only a type: `instanceof ApiError` is
@@ -78,7 +79,19 @@ export const resetRefreshState = client.resetRefreshState;
 /**
  * Sends a request and returns its JSON body, refreshing once if the session
  * has expired underneath it.
+ *
+ * The language header is added here rather than at the three call sites that
+ * need it, because it is a fact about the page and not about the call: see
+ * ./mail-language.ts. It goes on those three paths and no others — the
+ * server has no use for it anywhere else, and a header on every request is a
+ * header nobody can reason about.
  */
 export function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  return client.request<T>(path, options);
+  const lang = mailLangHeader(path);
+  const headers = { ...options.headers, ...lang };
+
+  return client.request<T>(
+    path,
+    Object.keys(headers).length === 0 ? options : { ...options, headers },
+  );
 }

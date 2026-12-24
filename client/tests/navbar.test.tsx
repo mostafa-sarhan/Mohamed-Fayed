@@ -253,14 +253,37 @@ describe("the footer", () => {
     expect(screen.getByRole("navigation", { name: "Help" })).toBeInTheDocument();
   });
 
-  /** Neither has a real address yet, so neither is drawn. */
-  it("leaves out the socials and the legal column until they exist", async () => {
+  /** No account has a real address yet, so the row is not drawn. */
+  it("leaves out the socials until they exist", async () => {
     renderChrome("en");
 
     await screen.findByRole("navigation", { name: "Course" });
-    expect(screen.queryByRole("navigation", { name: "Legal" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Instagram" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "WhatsApp" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * The legal column used to be left out, because the three pages did not
+   * exist. They do now, so it is drawn — and each link carries the language
+   * being read, which is the thing config/site.ts holding bare paths could
+   * not have done.
+   */
+  it("links the three policies, in this language", async () => {
+    renderChrome("ar");
+
+    const legal = await screen.findByRole("navigation", { name: "السياسات" });
+    expect(within(legal).getByRole("link", { name: "سياسة الخصوصية" })).toHaveAttribute(
+      "href",
+      "/ar/privacy",
+    );
+    expect(within(legal).getByRole("link", { name: "شروط الاستخدام" })).toHaveAttribute(
+      "href",
+      "/ar/terms",
+    );
+    expect(within(legal).getByRole("link", { name: "سياسة الاسترجاع" })).toHaveAttribute(
+      "href",
+      "/ar/refund",
+    );
   });
 
   it("points sign-in at the sign-in page, in this language", async () => {

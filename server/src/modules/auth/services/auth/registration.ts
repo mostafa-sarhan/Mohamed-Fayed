@@ -5,6 +5,7 @@ import { Prisma, Role, type User, UserStatus } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
 import { writeAuditLog } from "../../../../lib/audit.js";
 import { hashPassword } from "../../../../lib/auth/password.js";
+import type { MailLang } from "../../../../lib/mail/mail-language.js";
 import { AppError } from "../../../../utils/app-error.js";
 import { startSession } from "./sessions.js";
 import type { AuthContext, AuthResult } from "./sessions.js";
@@ -17,7 +18,20 @@ async function registrationIsOpen(): Promise<boolean> {
   return settings?.isRegistrationOpen ?? true;
 }
 
-export async function register(input: RegisterInput, context: AuthContext): Promise<AuthResult> {
+/**
+ * `lang` is the language the visitor was reading when they filled the form,
+ * taken off a header by the controller. It is here rather than on
+ * `AuthContext` on purpose: the context is the device and the origin, facts
+ * the server established about the request and uses for sessions, audit and
+ * device limits. This is a preference the browser stated, it reaches exactly
+ * one line of this function, and putting it in the context would hand it to
+ * every service that takes one and invite somebody to trust it.
+ */
+export async function register(
+  input: RegisterInput,
+  context: AuthContext,
+  lang: MailLang,
+): Promise<AuthResult> {
   if (!(await registrationIsOpen())) {
     throw new AppError(403, "REGISTRATION_CLOSED", "Sign-ups are closed at the moment.");
   }
@@ -61,7 +75,7 @@ export async function register(input: RegisterInput, context: AuthContext): Prom
   // the session is live whatever the mail server does next. Only this path
   // sends one — an account created through Google arrives with the address
   // already proven, so there is nothing to confirm.
-  sendVerificationEmail(user);
+  sendVerificationEmail(user, lang);
 
   return result;
 }

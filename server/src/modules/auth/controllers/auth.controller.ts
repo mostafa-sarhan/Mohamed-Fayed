@@ -11,6 +11,7 @@ import {
 import { identifyDevice, rememberDevice } from "../../../lib/auth/device.js";
 import { DeviceLimitError } from "../../../lib/auth/devices.js";
 import { signDeviceChallenge } from "../../../lib/auth/tokens.js";
+import { mailLangFrom } from "../../../lib/mail/mail-language.js";
 import { getAuth } from "../../../types/request-auth.js";
 import type { GoogleInput, LoginInput, RegisterInput } from "../schemas/auth.schema.js";
 import * as authService from "../services/auth/index.js";
@@ -79,7 +80,7 @@ export const register: RequestHandler = async (req, res) => {
   await signIn(
     req,
     res,
-    (context) => authService.register(req.body as RegisterInput, context),
+    (context) => authService.register(req.body as RegisterInput, context, mailLangFrom(req)),
     201,
   );
 };

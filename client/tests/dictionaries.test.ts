@@ -27,6 +27,19 @@ function at(dict: unknown, path: string): unknown {
   return path.split(".").reduce<unknown>((node, key) => (node as Node)?.[key], dict);
 }
 
+/**
+ * An identifier rather than something anybody reads.
+ *
+ * The policy pages keep their answers as a list, and each entry carries the
+ * `id` that its section gets in the address and that the index links to.
+ * Those are the same string in both languages on purpose — they are part of
+ * an address, not of a sentence — so the two checks below, which are about
+ * words, skip them. Everything else in the list is still checked.
+ */
+function isIdentifier(path: string): boolean {
+  return path.endsWith(".id");
+}
+
 describe("the dictionaries", () => {
   it("have exactly the same keys", () => {
     expect(paths(ar).sort()).toEqual(paths(en).sort());
@@ -72,10 +85,13 @@ describe("the dictionaries", () => {
       "auth.fields.passwordPlaceholder",
       "auth.signUp.termsTail",
       "auth.confirmBar.tail",
+      // The cut-out numerals on the not-found page are read out as "404" in
+      // both languages: it is a figure, not a word.
+      "notFound.figure",
     ]);
 
     for (const path of paths(en)) {
-      if (sameOnPurpose.has(path)) continue;
+      if (sameOnPurpose.has(path) || isIdentifier(path)) continue;
       const english = at(en, path);
       if (typeof english !== "string") continue;
       expect(at(ar, path), path).not.toBe(english);
@@ -93,10 +109,11 @@ describe("the dictionaries", () => {
       "auth.signUp.termsTail",
       "auth.confirmBar.tail",
       "auth.confirmBar.sent",
+      "notFound.figure",
     ]);
 
     for (const path of paths(ar)) {
-      if (exempt.has(path)) continue;
+      if (exempt.has(path) || isIdentifier(path)) continue;
       const value = at(ar, path);
       if (typeof value !== "string") continue;
       expect(arabicScript.test(value), `${path}: ${value}`).toBe(true);
