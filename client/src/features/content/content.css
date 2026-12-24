@@ -19,9 +19,20 @@
   font-size: 17px;
   line-height: 1.65;
 }
+/*
+   The reset, in `:where()` so it adds no specificity of its own.
+
+   `.co :is(…, ol, …)` would carry the specificity of its most specific
+   argument, and then a plain `.co-wide` or `.co-modules` loses to it: the
+   list of modules runs edge to edge while every heading above it sits in the
+   gutter, and the padding under the last module quietly disappears. Both
+   happened. `:where()` contributes nothing, so an ordinary class below wins
+   without having to name its element — which is the trap course.css warns
+   about, removed rather than worked around.
+*/
+.co :where(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
+.co :where(ol, ul) { list-style: none; }
 .co-wide { padding-inline: var(--gutter); }
-.co :is(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
-.co :is(ol, ul) { list-style: none; }
 .co :is(h1, h2) { font-weight: 500; letter-spacing: -0.045em; line-height: 1.04; }
 [dir="rtl"] .co :is(h1, h2) { letter-spacing: 0; line-height: 1.3; }
 
@@ -52,6 +63,17 @@
   color: var(--muted); font-size: 1em; font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+/*
+   A module name that is one very long word.
+
+   The heading is a flex row, and a flex item will not shrink below the width
+   of its own longest word unless it is told it may: at 320 a name with no
+   spaces in it pushed the whole page sideways. `min-width: 0` lets it
+   shrink and `overflow-wrap` lets the word break. The owner types these, so
+   "he would not write that" is not a guarantee.
+*/
+.co-modules h2 bdi { min-width: 0; overflow-wrap: anywhere; }
+
 /* The owner's sentence under a module that has one. */
 .co-modules h2 + p {
   max-width: 60ch; margin: -8px 0 18px;

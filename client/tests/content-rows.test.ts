@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildModules } from "../src/features/content/rows";
+import { ar } from "../src/i18n/ar";
+import { en } from "../src/i18n/en";
 import type { WayModule } from "../src/features/course/use-outline";
 import { OUTLINE } from "./helpers/course";
 
@@ -164,5 +166,41 @@ describe("a course with nothing published", () => {
     });
     expect(built).toHaveLength(1);
     expect(built[0]?.rows).toEqual([]);
+  });
+});
+
+describe("the sentence under the heading, in Arabic", () => {
+  /*
+   * Arabic counts in four forms, and one and two name themselves: "ساعتين"
+   * is two hours, and "2 ساعتين" is two two-hours. The first draft of this
+   * dictionary printed the figure beside every form, which read correctly
+   * for 5 and wrongly for 1 and 2 — and the course this page describes is
+   * about three hours long, so the wrong case was the one on the screen.
+   */
+  it("names one and two without the figure, and counts from three up", () => {
+    expect(ar.content.hours(1, "1")).toBe("ساعة");
+    expect(ar.content.hours(2, "2")).toBe("ساعتين");
+    expect(ar.content.hours(6, "6")).toBe("6 ساعات");
+    expect(ar.content.hours(12, "12")).toBe("12 ساعة");
+
+    expect(ar.content.minutes(2, "2")).toBe("دقيقتين");
+    expect(ar.content.minutes(44, "44")).toBe("44 دقيقة");
+
+    expect(ar.content.hoursAndMinutes(2, "2", 56, "56")).toBe("ساعتين و56 دقيقة");
+    expect(ar.content.hoursAndMinutes(6, "6", 14, "14")).toBe("6 ساعات و14 دقيقة");
+  });
+
+  it("counts modules and lessons the same way", () => {
+    expect(ar.content.summary(5, "5", 17, "17", "ساعتين و56 دقيقة")).toBe(
+      "5 وحدات، 17 درس، ساعتين و56 دقيقة",
+    );
+    expect(ar.content.summaryModulesOnly(2, "2")).toBe("وحدتين");
+    expect(ar.content.summaryModulesOnly(1, "1")).toBe("وحدة واحدة");
+  });
+
+  it("says in English what English says", () => {
+    expect(en.content.hoursAndMinutes(1, "1", 1, "1")).toBe("1 hour 1 minute");
+    expect(en.content.hoursAndMinutes(6, "6", 44, "44")).toBe("6 hours 44 minutes");
+    expect(en.content.summary(1, "1", 1, "1", "8 minutes")).toBe("1 module, 1 lesson, 8 minutes");
   });
 });

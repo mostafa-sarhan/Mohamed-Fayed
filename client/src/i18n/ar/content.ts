@@ -1,6 +1,29 @@
 import type { ContentDict } from "../types";
 
-/** محتوى الكورس كامل. See ./en/content.ts for the shape and the rules. */
+/**
+ * محتوى الكورس كامل. See ./en/content.ts for the shape and the rules.
+ *
+ * The counted phrases use the same four forms and the same helper as
+ * `ar/course.ts`, deliberately: one and two name themselves in Arabic, so
+ * "2 ساعتين" is wrong where "ساعتين" is right, and three to ten take a
+ * different noun again. Writing it out a second way here is how the two
+ * pages end up disagreeing about the same course.
+ */
+type Forms = { one: string; two: string; few: string; many: string };
+
+const MODULE: Forms = { one: "وحدة واحدة", two: "وحدتين", few: "وحدات", many: "وحدة" };
+const LESSON: Forms = { one: "درس واحد", two: "درسين", few: "دروس", many: "درس" };
+const HOUR: Forms = { one: "ساعة", two: "ساعتين", few: "ساعات", many: "ساعة" };
+const MINUTE: Forms = { one: "دقيقة", two: "دقيقتين", few: "دقائق", many: "دقيقة" };
+
+function counted(count: number, formatted: string, forms: Forms): string {
+  // One and two name themselves in Arabic; the figure would be redundant.
+  if (count === 1) return forms.one;
+  if (count === 2) return forms.two;
+  if (count >= 3 && count <= 10) return `${formatted} ${forms.few}`;
+  return `${formatted} ${forms.many}`;
+}
+
 export const content = {
   meta: {
     title: "محتوى الكورس",
@@ -17,36 +40,15 @@ export const content = {
     lessonsText: string,
     time: string,
   ) =>
-    `${modulesText} ${
-      modules === 1 ? "وحدة" : modules === 2 ? "وحدتين" : modules <= 10 ? "وحدات" : "وحدة"
-    }، ${lessonsText} ${
-      lessons === 1 ? "درس" : lessons === 2 ? "درسين" : lessons <= 10 ? "دروس" : "درس"
-    }، ${time}`,
+    `${counted(modules, modulesText, MODULE)}، ${counted(lessons, lessonsText, LESSON)}، ${time}`,
 
   summaryModulesOnly: (modules: number, modulesText: string) =>
-    `${modulesText} ${
-      modules === 1 ? "وحدة" : modules === 2 ? "وحدتين" : modules <= 10 ? "وحدات" : "وحدة"
-    }`,
+    counted(modules, modulesText, MODULE),
 
-  hoursAndMinutes: (
-    hours: number,
-    hoursText: string,
-    minutes: number,
-    minutesText: string,
-  ) =>
-    `${hoursText} ${
-      hours === 1 ? "ساعة" : hours === 2 ? "ساعتين" : hours <= 10 ? "ساعات" : "ساعة"
-    } و${minutesText} ${
-      minutes === 1 ? "دقيقة" : minutes === 2 ? "دقيقتين" : minutes <= 10 ? "دقايق" : "دقيقة"
-    }`,
-  hours: (hours: number, hoursText: string) =>
-    `${hoursText} ${
-      hours === 1 ? "ساعة" : hours === 2 ? "ساعتين" : hours <= 10 ? "ساعات" : "ساعة"
-    }`,
-  minutes: (minutes: number, minutesText: string) =>
-    `${minutesText} ${
-      minutes === 1 ? "دقيقة" : minutes === 2 ? "دقيقتين" : minutes <= 10 ? "دقايق" : "دقيقة"
-    }`,
+  hoursAndMinutes: (hours: number, hoursText: string, minutes: number, minutesText: string) =>
+    `${counted(hours, hoursText, HOUR)} و${counted(minutes, minutesText, MINUTE)}`,
+  hours: (hours: number, hoursText: string) => counted(hours, hoursText, HOUR),
+  minutes: (minutes: number, minutesText: string) => counted(minutes, minutesText, MINUTE),
 
   marks: {
     locked: "مقفول، بيتفتح مع الكورس",
