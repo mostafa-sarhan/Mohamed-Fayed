@@ -24,7 +24,6 @@
 
 import { PaymentProvider, PaymentStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
-import { sendReceipt } from "./payment-mail.js";
 import { catchUp } from "../../modules/offer/services/payment-status.service.js";
 import { isCardProviderReady } from "./card-provider.js";
 import { xpay } from "./xpay/client.js";
@@ -94,9 +93,8 @@ export async function sweepPendingPayments(): Promise<SweepResult> {
     });
 
     if (after?.status === PaymentStatus.PAID) {
+      // `catchUp` has sent the receipt the missed delivery never did.
       settled += 1;
-      // The receipt the missed webhook never sent.
-      await sendReceipt(payment.id).catch(() => undefined);
       continue;
     }
 

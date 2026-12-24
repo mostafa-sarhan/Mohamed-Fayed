@@ -16,6 +16,8 @@
 
 import { PaymentProvider, PaymentStatus } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
+import { afterResponse } from "../../../lib/after-response.js";
+import { sendPaymentMail } from "../../../lib/payments/payment-mail.js";
 import { settlePayment } from "../../../lib/payments/settle.js";
 import { xpay } from "../../../lib/payments/xpay/client.js";
 import { AppError } from "../../../utils/app-error.js";
@@ -147,18 +149,23 @@ export async function catchUp(sessionId: string): Promise<void> {
   if (session.amountTotal !== payment.amountCents) return;
   if ((session.currency ?? "").toUpperCase() !== payment.currency.toUpperCase()) return;
 
-  await settlePayment({
+  const outcome = await settlePayment({
     paymentId: payment.id,
     paidAt: new Date(),
     by: { kind: "provider_check" },
     ...(session.paymentIntentId === null ? {} : { providerRef: session.paymentIntentId }),
   });
+
+  /* Whoever settles it sends the receipt. The student comes back from XPay as
+     fast as the delivery does, so this door is often the first one through,
+     and the delivery then finds the payment settled and says nothing. */
+  afterResponse("payment-receipt", () => sendPaymentMail(outcome));
 }
 
 /**
  * The transfer this student is waiting on, if there is one.
  *
- * The course page asks on every load, because "you have already told us" is
+ * The join page asks on every load, because "you have already told us" is
  * the one thing the page cannot work out for itself and the one thing it most
  * needs to say. Without it, somebody who sent the money yesterday comes back
  * to a page offering to sell them the course again, and the honest reading of

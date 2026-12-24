@@ -762,6 +762,19 @@ describe("the return page", () => {
     expect(await prisma.enrollment.count({ where: { userId: user.id, revokedAt: null } })).toBe(1);
   });
 
+  it("sends one receipt, whichever of the two settles it", async () => {
+    const { user, cookies, payment } = await anAttempt();
+    fake.pay(payment.sessionId!);
+
+    // The page first, which is what usually happens, and then the delivery.
+    await request(app).get(`/api/checkout/payment/${payment.sessionId!}`).set("Cookie", cookies);
+    await delivery(paidEvent(fake.session(payment.sessionId!)));
+    await request(app).get(`/api/checkout/payment/${payment.sessionId!}`).set("Cookie", cookies);
+    await settleEmail();
+
+    expect(mail.sent.filter((message) => message.to === user.email)).toHaveLength(1);
+  });
+
   it("settles once when the webhook and the page arrive together", async () => {
     const { user, cookies, payment } = await anAttempt();
     fake.pay(payment.sessionId!);
