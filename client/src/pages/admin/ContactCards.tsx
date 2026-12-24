@@ -60,17 +60,12 @@ export function ContactCards() {
           isRegistrationOpen: site.settings.isRegistrationOpen,
           isCardPaymentOn: site.settings.isCardPaymentOn,
           isInstapayOn: site.settings.isInstapayOn,
-          /*
-           * A row with no address is not a link.
-           *
-           * The seed makes one row per platform so the order is already
-           * decided, each with an empty address. Carrying those into the
-           * draft would put empty strings through the https check and
-           * refuse to save a page the owner has not touched.
-           */
-          socials: site.settings.socials
-            .filter((s) => s.url.trim() !== "")
-            .map((s) => ({ platform: s.platform, url: s.url })),
+          // Only what has a box on this page. A row nobody can see or change
+          // here must never be able to stop the save.
+          socials: PLATFORMS.flatMap(({ key }) => {
+            const url = site.settings.socials.find((s) => s.platform === key)?.url.trim() ?? "";
+            return url === "" || url === "#" ? [] : [{ platform: key, url }];
+          }),
         });
       } catch (thrown) {
         if (alive)
@@ -110,9 +105,13 @@ export function ContactCards() {
   async function save(): Promise<void> {
     if (draft === null) return;
 
-    // Named, because there are six boxes and "a social link" is not an
-    // address. The seed fills these with "#", so this is the first thing a
-    // new owner meets here.
+    const whatsappNumber = internationalNumber(draft.whatsappNumber ?? "");
+    if (whatsappNumber === undefined) {
+      setProblem(words.contact.badWhatsapp);
+      return;
+    }
+
+    // Named, because there are six boxes.
     const wrong = draft.socials.filter(
       (social) => !social.url.toLowerCase().startsWith("https://"),
     );
@@ -128,11 +127,12 @@ export function ContactCards() {
     try {
       const answer = await putSettings({
         ...draft,
-        whatsappNumber: emptyToNull(draft.whatsappNumber),
+        whatsappNumber,
         supportEmail: emptyToNull(draft.supportEmail),
         instapayHandle: emptyToNull(draft.instapayHandle),
       });
       setSettings(answer);
+      change((current) => ({ ...current, whatsappNumber: answer.whatsappNumber }));
       setSaved(true);
     } catch (thrown) {
       setProblem(describeAccountError(thrown, t.admin.errors).message ?? words.failed);
@@ -422,4 +422,16 @@ function Toggle({
       </button>
     </div>
   );
+}
+
+/**
+ * The number as wa.me needs it: "01012345678" is what an Egyptian writes, and
+ * "+201012345678" is what is saved. Null for an empty box, undefined for
+ * something that is not a number.
+ */
+function internationalNumber(typed: string): string | null | undefined {
+  const bare = typed.replace(/[\s().-]/gu, "");
+  if (bare === "") return null;
+  const number = bare.replace(/^00/u, "+").replace(/^0(?=1\d{9}$)/u, "+20").replace(/^20(?=1\d{9}$)/u, "+20");
+  return /^\+[1-9]\d{6,14}$/u.test(number) ? number : undefined;
 }

@@ -184,7 +184,6 @@ export const PLATFORMS = [
   "INSTAGRAM",
   "TIKTOK",
   "YOUTUBE",
-  "WHATSAPP",
   "FACEBOOK",
   "X",
   "LINKEDIN",

@@ -99,7 +99,6 @@ async function seedSocialLinks(): Promise<void> {
     { platform: SocialPlatform.INSTAGRAM, position: 1 },
     { platform: SocialPlatform.TIKTOK, position: 2 },
     { platform: SocialPlatform.YOUTUBE, position: 3 },
-    { platform: SocialPlatform.WHATSAPP, position: 4 },
   ];
 
   for (const { platform, position } of wanted) {

@@ -38,7 +38,8 @@ export const settings = {
     description: "الطلاب بيوصلوا لك منين.",
     whatsapp: "رقم الواتساب",
     whatsappPlaceholder: "+20 10 1234 5678",
-    whatsappHint: "بالصيغة الدولية، بكود الدولة. دي الصيغة الوحيدة اللي wa.me بيفهمها.",
+    whatsappHint: "رقم بس، من غير لينك. لو رقم مصري اكتبه عادي زي 01012345678.",
+    badWhatsapp: "رقم الواتساب مش مظبوط. اكتب الرقم بس، زي 01012345678.",
     email: "إيميل الدعم",
     emailPlaceholder: "hello@yourdomain.com",
     addressEn: "العنوان بالإنجليزي",
@@ -48,7 +49,7 @@ export const settings = {
 
   instapay: {
     title: "إنستاباي",
-    description: "بيتبعت للطالب على واتساب.",
+    description: "بيظهر للطالب في صفحة الدفع عشان يحوّل عليه.",
     address: "عنوان إنستاباي",
     addressPlaceholder: "name@instapay",
     replyTime: "عادةً بترد في",

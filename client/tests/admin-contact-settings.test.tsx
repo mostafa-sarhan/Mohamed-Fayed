@@ -124,6 +124,38 @@ describe("the contact details", () => {
     expect((put?.body as { socials: unknown[] }).socials).toEqual([]);
   });
 
+  it("is not stopped by a row it has no box for", async () => {
+    const socials = [
+      { platform: "WHATSAPP", url: "#", isVisible: true },
+      { platform: "TIKTOK", url: "https://www.tiktok.com/@a", isVisible: true },
+    ];
+    const calls = serve((url, init) =>
+      url.includes("/admin/site/settings") && init?.method === "PUT"
+        ? json(200, SETTINGS)
+        : url.includes("/admin/site")
+          ? json(200, { ...SITE, settings: { ...SETTINGS, socials } })
+          : undefined,
+    );
+    renderSettings();
+    await userEvent.type(await screen.findByLabelText("WhatsApp number"), "010 1234 5678");
+    await userEvent.click(screen.getByRole("button", { name: "Save contact details" }));
+
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "PUT")?.body).toMatchObject({
+      whatsappNumber: "+201012345678",
+      socials: [{ platform: "TIKTOK", url: "https://www.tiktok.com/@a" }],
+    });
+  });
+
+  it("asks for a number when it is given a link", async () => {
+    const calls = serve();
+    renderSettings();
+    await userEvent.type(await screen.findByLabelText("WhatsApp number"), "https://");
+    await userEvent.click(screen.getByRole("button", { name: "Save contact details" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/WhatsApp number/);
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
   it("refuses an http link and names the platform", async () => {
     const calls = serve();
     renderSettings();

@@ -46,8 +46,8 @@ export const settings = {
     description: "Where students reach you.",
     whatsapp: "WhatsApp number",
     whatsappPlaceholder: "+20 10 1234 5678",
-    whatsappHint:
-      "In international form, with the country code. That is the only form wa.me understands.",
+    whatsappHint: "The number only, not a link. An Egyptian one can be written as usual: 01012345678.",
+    badWhatsapp: "That WhatsApp number is not right. Write the number only, like 01012345678.",
     email: "Support email",
     emailPlaceholder: "hello@yourdomain.com",
     addressEn: "Address, in English",
@@ -57,7 +57,7 @@ export const settings = {
 
   instapay: {
     title: "InstaPay",
-    description: "Sent to the student on WhatsApp.",
+    description: "Shown to the student on the payment page, to transfer to.",
     address: "InstaPay address",
     addressPlaceholder: "name@instapay",
     replyTime: "What you usually reply in",
