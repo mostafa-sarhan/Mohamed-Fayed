@@ -442,6 +442,27 @@ describe("losing access while the lesson is open", () => {
 });
 
 describe("resuming a lesson", () => {
+  /**
+   * The film, once the player has actually attached it.
+   *
+   * The player reaches hls.js through a dynamic `import()`, and only once
+   * that has resolved does it set `src` and start listening for
+   * `loadedmetadata`. Dispatching the event before then hits an element
+   * nobody is listening to: the seek never runs, and the test reads a
+   * `currentTime` of zero. On its own the import settles inside the first
+   * `findByRole`, so this passed; in a full run, with fifty-odd jsdom
+   * environments competing, it resolved late often enough to fail about one
+   * run in three. Waiting for `src` is waiting for the listener, because
+   * the player sets one immediately before adding the other.
+   */
+  async function attachedFilm(container: HTMLElement): Promise<HTMLVideoElement> {
+    const film = container.querySelector("video")!;
+    await waitFor(() => {
+      expect(film.getAttribute("src")).toBeTruthy();
+    });
+    return film;
+  }
+
   it("starts where the student stopped, once the film can be seeked", async () => {
     // Found in a real browser: the seek was being made the moment the
     // playlist was understood, which is before the element has a duration —
@@ -449,7 +470,7 @@ describe("resuming a lesson", () => {
     const { container } = renderCourse("/en/learn/l2");
     await screen.findByRole("heading", { name: "Learning approach", level: 1 });
 
-    const film = container.querySelector("video")!;
+    const film = await attachedFilm(container);
     expect(film.currentTime).toBe(0);
 
     // What a real engine does once it has the metadata.
@@ -463,7 +484,7 @@ describe("resuming a lesson", () => {
     const { container } = renderCourse("/en/learn/l2");
     await screen.findByRole("heading", { name: "Learning approach", level: 1 });
 
-    const film = container.querySelector("video")!;
+    const film = await attachedFilm(container);
     film.currentTime = 300;
     film.dispatchEvent(new Event("loadedmetadata"));
 
