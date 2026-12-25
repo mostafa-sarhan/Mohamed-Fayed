@@ -315,7 +315,7 @@ export const SCENE_FILMS = 3;
  * changed, the Arabic one not yet — is a page that is wrong in public. Either
  * all of it lands or none of it does.
  */
-export async function saveSite(input: SaveInput, byUserId: string): Promise<SiteView> {
+export async function saveSite(input: SaveInput): Promise<SiteView> {
   /*
    * Every file this save points at must be one uploaded for the home page.
    *
@@ -460,7 +460,6 @@ export async function saveSite(input: SaveInput, byUserId: string): Promise<Site
     }
   });
 
-  void byUserId;
   return readSite();
 }
 

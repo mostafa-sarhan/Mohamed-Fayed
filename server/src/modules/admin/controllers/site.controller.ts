@@ -32,7 +32,7 @@ export const writeHome: RequestHandler = async (req, res) => {
   const body = req.body as SaveSiteInput;
   const actor = getAdmin(req);
 
-  const view = await saveSite(body, actor.userId);
+  const view = await saveSite(body);
 
   await writeAuditLog({
     action: "site.home_saved",

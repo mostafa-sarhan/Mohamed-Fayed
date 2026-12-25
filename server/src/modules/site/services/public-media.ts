@@ -83,18 +83,6 @@ export async function assetsOnTheHomePage(): Promise<Set<string>> {
 }
 
 /**
- * Serve one of them, with byte ranges.
- *
- * Ranges because a film without them cannot be scrubbed and, on Safari,
- * often will not play at all: the browser asks for the first two bytes to
- * learn the length, and a server that answers 200 with the whole file is told
- * it does not support seeking.
- *
- * Cached hard and for a long time, which is safe only because the URL carries
- * the asset's id: a new picture is a new id and therefore a new URL, so
- * nothing has to be invalidated and nothing can go stale.
- */
-/**
  * The same file, for the owner, before the page points at it.
  *
  * The public route asks "does a row on the home page point at this?", which
@@ -204,7 +192,23 @@ export async function servePublicPoster(assetId: string, res: Response): Promise
   await deliver(storage.read(asset.posterKey), res);
 }
 
-export async function servePublicAsset(assetId: string, res: Response, range?: string) {
+/**
+ * Serve one of them, with byte ranges.
+ *
+ * Ranges because a film without them cannot be scrubbed and, on Safari,
+ * often will not play at all: the browser asks for the first two bytes to
+ * learn the length, and a server that answers 200 with the whole file is told
+ * it does not support seeking.
+ *
+ * Cached hard and for a long time, which is safe only because the URL carries
+ * the asset's id: a new picture is a new id and therefore a new URL, so
+ * nothing has to be invalidated and nothing can go stale.
+ */
+export async function servePublicAsset(
+  assetId: string,
+  res: Response,
+  range?: string,
+): Promise<void> {
   const allowed = await assetsOnTheHomePage();
 
   /*
