@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { OverviewWaiting } from "../../features/admin/overview.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * "Waiting for you".

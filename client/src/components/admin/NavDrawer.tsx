@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { SidebarContents } from "./SidebarContents";
 import { useFocusTrap, useScrollLock } from "./useFocusTrap";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The sidebar, slid in from the side the page starts on — the left in

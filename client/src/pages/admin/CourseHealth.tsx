@@ -5,7 +5,7 @@ import { getPricing, type Offer } from "../../features/admin/pricing.api";
 import { getSiteForEditing } from "../../features/admin/site.api";
 import type { SavedSettings } from "../../features/home/site.api";
 import { whatIsWrong } from "../../features/admin/course-health";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * Why visitors are not seeing what the owner thinks they are seeing.

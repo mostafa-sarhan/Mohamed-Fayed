@@ -3,7 +3,7 @@ import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/D
 import { describeAccountError } from "../../features/admin/account-errors";
 import { formatEgp } from "../../features/admin/money";
 import { approveTransfer, refuseTransfer, type PaymentRow } from "../../features/admin/overview.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { ApiError } from "../../lib/http";
 
 export type Decision = "open" | "refuse";

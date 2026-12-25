@@ -1,7 +1,7 @@
 import { formatMoment } from "../../features/admin/format-date";
 import type { ActivityOutcome, StudentDetail } from "../../features/admin/students.api";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { Card, CardTitle } from "./AccountCards";
 
 /** The colour only; the word comes from whichever dictionary is in use. */
@@ -14,7 +14,7 @@ const TONES: Record<ActivityOutcome, string> = {
 
 function outcomeName(
   outcome: ActivityOutcome,
-  words: Dictionary["admin"]["students"]["one"]["activity"],
+  words: AdminDictionary["admin"]["students"]["one"]["activity"],
 ): string {
   switch (outcome) {
     case "SIGNED_IN":

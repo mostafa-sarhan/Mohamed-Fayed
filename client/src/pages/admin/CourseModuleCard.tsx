@@ -2,7 +2,7 @@ import { DragHandle } from "../../components/admin/DragHandle";
 import { MoveButtons } from "../../components/admin/MoveButtons";
 import { RowMenu, RowMenuItem } from "../../components/admin/RowMenu";
 import type { ModuleSummary } from "../../features/admin/course.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { CourseLessonRow } from "./CourseLessonRow";
 
 /**

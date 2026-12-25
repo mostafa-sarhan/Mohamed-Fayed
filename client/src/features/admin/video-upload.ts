@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/http";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 import { adminRequest } from "./admin.api";
 import { getUploadStatus, startVideoUpload, type ChunkResult } from "./video.api";
 
@@ -69,7 +69,7 @@ type Listener = (handle: UploadHandle) => void;
  * outside React: it keeps sending chunks while the owner is on another page,
  * and a hook would stop at the first navigation.
  */
-type VideoWords = Dictionary["admin"]["lesson"]["video"];
+type VideoWords = AdminDictionary["admin"]["lesson"]["video"];
 type VideoFailureWords = VideoWords["failures"];
 
 type Options = {

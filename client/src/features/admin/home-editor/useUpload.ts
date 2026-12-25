@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useI18n } from "../../../i18n/useI18n";
+import { useI18n } from "../../../i18n/useAdminI18n";
 import { uploadMedia, UploadFailed, type UploadResult, type UploadSlot } from "../upload-media";
 
 const isFilm = (slot: UploadSlot): boolean => slot === "film" || slot === "trailer";

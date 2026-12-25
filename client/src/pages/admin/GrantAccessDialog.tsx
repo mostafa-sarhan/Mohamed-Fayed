@@ -3,7 +3,7 @@ import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/D
 import { TextField } from "../../components/auth/TextField";
 import { amountOf, parseEgp } from "../../features/admin/money";
 import { postGrantAccess, type StudentDetail } from "../../features/admin/students.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { useStudentAction } from "./useStudentAction";
 
 type Method = "INSTAPAY" | "FREE";

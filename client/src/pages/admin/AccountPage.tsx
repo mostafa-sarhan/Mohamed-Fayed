@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { formatDay } from "../../features/admin/format-date";
 import { useAdminSession } from "../../features/admin/useAdminSession";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { Card, CardButton, ReadOnlyValue, SettingRow } from "./AccountCards";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { DevicesCard } from "./DevicesCard";

@@ -53,6 +53,16 @@ export type NotFoundDict = typeof notFound;
  * `satisfies` the matching one and fail at the file that is wrong.
  */
 export type AdminDict = typeof admin;
+
+/**
+ * The dictionary as the dashboard sees it: the site's, with `admin` on it.
+ *
+ * `Dictionary` itself no longer carries `admin` — the dashboard's words are
+ * 27 KB gzipped and travel in the dashboard's own chunk, not in every
+ * visitor's. A helper that is handed a dictionary and reads `t.admin`
+ * annotates it with this instead.
+ */
+export type AdminDictionary = Dictionary & { admin: AdminDict };
 export type AdminCommonDict = typeof adminCommon;
 export type AdminNavDict = typeof adminNav;
 export type AdminDoorDict = typeof adminDoor;
@@ -80,5 +90,4 @@ export type Dictionary = {
   learn: LearnDict;
   policies: PoliciesDict;
   notFound: NotFoundDict;
-  admin: AdminDict;
 };

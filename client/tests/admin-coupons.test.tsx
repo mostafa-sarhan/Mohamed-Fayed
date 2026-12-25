@@ -7,8 +7,7 @@ import type { Coupon, CouponList } from "../src/features/admin/pricing.api";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { WithLanguage } from "./helpers/i18n";
 import { AdminApp } from "../src/pages/admin/AdminApp";
-import { ar } from "../src/i18n/ar";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
 
@@ -148,7 +147,7 @@ describe("the headings and the columns", () => {
   it("has one heading for every cell, and the right number of both", async () => {
     serve(() => json(200, list()));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     const headings = within(await table()).getAllByRole("columnheader");
     const firstRow = within(await table()).getAllByRole("row")[1]!;
@@ -162,9 +161,9 @@ describe("the headings and the columns", () => {
   it("puts each heading over the figure it names", async () => {
     serve(() => json(200, list()));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
-    const words = en.admin.coupons.table;
+    const words = ADMIN_WORDS.en.coupons.table;
     const headings = within(await table())
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent?.trim() ?? "");
@@ -191,9 +190,9 @@ describe("the headings and the columns", () => {
   it("keeps them lined up in Arabic", async () => {
     serve(() => json(200, list()));
     renderAdmin("ar");
-    await screen.findByRole("heading", { level: 1, name: ar.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.ar.coupons.title });
 
-    const words = ar.admin.coupons.table;
+    const words = ADMIN_WORDS.ar.coupons.table;
     const headings = within(await table())
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent?.trim() ?? "");
@@ -222,14 +221,14 @@ describe("how many rows there are", () => {
     serve(() => json(200, list([])));
     renderAdmin();
 
-    expect(await screen.findByText(en.admin.coupons.empty)).toBeInTheDocument();
+    expect(await screen.findByText(ADMIN_WORDS.en.coupons.empty)).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("draws a single row without trouble", async () => {
     serve(() => json(200, list([PERCENT])));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     // The heading row and one row of figures.
     expect(within(await table()).getAllByRole("row")).toHaveLength(2);
@@ -243,7 +242,7 @@ describe("how many rows there are", () => {
     }));
     serve(() => json(200, list(many)));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     const rows = within(await table()).getAllByRole("row");
     expect(rows).toHaveLength(101);
@@ -259,7 +258,7 @@ describe("how many rows there are", () => {
     const long = { ...PERCENT, code: "BLACKFRIDAY-EXTENDED-SECOND-WEEK-2027" };
     serve(() => json(200, list([long])));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     const firstRow = within(await table()).getAllByRole("row")[1]!;
     expect(within(firstRow).getAllByRole("cell")).toHaveLength(7);
@@ -271,7 +270,7 @@ describe("what each row says", () => {
   it("tells a percentage from an amount", async () => {
     serve(() => json(200, list()));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     const rows = within(await table()).getAllByRole("row");
     expect(within(rows[1]!).getAllByRole("cell")[1]).toHaveTextContent("10%");
@@ -282,7 +281,7 @@ describe("what each row says", () => {
   it("shows a use count against its limit, and a bare count without one", async () => {
     serve(() => json(200, list()));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     const rows = within(await table()).getAllByRole("row");
     expect(within(rows[1]!).getAllByRole("cell")[3]).toHaveTextContent("12");
@@ -293,11 +292,11 @@ describe("what each row says", () => {
   it("says when a code has no end date", async () => {
     serve(() => json(200, list([AMOUNT])));
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     const firstRow = within(await table()).getAllByRole("row")[1]!;
     expect(within(firstRow).getAllByRole("cell")[4]).toHaveTextContent(
-      en.admin.coupons.noEndDate,
+      ADMIN_WORDS.en.coupons.noEndDate,
     );
   });
 });
@@ -311,7 +310,7 @@ describe("turning one off", () => {
         : json(200, { ...PERCENT, isActive: false }),
     );
     renderAdmin();
-    await screen.findByRole("heading", { level: 1, name: en.admin.coupons.title });
+    await screen.findByRole("heading", { level: 1, name: ADMIN_WORDS.en.coupons.title });
 
     // A code is part of the record of what a student was charged, so there
     // is no delete anywhere on this page.

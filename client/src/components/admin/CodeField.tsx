@@ -1,5 +1,5 @@
 import { forwardRef } from "react";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { ERROR_TEXT, LABEL_ROW } from "../auth/field-styles";
 import { TextField } from "../auth/TextField";
 import { CodeInput } from "./CodeInput";

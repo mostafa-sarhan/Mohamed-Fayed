@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { STUDENT_FILTERS, studentExportUrl } from "../../features/admin/students.api";
 import { useStudentList } from "../../features/admin/useStudentList";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { StudentRows } from "./StudentRows";
 
 /**

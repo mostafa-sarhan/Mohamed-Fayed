@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { postRevokeAccess, type StudentDetail } from "../../features/admin/students.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { ReasonField } from "./ReasonField";
 import { useStudentAction } from "./useStudentAction";
 

@@ -17,7 +17,7 @@ import {
 import { describeUploadFailure, uploadLessonFile } from "../../features/admin/upload";
 import { getVideo, removeVideo, type VideoState } from "../../features/admin/video.api";
 import { useUnsavedChanges } from "../../features/admin/useUnsavedChanges";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { DeleteLessonDialog, RemoveVideoDialog } from "./CourseDialogs";
 import { LessonFilesCard } from "./LessonFilesCard";
 import { LessonVideoCard } from "./LessonVideoCard";

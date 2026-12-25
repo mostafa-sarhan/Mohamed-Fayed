@@ -7,7 +7,7 @@ import {
 } from "../../home/preview-frame";
 import type { SavedHome } from "../../home/site.api";
 import { PREVIEW_MESSAGE, PREVIEW_READY } from "../../home/use-site-content";
-import { useI18n } from "../../../i18n/useI18n";
+import { useI18n } from "../../../i18n/useAdminI18n";
 import type { HomeSave } from "../site.api";
 import type { Lang } from "./pieces";
 import { Segments } from "./Segments";

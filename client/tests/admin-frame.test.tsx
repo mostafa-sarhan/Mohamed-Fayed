@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider, useLocation } from "react-router-do
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { DASHBOARD_NAV } from "../src/features/admin/dashboard-nav";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
@@ -250,7 +250,7 @@ describe("the sidebar", () => {
       .map((link) => link.textContent);
     // The list holds a key per entry, not a word: the sidebar reads the word
     // out of whichever dictionary the dashboard is being read in.
-    expect(labels).toEqual(DASHBOARD_NAV.map((entry) => en.admin.nav.sectionNames[entry.name]));
+    expect(labels).toEqual(DASHBOARD_NAV.map((entry) => ADMIN_WORDS.en.nav.sectionNames[entry.name]));
   });
 
   it("marks the open section, and only that one", async () => {

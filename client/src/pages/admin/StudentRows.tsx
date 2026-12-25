@@ -14,8 +14,8 @@ import {
   type StudentRow,
 } from "../../features/admin/students.api";
 import type { useStudentList } from "../../features/admin/useStudentList";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 
 type List = ReturnType<typeof useStudentList>;
 
@@ -257,7 +257,7 @@ function RowLink({
   );
 }
 
-function Pager({ list, t, locale }: { list: List; t: Dictionary; locale: string }) {
+function Pager({ list, t, locale }: { list: List; t: AdminDictionary; locale: string }) {
   const words = t.admin.common.pages;
   const numbers = new Intl.NumberFormat(locale);
 

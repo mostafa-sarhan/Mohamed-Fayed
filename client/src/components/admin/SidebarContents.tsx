@@ -3,7 +3,7 @@ import { FindStudent } from "./FindStudent";
 import { initialsOf } from "./initials";
 import { useAdminSession } from "../../features/admin/useAdminSession";
 import { DASHBOARD_NAV, type NavSection } from "../../features/admin/dashboard-nav";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * What the sidebar holds: the brand, the links, and who is signed in.

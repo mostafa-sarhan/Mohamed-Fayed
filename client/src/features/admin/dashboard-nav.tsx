@@ -9,7 +9,7 @@ import {
   SettingsIcon,
   StudentsIcon,
 } from "../../components/admin/nav-icons";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /**
  * Every section of the dashboard, once.
@@ -29,7 +29,7 @@ import type { Dictionary } from "../../i18n/types";
 export type NavSection = "main" | "site";
 
 /** The key into `admin.nav.sectionNames`, which both languages fill in. */
-export type NavName = keyof Dictionary["admin"]["nav"]["sectionNames"];
+export type NavName = keyof AdminDictionary["admin"]["nav"]["sectionNames"];
 
 export type NavEntry = {
   /**
@@ -77,7 +77,7 @@ export const DASHBOARD_HOME = "/admin";
  * the menu, so they have no entry — but the top bar and the tab still need
  * something to say.
  */
-const CHILD_TITLES: { prefix: string; name: keyof Dictionary["admin"]["nav"]["childTitles"] }[] = [
+const CHILD_TITLES: { prefix: string; name: keyof AdminDictionary["admin"]["nav"]["childTitles"] }[] = [
   { prefix: "/admin/students/", name: "student" },
   { prefix: "/admin/course/lessons/", name: "lesson" },
 ];
@@ -88,7 +88,7 @@ const CHILD_TITLES: { prefix: string; name: keyof Dictionary["admin"]["nav"]["ch
  * Longest match first, so `/admin/students/123` is answered by Students and
  * not by Overview at `/admin`, which is a prefix of everything.
  */
-export function titleForPath(pathname: string, t: Dictionary): string {
+export function titleForPath(pathname: string, t: AdminDictionary): string {
   const child = CHILD_TITLES.find((entry) => pathname.startsWith(entry.prefix));
   if (child) return t.admin.nav.childTitles[child.name];
 

@@ -4,8 +4,8 @@ import { formatEgp } from "../../features/admin/money";
 import { couponState, type Coupon, type CouponState } from "../../features/admin/pricing.api";
 import { useCoupons } from "../../features/admin/useCoupons";
 import { Tag } from "../../components/admin/StatusTag";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { NewCouponDialog } from "./NewCouponDialog";
 
 /**
@@ -160,13 +160,13 @@ export function CouponsPage() {
   );
 }
 
-function discountOf(coupon: Coupon, t: Dictionary): string {
+function discountOf(coupon: Coupon, t: AdminDictionary): string {
   if (coupon.percentOff !== null) return `${String(coupon.percentOff)}%`;
   if (coupon.amountCents !== null) return formatEgp(coupon.amountCents, t.admin.common);
   return "—";
 }
 
-function endsOf(coupon: Coupon, t: Dictionary, locale: string): string {
+function endsOf(coupon: Coupon, t: AdminDictionary, locale: string): string {
   if (coupon.endsAt === null) return t.admin.coupons.noEndDate;
   return formatDay(coupon.endsAt, locale) ?? t.admin.coupons.noEndDate;
 }

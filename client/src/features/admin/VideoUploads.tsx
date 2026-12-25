@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { Outlet } from "react-router-dom";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { onAdminSignedOut } from "./admin.api";
 import { cancelVideo } from "./video.api";
 import { uploadVideo, type UploadHandle } from "./video-upload";

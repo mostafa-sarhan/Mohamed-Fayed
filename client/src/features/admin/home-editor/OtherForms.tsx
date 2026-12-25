@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { MoveButtons } from "../../../components/admin/MoveButtons";
 import { MENTOR_PHOTO } from "../../home/shipped-files";
-import { useI18n } from "../../../i18n/useI18n";
+import { useI18n } from "../../../i18n/useAdminI18n";
 import { newRowId, type EditNumber, type EditQuestion, type HomeSave } from "../site.api";
 import { moved } from "../useHomeEditor";
 import { BinGlyph, Box, Drop, FIELD, IconButton, type Lang } from "./pieces";

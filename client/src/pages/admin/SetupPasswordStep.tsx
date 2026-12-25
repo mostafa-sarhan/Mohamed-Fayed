@@ -8,7 +8,7 @@ import { TextField } from "../../components/auth/TextField";
 import { PasswordRules } from "../../components/admin/PasswordRules";
 import { StepProgress } from "../../components/admin/StepProgress";
 import { describeAdminError } from "../../features/admin/admin-errors";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import {
   isImpersonal,
   isLongEnough,

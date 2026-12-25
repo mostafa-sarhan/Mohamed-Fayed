@@ -10,7 +10,6 @@ import { payment } from "./payment";
 import { learn } from "./learn";
 import { policies } from "./policies";
 import { notFound } from "./notFound";
-import { admin } from "./admin";
 
 export const ar: Dictionary = {
   common,
@@ -24,5 +23,4 @@ export const ar: Dictionary = {
   learn,
   policies,
   notFound,
-  admin,
 };

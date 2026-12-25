@@ -1,15 +1,15 @@
 import { formatDay } from "../../features/admin/format-date";
 import { formatEgp } from "../../features/admin/money";
 import type { StudentDetail } from "../../features/admin/students.api";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { Card, CardTitle } from "./AccountCards";
 import { DetailRow } from "./DetailRow";
 
 /** The provider as the owner would name it, not as the database stores it. */
 function methodName(
   provider: string,
-  words: Dictionary["admin"]["students"]["one"]["access"],
+  words: AdminDictionary["admin"]["students"]["one"]["access"],
 ): string {
   switch (provider) {
     case "XPAY":

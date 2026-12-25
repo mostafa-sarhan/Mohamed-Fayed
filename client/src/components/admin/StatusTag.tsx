@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { StudentAccess } from "../../features/admin/students.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { initialsOf } from "./initials";
 
 /**

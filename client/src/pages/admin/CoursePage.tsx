@@ -26,7 +26,7 @@ import {
   stepModule,
 } from "../../features/admin/course-order";
 import { useCourseOrder } from "../../features/admin/useCourseOrder";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { useDragSort } from "../../features/admin/useDragSort";
 import {
   DeleteModuleDialog,
@@ -37,7 +37,7 @@ import {
 import { CourseHealth } from "./CourseHealth";
 import { CourseModuleCard } from "./CourseModuleCard";
 import { Switch } from "../../components/admin/Switch";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /**
  * The course: its modules, its lessons, and the order they are in.
@@ -715,7 +715,7 @@ function Frame({
  * say that. Only a request that never arrived is called out separately,
  * because "try again" is good advice then and nowhere else.
  */
-function whyNot(thrown: unknown, words: Dictionary["admin"]["course"]): string {
+function whyNot(thrown: unknown, words: AdminDictionary["admin"]["course"]): string {
   const silent = thrown instanceof ApiError && thrown.status === 0;
   return silent ? words.notSavedSilent : words.notSaved;
 }

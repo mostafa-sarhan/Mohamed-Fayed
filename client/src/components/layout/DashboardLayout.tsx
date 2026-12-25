@@ -7,7 +7,7 @@ import { titleForPath } from "../../features/admin/dashboard-nav";
 import { usePageTitle } from "../../lib/use-page-title";
 import { useRobotsNoindex } from "../../lib/use-robots-noindex";
 import { LanguageToggle } from "../admin/LanguageToggle";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { ThemeToggle } from "./ThemeToggle";
 
 /**

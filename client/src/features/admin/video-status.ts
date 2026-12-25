@@ -1,8 +1,8 @@
 import type { VideoStatus } from "./course.api";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type VideoWords = Dictionary["admin"]["course"]["video"];
+type VideoWords = AdminDictionary["admin"]["course"]["video"];
 
 /**
  * How a lesson's video is described, in one place.

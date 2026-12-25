@@ -2,7 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { AUTH_HEADING_SMALL, AUTH_SUBHEADING } from "../../components/auth/auth-text";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { AdminLayout } from "../../components/layout/AdminLayout";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { useAdminSession } from "./useAdminSession";
 
 /**

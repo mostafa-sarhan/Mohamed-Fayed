@@ -6,7 +6,7 @@ import {
   type SavedSettings,
   type SettingsSave,
 } from "../../features/admin/site.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The six accounts, in the order the footer draws them.

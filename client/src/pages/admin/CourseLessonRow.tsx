@@ -4,7 +4,7 @@ import { MoveButtons } from "../../components/admin/MoveButtons";
 import { Switch } from "../../components/admin/Switch";
 import type { LessonSummary, VideoStatus } from "../../features/admin/course.api";
 import { describeVideo, duration } from "../../features/admin/video-status";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * One lesson, in the list.

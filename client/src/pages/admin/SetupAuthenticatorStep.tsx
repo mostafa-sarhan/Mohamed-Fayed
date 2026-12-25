@@ -10,7 +10,7 @@ import { QrSheet } from "../../components/admin/QrSheet";
 import { StepProgress } from "../../components/admin/StepProgress";
 import { describeAdminError, isApiCode } from "../../features/admin/admin-errors";
 import type { TotpEnrolment } from "../../features/admin/admin.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { copyText } from "../../lib/clipboard";
 
 const COPIED_FOR_MS = 2000;

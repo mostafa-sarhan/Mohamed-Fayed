@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import { useI18n } from "../../../i18n/useI18n";
+import { useI18n } from "../../../i18n/useAdminI18n";
 import type { FileState } from "../site.api";
 import type { UploadResult, UploadSlot } from "../upload-media";
 import { acceptOf, useUpload } from "./useUpload";

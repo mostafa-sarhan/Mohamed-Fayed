@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { formatEgp } from "../../features/admin/money";
 import { getPricing, putPricing, type Offer } from "../../features/admin/pricing.api";
 import { describeAccountError } from "../../features/admin/account-errors";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The price, and the launch offer.

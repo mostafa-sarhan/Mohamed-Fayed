@@ -18,12 +18,12 @@ import {
   type EditNumber,
   type FileState,
 } from "../src/features/admin/site.api";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 import { localeOf } from "../src/i18n/lang";
 
 /** What the owner is told, in English here; Arabic has its own test. */
 const missing = (home: Parameters<typeof whatIsMissing>[0]): string[] =>
-  whatIsMissing(home, en.admin.home.missing, localeOf("en"));
+  whatIsMissing(home, ADMIN_WORDS.en.home.missing, localeOf("en"));
 import type { SavedHome } from "../src/features/home/site.api";
 
 const pair = (en: string, ar: string) => ({ en, ar });

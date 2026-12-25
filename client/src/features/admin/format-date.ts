@@ -11,10 +11,10 @@
  * The server sends ISO strings in UTC and the browser does the conversion, so
  * a device last seen at 22:40 in Cairo says 22:40 in Cairo.
  */
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type TimeWords = Dictionary["admin"]["time"];
+type TimeWords = AdminDictionary["admin"]["time"];
 
 /**
  * Day before month, with the month named: "21 Dec 2026", "21 ديسمبر 2026".

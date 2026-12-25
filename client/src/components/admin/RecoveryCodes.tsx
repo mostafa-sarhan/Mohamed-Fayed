@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ERROR_TEXT } from "../auth/field-styles";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { copyText, downloadText } from "../../lib/clipboard";
 import { PillButton } from "./PillButton";
 
@@ -32,7 +32,7 @@ const FILENAME = "mohamed-fayed-recovery-codes.txt";
 const COPIED_FOR_MS = 2000;
 
 /** What goes in the file: the codes, and enough around them to be found later. */
-function recoveryCodesFile(codes: string[], t: Dictionary): string {
+function recoveryCodesFile(codes: string[], t: AdminDictionary): string {
   const words = t.admin.door.recoveryCodes.file;
 
   return [

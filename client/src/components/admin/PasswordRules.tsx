@@ -13,7 +13,7 @@
  * not when the password changes: two sentences over the whole field, which is
  * the same information a sighted owner gets from the tick appearing.
  */
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 export function PasswordRules({
   id,

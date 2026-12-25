@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { describeAccountError } from "./account-errors";
 import { getCoupons, patchCoupon, postCoupon, type Coupon, type NewCoupon } from "./pricing.api";
 

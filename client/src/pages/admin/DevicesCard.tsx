@@ -8,7 +8,7 @@ import {
 } from "../../features/admin/admin.api";
 import { describeAccountError } from "../../features/admin/account-errors";
 import { formatLastSeen, formatShortDay } from "../../features/admin/format-date";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { Card, CardHeader } from "./AccountCards";
 import { SignOutEverywhereDialog } from "./SignOutEverywhereDialog";
 

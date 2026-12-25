@@ -5,8 +5,8 @@ import { formatShortDay, formatMoment } from "../../features/admin/format-date";
 import { formatEgp } from "../../features/admin/money";
 import type { PaymentRow } from "../../features/admin/overview.api";
 import type { usePaymentList } from "../../features/admin/usePaymentList";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { TransferDialog, type Decision } from "./TransferDialog";
 
 type List = ReturnType<typeof usePaymentList>;
@@ -297,7 +297,7 @@ function Review({
  * where most rows say the same thing is easier to read when the exceptions
  * are the only coloured things on it.
  */
-function Status({ status, t }: { status: PaymentRow["status"]; t: Dictionary }) {
+function Status({ status, t }: { status: PaymentRow["status"]; t: AdminDictionary }) {
   const tone =
     status === "PAID"
       ? "text-ok"
@@ -321,7 +321,7 @@ function Card({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Pager({ list, t, locale }: { list: List; t: Dictionary; locale: string }) {
+function Pager({ list, t, locale }: { list: List; t: AdminDictionary; locale: string }) {
   const words = t.admin.common.pages;
   const numbers = new Intl.NumberFormat(locale);
 

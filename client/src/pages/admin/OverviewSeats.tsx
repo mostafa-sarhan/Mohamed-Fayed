@@ -1,6 +1,6 @@
 import { formatEgp } from "../../features/admin/money";
 import type { Overview } from "../../features/admin/overview.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The launch offer, drawn as places.

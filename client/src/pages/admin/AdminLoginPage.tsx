@@ -12,7 +12,7 @@ import { postAdminLogin, postAdminVerify } from "../../features/admin/admin.api"
 import { clearCodeStep, codeStepIsLive, markCodeStep } from "../../features/admin/admin-storage";
 import { describeAdminError, isAboutTheFields } from "../../features/admin/admin-errors";
 import { useAdminSession } from "../../features/admin/useAdminSession";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { usePageTitle } from "../../lib/use-page-title";
 
 /**

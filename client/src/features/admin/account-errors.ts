@@ -1,5 +1,5 @@
 import { ApiError } from "../../lib/http";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /**
  * What the Account page says when a credential change is refused.
@@ -18,7 +18,7 @@ import type { Dictionary } from "../../i18n/types";
  */
 
 /** The wording, in whichever language the page is being read in. */
-type ErrorWords = Dictionary["admin"]["errors"];
+type ErrorWords = AdminDictionary["admin"]["errors"];
 
 /** What a dialog should do about a refusal, beyond showing the words. */
 export type AccountFailure = {

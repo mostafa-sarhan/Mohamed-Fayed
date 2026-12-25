@@ -15,10 +15,10 @@
  * message is useful without being a hint.
  */
 import { ApiError } from "../../lib/http";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type ErrorWords = Dictionary["admin"]["errors"];
+type ErrorWords = AdminDictionary["admin"]["errors"];
 
 /** Which field the owner was looking at, so the wording can name it. */
 export type AdminStep = "password" | "code" | "recoveryCode";

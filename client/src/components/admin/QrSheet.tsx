@@ -1,5 +1,5 @@
 import { SubmitButton } from "../auth/SubmitButton";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { QrImage, SecretKeyLines } from "./AuthenticatorKey";
 import { Dialog } from "./Dialog";
 

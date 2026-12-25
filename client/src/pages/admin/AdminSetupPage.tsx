@@ -13,7 +13,7 @@ import {
 import { clearSetup, readSetup, writeSetup } from "../../features/admin/admin-storage";
 import { isTokenInvalid } from "../../features/admin/admin-errors";
 import { ApiError } from "../../lib/http";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { useLinkToken } from "../../lib/use-link-token";
 import { useNoReferrer } from "../../lib/use-no-referrer";
 import { usePageTitle } from "../../lib/use-page-title";

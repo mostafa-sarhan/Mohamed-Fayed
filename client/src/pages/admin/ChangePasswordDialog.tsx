@@ -12,7 +12,7 @@ import {
   MIN_PASSWORD_LENGTH,
 } from "../../features/admin/password-rules";
 import { useAccountAction } from "../../features/admin/useAccountAction";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * Changing the dashboard password.

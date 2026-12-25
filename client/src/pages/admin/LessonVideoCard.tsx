@@ -15,11 +15,11 @@ import {
   type VideoState,
 } from "../../features/admin/video.api";
 import { describeVideo, duration } from "../../features/admin/video-status";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type VideoWords = Dictionary["admin"]["lesson"]["video"];
+type VideoWords = AdminDictionary["admin"]["lesson"]["video"];
 
 /**
  * The Video card: the one part of the lesson page with a life of its own.
@@ -192,7 +192,7 @@ function StatusPill({ phase, video }: { phase: UploadPhase | undefined; video: V
 function pillFor(
   phase: UploadPhase | undefined,
   video: VideoState,
-  t: Dictionary,
+  t: AdminDictionary,
 ): { tone: "ok" | "warn" | "danger" | "muted"; label: string } {
   const words = t.admin.lesson.video;
   const status = t.admin.course.video;

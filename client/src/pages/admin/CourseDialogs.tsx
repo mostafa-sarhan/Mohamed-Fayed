@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { TextField } from "../../components/auth/TextField";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The questions the course page asks before it changes something.

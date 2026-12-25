@@ -5,7 +5,7 @@ import { ApiError } from "../../lib/http";
 import { formatEgp, parseEgp } from "../../features/admin/money";
 import { previewOf } from "../../features/admin/coupon-preview";
 import type { NewCoupon } from "../../features/admin/pricing.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 import type { CouponKind } from "../../features/admin/coupon-preview";
 

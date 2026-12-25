@@ -1,10 +1,10 @@
 import { ApiError } from "../../lib/http";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 import { adminRequest } from "./admin.api";
 import type { LessonDetail } from "./course.api";
 
 /** The wording, in whichever language the page is being read in. */
-type FileFailureWords = Dictionary["admin"]["lesson"]["files"]["failures"];
+type FileFailureWords = AdminDictionary["admin"]["lesson"]["files"]["failures"];
 
 /**
  * Uploading one lesson file.

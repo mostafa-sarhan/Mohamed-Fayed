@@ -3,7 +3,7 @@ import { whatIsWrong } from "../src/features/admin/course-health";
 import type { CourseOverview } from "../src/features/admin/course.api";
 import type { Offer } from "../src/features/admin/pricing.api";
 import type { SavedSettings } from "../src/features/home/site.api";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 
 /**
  * What the dashboard tells the owner about his own course page.
@@ -19,7 +19,7 @@ import { en } from "../src/i18n/en";
  * fails here.
  */
 
-const WORDS = en.admin.course.health;
+const WORDS = ADMIN_WORDS.en.course.health;
 
 /** The rules, with the English wording, which is what is asserted below. */
 const wrongWith = (

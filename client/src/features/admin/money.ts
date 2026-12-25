@@ -7,10 +7,10 @@
  * decimal point and padding the fraction is exact for every input, because no
  * arithmetic happens at all.
  */
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type MoneyWords = Dictionary["admin"]["common"];
+type MoneyWords = AdminDictionary["admin"]["common"];
 
 /** What was wrong with it, for the field to say. */
 export type MoneyProblem = "empty" | "shape" | "zero" | "huge";

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { dayOfMonth, formatDayAndMonth, monthName } from "../../features/admin/format-date";
 import { formatEgp } from "../../features/admin/money";
 import type { OverviewDay } from "../../features/admin/overview.api";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The month, a day at a time.

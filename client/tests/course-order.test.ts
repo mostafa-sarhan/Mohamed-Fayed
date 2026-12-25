@@ -12,11 +12,11 @@ import {
   stepLesson,
   stepModule,
 } from "../src/features/admin/course-order";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 import { localeOf } from "../src/i18n/lang";
 
 /** The words and the number shapes. English here; Arabic has its own test. */
-const words = en.admin.course.spot;
+const words = ADMIN_WORDS.en.course.spot;
 const locale = localeOf("en");
 
 /**

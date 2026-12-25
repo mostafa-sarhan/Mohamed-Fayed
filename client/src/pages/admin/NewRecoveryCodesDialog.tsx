@@ -5,7 +5,7 @@ import { RecoveryCodes } from "../../components/admin/RecoveryCodes";
 import { InfoNote } from "../../components/auth/InfoNote";
 import { postNewRecoveryCodes } from "../../features/admin/admin.api";
 import { useAccountAction } from "../../features/admin/useAccountAction";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * Making a new set of recovery codes.

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { formatEgp, parseEgp } from "../src/features/admin/money";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 
 /** The words that go round the digits. English here; Arabic has its own test. */
-const words = en.admin.common;
+const words = ADMIN_WORDS.en.common;
 
 /**
  * Money, read from what the owner typed.

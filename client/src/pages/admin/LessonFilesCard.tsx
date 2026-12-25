@@ -6,7 +6,7 @@ import {
   fileSize,
   MAX_FILES_PER_LESSON,
 } from "../../features/admin/upload";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The files that come with a lesson.

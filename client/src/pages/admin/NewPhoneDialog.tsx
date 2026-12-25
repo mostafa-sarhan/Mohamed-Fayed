@@ -12,7 +12,7 @@ import {
 } from "../../features/admin/admin.api";
 import { MAX_PASSWORD_LENGTH } from "../../features/admin/password-rules";
 import { useAccountAction } from "../../features/admin/useAccountAction";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * Moving the authenticator to a new phone.

@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { useI18n } from "../../../i18n/useI18n";
+import { useI18n } from "../../../i18n/useAdminI18n";
 import type { FileState, HomeSave } from "../site.api";
 import { Drop, FileInput, FilmState, FilmThumb, Problem, TextButton } from "./pieces";
 import { sentFilm } from "./rows";

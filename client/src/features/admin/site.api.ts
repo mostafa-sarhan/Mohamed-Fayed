@@ -1,10 +1,10 @@
 import { adminRequest } from "./admin.api";
 import type { SavedHome, SavedSettings, SavedSite } from "../home/site.api";
 import type { PreviewPart } from "../home/preview-frame";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type MissingWords = Dictionary["admin"]["home"]["missing"];
+type MissingWords = AdminDictionary["admin"]["home"]["missing"];
 
 /**
  * The owner's side of the home page and the settings.

@@ -18,7 +18,7 @@ import {
   type UploadPhase,
 } from "../src/features/admin/video-upload";
 import { ApiError } from "../src/lib/http";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 
 /**
  * The wording the engine is handed.
@@ -26,7 +26,7 @@ import { en } from "../src/i18n/en";
  * English here, so these assertions read as sentences; the Arabic is checked
  * key for key in tests/dictionaries.test.ts.
  */
-const words = en.admin.lesson.video;
+const words = ADMIN_WORDS.en.lesson.video;
 
 /* -- a fake XMLHttpRequest ------------------------------------------------- */
 

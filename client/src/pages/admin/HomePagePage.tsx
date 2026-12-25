@@ -17,7 +17,7 @@ import { emptyBoxes } from "../../features/admin/site.api";
 import { useHomeEditor } from "../../features/admin/useHomeEditor";
 import { useUnsavedChanges } from "../../features/admin/useUnsavedChanges";
 import type { PreviewPart } from "../../features/home/preview-frame";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /** How long a sentence at the foot of the screen stays. */
 const SAID_FOR_MS = 4500;

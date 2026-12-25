@@ -1,8 +1,8 @@
 import type { CourseOverview, LessonSummary, ModuleSummary } from "./course.api";
-import type { Dictionary } from "../../i18n/types";
+import type { AdminDictionary } from "../../i18n/types";
 
 /** The wording, in whichever language the page is being read in. */
-type SpotWords = Dictionary["admin"]["course"]["spot"];
+type SpotWords = AdminDictionary["admin"]["course"]["spot"];
 
 /**
  * Rearranging the course, as arithmetic on a plain object.

@@ -6,7 +6,7 @@ import { describeAccountError } from "../../features/admin/account-errors";
 import { formatLastSeen, formatShortDay } from "../../features/admin/format-date";
 import { getStudent, type StudentDetail } from "../../features/admin/students.api";
 import { isMissing } from "../../features/admin/useStudentList";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { GrantAccessDialog } from "./GrantAccessDialog";
 import { RemoveAccessDialog } from "./RemoveAccessDialog";
 import { ResetDevicesDialog } from "./ResetDevicesDialog";

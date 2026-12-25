@@ -4,8 +4,8 @@ import { describeAccountError } from "../../features/admin/account-errors";
 import { formatLongDay, monthName } from "../../features/admin/format-date";
 import { formatEgp } from "../../features/admin/money";
 import { getOverview, type Overview } from "../../features/admin/overview.api";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { MonthStrip } from "./OverviewMonth";
 import { SeatsCard } from "./OverviewSeats";
 import { WaitingList } from "./OverviewWaiting";
@@ -153,7 +153,7 @@ export function OverviewPage() {
  * here because the name is what a reader arriving on this page needs first,
  * and because the focus that follows a click in the sidebar lands on it.
  */
-function PageName({ t }: { t: Dictionary }) {
+function PageName({ t }: { t: AdminDictionary }) {
   return (
     <h1 tabIndex={-1} className="sr-only focus:outline-none">
       {t.admin.nav.sectionNames.overview}

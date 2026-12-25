@@ -3,7 +3,7 @@ import { AUTH_HEADING, AUTH_SUBHEADING } from "../../components/auth/auth-text";
 import { SubmitButton } from "../../components/auth/SubmitButton";
 import { RecoveryCodes } from "../../components/admin/RecoveryCodes";
 import { StepProgress } from "../../components/admin/StepProgress";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The last step of setup.

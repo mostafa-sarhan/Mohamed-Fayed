@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { describeAccountError } from "../../features/admin/account-errors";
-import { useI18n } from "../../i18n/useI18n";
-import type { Dictionary } from "../../i18n/types";
+import { useI18n } from "../../i18n/useAdminI18n";
+import type { AdminDictionary } from "../../i18n/types";
 import { ApiError } from "../../lib/http";
 import type { StudentDetail } from "../../features/admin/students.api";
 
@@ -15,7 +15,7 @@ import type { StudentDetail } from "../../features/admin/students.api";
  */
 function clashFor(
   code: string,
-  words: Dictionary["admin"]["students"]["clashes"],
+  words: AdminDictionary["admin"]["students"]["clashes"],
 ): ((name: string) => string) | undefined {
   switch (code) {
     case "ALREADY_ENROLLED":

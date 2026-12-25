@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { copyText } from "../../lib/clipboard";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { keyGroups } from "./secret-key";
 
 /**

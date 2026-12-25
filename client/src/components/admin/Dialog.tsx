@@ -1,6 +1,6 @@
 import { useId, useRef, type ReactNode, type RefObject } from "react";
 import { useFocusTrap, useScrollLock } from "./useFocusTrap";
-import { useI18n } from "../../i18n/useI18n";
+import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
  * The one dialog the dashboard uses.

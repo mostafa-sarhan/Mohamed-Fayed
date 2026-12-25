@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DragHandle } from "../../../components/admin/DragHandle";
-import { useI18n } from "../../../i18n/useI18n";
+import { useI18n } from "../../../i18n/useAdminI18n";
 import { newRowId, SCENE_FILMS, type EditFilm, type HomeSave } from "../site.api";
 import { dropped, moved } from "../useHomeEditor";
 import {

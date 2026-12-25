@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { dropped, moved } from "../src/features/admin/useHomeEditor";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
-import { en } from "../src/i18n/en";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
 import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
@@ -454,7 +454,7 @@ describe("an Arabic box with no Arabic in it", () => {
    * Fayed", so the Arabic home page introduces him in English and nothing in
    * the dashboard says so. A notice and not an error — his content is his.
    */
-  const NOTICE = en.admin.home.noArabicHere;
+  const NOTICE = ADMIN_WORDS.en.home.noArabicHere;
 
   it("says so under the box", async () => {
     serve();
