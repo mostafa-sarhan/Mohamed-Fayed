@@ -13,6 +13,7 @@ export const learn = {
     about: "عن الدرس ده",
     files: "ملفات الدرس",
     previous: "السابق",
+    backToCourse: "ارجع للكورس",
     next: "التالي",
     markFinished: "علّم إنه خلص",
     markUnfinished: "خلص",

@@ -23,6 +23,15 @@ export const learn = {
     about: "About this lesson",
     files: "Lesson files",
     previous: "Previous",
+    /**
+     * Where "next" goes on the last lesson there is.
+     *
+     * It used to go nowhere: a grey box saying "Next" that could not be
+     * pressed, at the exact moment somebody had finished everything
+     * available. The course page is where they belong — it is the one that
+     * says how far through they are and what is left.
+     */
+    backToCourse: "Back to the course",
     next: "Next",
     markFinished: "Mark as finished",
     markUnfinished: "Finished",

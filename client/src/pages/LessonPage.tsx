@@ -223,9 +223,26 @@ export function LessonPage() {
                 : t.learn.lesson.markFinished}
           </button>
 
+          {/*
+           * The last lesson leads somewhere.
+           *
+           * "Next" used to become a grey box that could not be pressed, at
+           * the exact moment a student had finished everything there was —
+           * which is the one place in the course where being told what to do
+           * next matters most. It now goes to the course page, which is what
+           * says how far through he is and what is left.
+           */}
           <Step
-            to={lesson.nextLessonId === null ? null : lessonHref(lang, lesson.nextLessonId)}
-            label={t.learn.lesson.next}
+            to={
+              lesson.nextLessonId === null
+                ? `/${lang}/learn`
+                : lessonHref(lang, lesson.nextLessonId)
+            }
+            label={
+              lesson.nextLessonId === null
+                ? t.learn.lesson.backToCourse
+                : t.learn.lesson.next
+            }
             arrow="forward"
           />
         </div>
