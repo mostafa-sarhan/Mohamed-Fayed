@@ -180,3 +180,54 @@ describe("the social row", () => {
     expect(screen.getByRole("contentinfo")).toBeInTheDocument();
   });
 });
+
+describe("an address that names no account", () => {
+  /*
+   * Four of these are in the live database right now — YouTube, Facebook, X
+   * and LinkedIn as bare roots, all marked visible — saved before the server
+   * learned to refuse them. An icon leading to YouTube's own front page is
+   * worse than no icon: it looks like his channel until somebody presses it.
+   */
+  it("does not draw a bare platform address", async () => {
+    serve([
+      { platform: "YOUTUBE", url: "https://youtube.com", isVisible: true },
+      { platform: "FACEBOOK", url: "https://facebook.com/", isVisible: true },
+      { platform: "X", url: "https://x.com", isVisible: true },
+      { platform: "LINKEDIN", url: "https://linkedin.com", isVisible: true },
+    ]);
+    show();
+
+    await waitFor(() => {
+      expect(screen.getByRole("contentinfo")).toBeInTheDocument();
+    });
+    expect(links()).toEqual([]);
+  });
+
+  it("draws one that does name an account, in each platform's own shape", async () => {
+    // Only the four the footer has icons for; LinkedIn and X are left out
+    // whatever their address, which is the rule above this one.
+    serve([
+      { platform: "INSTAGRAM", url: "https://www.instagram.com/mohamedfayed.one", isVisible: true },
+      { platform: "TIKTOK", url: "https://www.tiktok.com/@mohamedfayed.one", isVisible: true },
+      { platform: "YOUTUBE", url: "https://youtube.com/@mohamedfayed", isVisible: true },
+      { platform: "FACEBOOK", url: "https://facebook.com/profile.php?id=61560", isVisible: true },
+    ]);
+    show();
+
+    await waitFor(() => {
+      expect(links().length).toBe(4);
+    });
+  });
+
+  it("keeps the real one when a bare one sits beside it", async () => {
+    serve([
+      { platform: "YOUTUBE", url: "https://youtube.com", isVisible: true },
+      { platform: "INSTAGRAM", url: "https://www.instagram.com/mohamedfayed.one", isVisible: true },
+    ]);
+    show();
+
+    await waitFor(() => {
+      expect(links()).toEqual(["https://www.instagram.com/mohamedfayed.one"]);
+    });
+  });
+});

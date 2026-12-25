@@ -142,6 +142,19 @@ export function useSocialLinks(): ContactLink[] {
      * promise.
      */
     if (!row.url.toLowerCase().startsWith("https://")) continue;
+
+    /*
+     * And an address that names an account, not a platform.
+     *
+     * A bare https://youtube.com passes the test above and draws a YouTube
+     * circle that leads to YouTube's own front page. The server now refuses
+     * to save one, but four were saved before it did — YouTube, Facebook, X
+     * and LinkedIn are all sitting in the live database as bare roots right
+     * now, all marked visible — so the footer has to decline to draw them
+     * as well. The owner's content is his; this only declines to present it
+     * as a link to him, and the moment he puts a real address in, it draws.
+     */
+    if (!namesAnAccount(row.url)) continue;
     found.set(name, row.url);
   }
 
@@ -207,4 +220,24 @@ export function useContactDetails(): ContactDetails {
     emailHref: mailHref(email),
     address: blankToNull(settings?.address?.[lang]),
   };
+}
+
+/**
+ * Whether a social address points at somebody's account rather than at the
+ * platform's front door.
+ *
+ * The same rule the server applies when saving one, kept in step by hand
+ * because the two sides share no code. One non-empty path segment is all it
+ * asks for, which is the least every platform needs: /mohamedfayed.one,
+ * /@handle, /in/name, /c/channel. An address this cannot parse is left to
+ * the https:// check above to turn away.
+ */
+function namesAnAccount(url: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return true;
+  }
+  return parsed.pathname.split("/").some((part) => part.trim() !== "");
 }
