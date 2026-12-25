@@ -20,6 +20,15 @@ import { prefersReducedMotion } from "../../lib/motion";
  *
  * On a phone it becomes a band across the top, which is where the design puts
  * it — the form has to be the first thing under the thumb.
+ *
+ * **The film is the home page's first showcase reel, and the same file.** It
+ * used to be shipped a second time under its own name in `public/auth/`, byte
+ * for byte the same 2.6 MB, with its poster duplicated beside it. Pointing at
+ * the one copy takes 2.7 MB out of what is deployed and lets a visitor who
+ * sees the home page and then signs in fetch it once rather than twice. The
+ * cost is that these files are now shared: `work-1` is a built-in that ships
+ * with the site, so it is there to be pointed at, but anyone removing it has
+ * this page to think about too.
  */
 export function AuthPanel() {
   const { t } = useI18n();
@@ -28,10 +37,15 @@ export function AuthPanel() {
   return (
     <aside className="relative order-first h-[34svh] min-h-[230px] overflow-clip bg-black text-white nav:order-none nav:sticky nav:top-0 nav:h-dvh nav:min-h-0">
       <img
-        src="/auth/panel.jpg"
+        src="/home/work-1.jpg"
         alt={t.auth.panel.alt}
-        width={1280}
-        height={720}
+        // The real size of the file, which is a tall film: 480x854. It was
+        // declared 1280x720, a landscape shape this picture has never had.
+        // Nothing moved on the page over it — the element is positioned and
+        // sized entirely by CSS — but a wrong intrinsic size is a wrong
+        // answer to anything that later asks for one.
+        width={480}
+        height={854}
         className="absolute inset-0 h-full w-full object-cover object-[50%_74%] nav:object-center"
       />
 
@@ -40,8 +54,8 @@ export function AuthPanel() {
           // Decoration over decoration: the <img> already carries the alt
           // text, and announcing the same picture twice is worse than once.
           aria-hidden="true"
-          src="/auth/panel.mp4"
-          poster="/auth/panel.jpg"
+          src="/home/work-1.mp4"
+          poster="/home/work-1.jpg"
           muted
           loop
           playsInline
