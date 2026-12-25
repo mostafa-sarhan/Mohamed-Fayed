@@ -51,6 +51,16 @@ export const join = {
     payCard: (amount: string) => `Pay ${amount}`,
     payInstapay: "Continue with InstaPay",
     cardHint: "You pay on the secure payment page. We never keep your card details.",
+    /**
+     * Why the card is not among the ways to pay on this particular bill.
+     *
+     * Said plainly and without blame: the coupon is doing its job, the
+     * amount is simply under what a card can be charged. Shown only when
+     * the card is otherwise on offer, so it never explains the absence of
+     * something that was never there.
+     */
+    cardTooSmall: (least: string) =>
+      `Card payment needs at least ${least}. Your coupon brings this below that, so pay by InstaPay instead.`,
     instapayHint: "You transfer from the InstaPay app, then send a picture on WhatsApp.",
     /** This press bought nothing: the figure moved since the page was opened. */
     waitingPayment:

@@ -49,6 +49,8 @@ export const NO_COUPON: Quote = {
   couponApplied: false,
   couponCode: null,
   pounds: 4000,
+  cardPayable: true,
+  cardMinimumCents: 5_000,
 };
 
 /** FAYED10 taken: EGP 3,600. */
@@ -59,6 +61,26 @@ export const WITH_COUPON: Quote = {
   couponApplied: true,
   couponCode: "FAYED10",
   pounds: 3600,
+  cardPayable: true,
+  cardMinimumCents: 5_000,
+};
+
+/**
+ * A code that takes the bill under what a card can be charged: EGP 40,
+ * against XPay's floor of EGP 50.
+ *
+ * The server decides this, not the page, so the fixture carries the server's
+ * verdict rather than the page working it out from the figures.
+ */
+export const BELOW_CARD_MINIMUM: Quote = {
+  listPriceCents: 400_000,
+  discountCents: 396_000,
+  payCents: 4_000,
+  couponApplied: true,
+  couponCode: "NEARLYFREE",
+  pounds: 40,
+  cardPayable: false,
+  cardMinimumCents: 5_000,
 };
 
 /**

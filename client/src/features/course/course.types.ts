@@ -51,4 +51,15 @@ export type Quote = {
   couponApplied: boolean;
   couponCode: string | null;
   pounds: number;
+  /**
+   * Whether a card can be charged this amount at all.
+   *
+   * XPay refuses anything under EGP 50, and a coupon can easily take the
+   * price under it. The server owns the figure and sends its verdict with
+   * every quote, so the page never holds a second copy of the limit and the
+   * two cannot drift apart. InstaPay has no such floor.
+   */
+  cardPayable: boolean;
+  /** The least a card can be charged, in piastres, for the sentence that says so. */
+  cardMinimumCents: number;
 };

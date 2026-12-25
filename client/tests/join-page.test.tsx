@@ -10,7 +10,7 @@ import { en } from "../src/i18n/en";
 import type { Lang } from "../src/i18n/lang";
 import { resetRefreshState } from "../src/lib/api";
 import { JoinPage } from "../src/pages/JoinPage";
-import { NO_COUPON, REFUSED, SETTINGS, WITH_COUPON } from "./helpers/course";
+import { BELOW_CARD_MINIMUM, NO_COUPON, REFUSED, SETTINGS, WITH_COUPON } from "./helpers/course";
 import { WithLanguage } from "./helpers/i18n";
 import { isOfferRequest, LAUNCH_OFFER, offerResponse } from "./helpers/offer";
 
@@ -514,5 +514,78 @@ describe("in Arabic", () => {
     expect(await screen.findByRole("button", { name: "ادفع 4,000 جنيه" })).toBeVisible();
     expect(screen.getByRole("heading", { level: 1, name: ar.join.heading })).toBeVisible();
     expect(screen.getByRole("radio", { name: /كارت بنكي/ })).toBeChecked();
+  });
+});
+
+describe("a bill too small for a card", () => {
+  /*
+   * XPay refuses anything under EGP 50, and a coupon can easily take the
+   * price under it. The buyer used to be offered the card anyway and told
+   * only "it did not go through", with nothing to say that the amount rather
+   * than the card was the problem.
+   *
+   * The server decides this and sends its verdict with the quote, so these
+   * tests feed the verdict rather than a price for the page to judge.
+   */
+  const applyCode = async (user: ReturnType<typeof userEvent.setup>, code: string) => {
+    await user.click(screen.getByText(en.join.card.codeQuestion));
+    await user.type(screen.getByLabelText(en.join.card.codeLabel), code);
+    await user.click(screen.getByRole("button", { name: en.join.card.apply }));
+  };
+
+  it("stops offering the card, and says why", async () => {
+    mockApi({ quotes: [NO_COUPON, BELOW_CARD_MINIMUM] });
+    show();
+    const user = userEvent.setup();
+    await payButton();
+    await applyCode(user, "NEARLYFREE");
+
+    await waitFor(() => {
+      expect(screen.getByText(en.join.pay.cardTooSmall("EGP 50"))).toBeVisible();
+    });
+    expect(screen.queryByRole("radio", { name: new RegExp(en.join.pay.card.name) })).toBeNull();
+  });
+
+  it("leaves InstaPay, which has no such floor", async () => {
+    mockApi({ quotes: [NO_COUPON, BELOW_CARD_MINIMUM] });
+    show();
+    const user = userEvent.setup();
+    await payButton();
+    await applyCode(user, "NEARLYFREE");
+
+    // There is still a way to pay, which is the whole reason the card can be
+    // withdrawn rather than left to fail at XPay. The button stops saying
+    // "Pay EGP ..." at the same moment, so it is found by its new name.
+    expect(
+      await screen.findByRole("button", { name: en.join.pay.payInstapay }),
+    ).toBeVisible();
+  });
+
+  it("says it in Arabic too", async () => {
+    mockApi({ quotes: [NO_COUPON, BELOW_CARD_MINIMUM] });
+    show("ar");
+    const user = userEvent.setup();
+    // `payButton` reads the English label, so wait on the Arabic page's own.
+    await screen.findByText(ar.join.card.codeQuestion);
+    await user.click(screen.getByText(ar.join.card.codeQuestion));
+    await user.type(screen.getByLabelText(ar.join.card.codeLabel), "NEARLYFREE");
+    await user.click(screen.getByRole("button", { name: ar.join.card.apply }));
+
+    await waitFor(() => {
+      // Arabic keeps Latin digits on this site (ar-EG-u-nu-latn), so the
+      // figure reads "50 جنيه" and not "٥٠ جنيه".
+      expect(screen.getByText(ar.join.pay.cardTooSmall("50 جنيه"))).toBeVisible();
+    });
+  });
+
+  it("keeps the card when the bill is big enough", async () => {
+    mockApi({ quotes: [NO_COUPON, WITH_COUPON] });
+    show();
+    const user = userEvent.setup();
+    await payButton();
+    await applyCode(user, "FAYED10");
+
+    expect(await payButton()).toHaveAccessibleName("Pay EGP 3,600");
+    expect(screen.queryByText(/Card payment needs at least/)).toBeNull();
   });
 });

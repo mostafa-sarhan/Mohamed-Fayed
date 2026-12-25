@@ -56,7 +56,21 @@ export function JoinPage() {
   const coupon = useCoupon(chosen);
   const offer = useOffer();
   const selling = useSelling(coupon.state === "trouble" && coupon.quote === null);
-  const { settings, ways } = selling;
+  const { settings, ways: onOffer } = selling;
+
+  /*
+   * A card cannot be charged under EGP 50, and a coupon can easily take the
+   * price under it. XPay refuses such a charge outright, and all a buyer used
+   * to see was "it did not go through" — with no way to tell that the amount,
+   * not the card, was the problem.
+   *
+   * The verdict is the server's, sent with every quote, so the limit lives in
+   * one named place and the page holds no second copy of it. InstaPay has no
+   * floor, so it stays: there is still a way to pay, which is why the card
+   * can be withdrawn rather than left to fail.
+   */
+  const cardTooSmall = coupon.quote !== null && !coupon.quote.cardPayable;
+  const ways = cardTooSmall ? onOffer.filter((way) => way !== "card") : onOffer;
 
   // With one way to pay there is nothing to choose, so it is simply the way.
   const method = chosen !== null && ways.includes(chosen) ? chosen : (ways[0] ?? null);
@@ -196,6 +210,11 @@ export function JoinPage() {
                   ? t.join.pay.waitingPayment
                   : t.join.pay.trouble}
           </p>
+          {cardTooSmall && onOffer.includes("card") ? (
+            <p className="jn-small">
+              {t.join.pay.cardTooSmall(money(coupon.quote?.cardMinimumCents ?? 0))}
+            </p>
+          ) : null}
           <p className="jn-small">
             {method === "card" ? t.join.pay.cardHint : t.join.pay.instapayHint}
           </p>
