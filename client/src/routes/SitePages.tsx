@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentType } from "react";
 import { Route, Routes } from "react-router-dom";
 import { AuthLayout } from "../components/layout/AuthLayout";
 import { SiteLayout } from "../components/layout/SiteLayout";
@@ -5,26 +6,56 @@ import { IS_DEV } from "../config/env";
 import { RedirectIfAuthenticated } from "../features/auth/RedirectIfAuthenticated";
 import { RequireAuth } from "../features/auth/RequireAuth";
 import { ComingSoon } from "../pages/ComingSoon";
-import { ContentPage } from "../pages/ContentPage";
-import { PaymentPage } from "../pages/PaymentPage";
-import { ConfirmEmailPage } from "../pages/ConfirmEmailPage";
-import { DeviceLimitPage } from "../pages/DeviceLimitPage";
-import { ForgotPasswordPage } from "../pages/ForgotPasswordPage";
 import { HomePage } from "../pages/HomePage";
-import { JoinPage } from "../pages/JoinPage";
-import { LearnPage } from "../pages/LearnPage";
-import { NotFoundPage } from "../pages/NotFoundPage";
-import { LessonPage } from "../pages/LessonPage";
-import { PrivacyPage } from "../pages/PrivacyPage";
-import { RefundPage } from "../pages/RefundPage";
-import { ResetPasswordPage } from "../pages/ResetPasswordPage";
-import { SignInPage } from "../pages/SignInPage";
-import { SignUpPage } from "../pages/SignUpPage";
-import { TermsPage } from "../pages/TermsPage";
-import { VerifyEmailPage } from "../pages/VerifyEmailPage";
 import { PAGES, RETIRED_KEYS, RETIRED_PAGES } from "./paths";
 import { RetiredPage } from "./redirects";
 
+
+/**
+ * Every page but the home page, each in a chunk of its own.
+ *
+ * A visitor arrives at the home page. Before this, that one visit also
+ * fetched the lesson player, the three policies and all of their text, the
+ * six account pages and the payment screen — every page on the site, in both
+ * languages, before the first one could be drawn.
+ *
+ * The home page itself stays in the first chunk, because splitting the page
+ * somebody is already waiting for only adds a round trip to it. Everything
+ * else is fetched when it is routed to, and Vite writes a modulepreload for
+ * each one, so the chunk is usually already in flight by the time the route
+ * matches.
+ *
+ * `fallback={null}` rather than a spinner, for the same reason the dashboard
+ * gives: these chunks are small and local, and something that appears for one
+ * frame and leaves is worse than a blank moment. The Suspense sits inside the
+ * layout, so the header, the footer and the chrome stay on screen and only
+ * the page area waits.
+ */
+function page(load: () => Promise<{ default: ComponentType }>) {
+  const Loaded = lazy(load);
+  return (
+    <Suspense fallback={null}>
+      <Loaded />
+    </Suspense>
+  );
+}
+
+const ContentPage = () => page(() => import("../pages/ContentPage").then((m) => ({ default: m.ContentPage })));
+const PaymentPage = () => page(() => import("../pages/PaymentPage").then((m) => ({ default: m.PaymentPage })));
+const ConfirmEmailPage = () => page(() => import("../pages/ConfirmEmailPage").then((m) => ({ default: m.ConfirmEmailPage })));
+const DeviceLimitPage = () => page(() => import("../pages/DeviceLimitPage").then((m) => ({ default: m.DeviceLimitPage })));
+const ForgotPasswordPage = () => page(() => import("../pages/ForgotPasswordPage").then((m) => ({ default: m.ForgotPasswordPage })));
+const JoinPage = () => page(() => import("../pages/JoinPage").then((m) => ({ default: m.JoinPage })));
+const LearnPage = () => page(() => import("../pages/LearnPage").then((m) => ({ default: m.LearnPage })));
+const NotFoundPage = () => page(() => import("../pages/NotFoundPage").then((m) => ({ default: m.NotFoundPage })));
+const LessonPage = () => page(() => import("../pages/LessonPage").then((m) => ({ default: m.LessonPage })));
+const PrivacyPage = () => page(() => import("../pages/PrivacyPage").then((m) => ({ default: m.PrivacyPage })));
+const RefundPage = () => page(() => import("../pages/RefundPage").then((m) => ({ default: m.RefundPage })));
+const ResetPasswordPage = () => page(() => import("../pages/ResetPasswordPage").then((m) => ({ default: m.ResetPasswordPage })));
+const SignInPage = () => page(() => import("../pages/SignInPage").then((m) => ({ default: m.SignInPage })));
+const SignUpPage = () => page(() => import("../pages/SignUpPage").then((m) => ({ default: m.SignUpPage })));
+const TermsPage = () => page(() => import("../pages/TermsPage").then((m) => ({ default: m.TermsPage })));
+const VerifyEmailPage = () => page(() => import("../pages/VerifyEmailPage").then((m) => ({ default: m.VerifyEmailPage })));
 /**
  * Every public and student page, inside whichever language is in the address.
  *
@@ -83,7 +114,7 @@ export function SitePages({ open }: { open: boolean }) {
          * A student who already has the course is sent on to his lesson by
          * the page itself.
          */}
-        <Route path={PAGES.join} element={<JoinPage />} />
+        <Route path={PAGES.join} element={JoinPage()} />
 
         {/**
          * The full content, behind no guard either, and for the same reason:
@@ -91,7 +122,7 @@ export function SitePages({ open }: { open: boolean }) {
          * padlocks on it are a picture. What keeps a lesson shut is the
          * server, which this page asks for the free films and no others.
          */}
-        <Route path={PAGES.content} element={<ContentPage />} />
+        <Route path={PAGES.content} element={ContentPage()} />
 
         {/*
          * The session id is a parameter, so this is one route rather than an
@@ -99,16 +130,16 @@ export function SitePages({ open }: { open: boolean }) {
          * site's header and footer: somebody whose payment failed needs a way
          * out of this page, and the footer is it.
          */}
-        <Route path={`${PAGES.payment}/:sessionId`} element={<PaymentPage />} />
+        <Route path={`${PAGES.payment}/:sessionId`} element={PaymentPage()} />
 
         {/*
          * The three policies: public, no guard, and inside the ordinary site
          * chrome. Nothing on them is about an account, and somebody deciding
          * whether to buy has to be able to read them without one.
          */}
-        <Route path={PAGES.refund} element={<RefundPage />} />
-        <Route path={PAGES.terms} element={<TermsPage />} />
-        <Route path={PAGES.privacy} element={<PrivacyPage />} />
+        <Route path={PAGES.refund} element={RefundPage()} />
+        <Route path={PAGES.terms} element={TermsPage()} />
+        <Route path={PAGES.privacy} element={PrivacyPage()} />
       </Route>
 
       {/**
@@ -122,8 +153,8 @@ export function SitePages({ open }: { open: boolean }) {
        * and the page says so kindly rather than showing an empty course.
        */}
       <Route element={<RequireAuth />}>
-        <Route path={PAGES.learn} element={<LearnPage />} />
-        <Route path={`${PAGES.learn}/:lessonId`} element={<LessonPage />} />
+        <Route path={PAGES.learn} element={LearnPage()} />
+        <Route path={`${PAGES.learn}/:lessonId`} element={LessonPage()} />
 
       </Route>
 
@@ -146,8 +177,8 @@ export function SitePages({ open }: { open: boolean }) {
           form would, instead of the chrome flashing in after it. */}
       <Route element={<AuthLayout />}>
         <Route element={<RedirectIfAuthenticated />}>
-          <Route path={PAGES.login} element={<SignInPage />} />
-          <Route path={PAGES.register} element={<SignUpPage />} />
+          <Route path={PAGES.login} element={SignInPage()} />
+          <Route path={PAGES.register} element={SignUpPage()} />
         </Route>
 
         {/**
@@ -161,7 +192,7 @@ export function SitePages({ open }: { open: boolean }) {
          * account page was removed. Neither, and the page sends you to sign
          * in, which is what the guard here used to do for one of the two.
          */}
-        <Route path={PAGES.devices} element={<DeviceLimitPage />} />
+        <Route path={PAGES.devices} element={DeviceLimitPage()} />
 
         <Route element={<RequireAuth />}>
           {/**
@@ -173,7 +204,7 @@ export function SitePages({ open }: { open: boolean }) {
            * It sends away anybody whose address is already confirmed, which
            * is what carries them on when the link is pressed in this tab.
            */}
-          <Route path={PAGES.confirmEmail} element={<ConfirmEmailPage />} />
+          <Route path={PAGES.confirmEmail} element={ConfirmEmailPage()} />
         </Route>
 
         {/**
@@ -186,9 +217,9 @@ export function SitePages({ open }: { open: boolean }) {
          * signed in, straight after signing up. Bouncing either of them to the
          * home page would make a link in their inbox do nothing.
          */}
-        <Route path={PAGES.forgotPassword} element={<ForgotPasswordPage />} />
-        <Route path={PAGES.resetPassword} element={<ResetPasswordPage />} />
-        <Route path={PAGES.verifyEmail} element={<VerifyEmailPage />} />
+        <Route path={PAGES.forgotPassword} element={ForgotPasswordPage()} />
+        <Route path={PAGES.resetPassword} element={ResetPasswordPage()} />
+        <Route path={PAGES.verifyEmail} element={VerifyEmailPage()} />
       </Route>
 
       {/* A way to look at the holding page without touching .env. IS_DEV
@@ -209,7 +240,7 @@ export function SitePages({ open }: { open: boolean }) {
        * a route that exists is matched by the router before this one, and a
        * page still loading its own data is already mounted by then.
        */}
-      <Route path="*" element={<NotFoundPage />} />
+      <Route path="*" element={NotFoundPage()} />
     </Routes>
   );
 }
