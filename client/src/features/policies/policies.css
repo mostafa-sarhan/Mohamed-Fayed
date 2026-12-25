@@ -29,6 +29,13 @@
   transition: background-color 0.4s;
 }
 
+/* The page's near-black focus ring lands on this green and comes out at
+   2.46:1, under the 3:1 a ring has to meet; white on it is 7.69:1. That is
+   the three policy tabs, which are the only way to move between these pages
+   by keyboard. `.pl-calc` further down already carries the same line — this
+   block, which is above it and reached first, did not. */
+.pl-head :focus-visible { outline-color: #fff; }
+
 /* The three tabs. On a phone they scroll sideways, with no scrollbar drawn
    and the current one brought into view — see PolicyTabs. */
 .pl-tabs {

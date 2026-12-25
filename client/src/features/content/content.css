@@ -147,6 +147,13 @@
 .co-soon { background: var(--surface); }
 :is(.co-join-box, .co-soon) h2 { font-size: clamp(26px, 2.8vw, 44px); line-height: 1.25; }
 :is(.co-join-box, .co-soon) p { margin-top: 8px; opacity: 0.86; }
+/* The page's focus ring is near-black, which is right on the page and wrong
+   here: inside this green box the ring lands on the green and comes out at
+   2.46:1, under the 3:1 a ring has to meet. White on the green is 7.69:1.
+   The same line the other coloured panels already carry — .jn-card, .hm-play,
+   .pl-calc — and this box was the one that was missed. */
+.co-join-box :focus-visible { outline-color: #fff; }
+
 .co-join-box .cp-join { background: var(--on-accent); color: #11110f; }
 .co-join-box .cp-join:hover { background: #fff; }
 .co-join-box .cp-join i { background: #006039; color: #f3f1eb; }
