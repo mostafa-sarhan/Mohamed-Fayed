@@ -578,6 +578,26 @@ describe("a bill too small for a card", () => {
     });
   });
 
+  it("keeps the card, and changes its advice, when there is no other way", async () => {
+    // InstaPay off, so withdrawing the card would leave the page nothing to
+    // offer and no room to say why — the buyer would be told enrolment was
+    // being set up, which is not what happened.
+    mockApi({
+      quotes: [NO_COUPON, BELOW_CARD_MINIMUM],
+      settings: { ...BOTH, isInstapayOn: false, instapayHandle: null },
+    });
+    show();
+    const user = userEvent.setup();
+    await payButton();
+    await applyCode(user, "NEARLYFREE");
+
+    await waitFor(() => {
+      expect(screen.getByText(en.join.pay.cardTooSmallNoOtherWay("EGP 50"))).toBeVisible();
+    });
+    // It does not point at InstaPay, which is not there to point at.
+    expect(screen.queryByText(/pay by InstaPay instead/)).toBeNull();
+  });
+
   it("keeps the card when the bill is big enough", async () => {
     mockApi({ quotes: [NO_COUPON, WITH_COUPON] });
     show();

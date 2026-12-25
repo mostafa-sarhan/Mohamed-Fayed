@@ -69,8 +69,18 @@ export function JoinPage() {
    * floor, so it stays: there is still a way to pay, which is why the card
    * can be withdrawn rather than left to fail.
    */
-  const cardTooSmall = coupon.quote !== null && !coupon.quote.cardPayable;
-  const ways = cardTooSmall ? onOffer.filter((way) => way !== "card") : onOffer;
+  const belowCardMinimum = coupon.quote !== null && !coupon.quote.cardPayable;
+  const otherWays = onOffer.filter((way) => way !== "card");
+  /*
+   * The card only goes if something is left to pay with. Where it is the
+   * only way the owner has switched on, taking it away would leave the page
+   * with nothing to offer and no room to explain itself — the buyer would be
+   * told enrolment was being set up, which is not what happened. In that one
+   * case the card stays and the sentence below still says what the limit is,
+   * so the reason is on the page either way.
+   */
+  const cardTooSmall = belowCardMinimum && otherWays.length > 0;
+  const ways = cardTooSmall ? otherWays : onOffer;
 
   // With one way to pay there is nothing to choose, so it is simply the way.
   const method = chosen !== null && ways.includes(chosen) ? chosen : (ways[0] ?? null);
@@ -210,9 +220,11 @@ export function JoinPage() {
                   ? t.join.pay.waitingPayment
                   : t.join.pay.trouble}
           </p>
-          {cardTooSmall && onOffer.includes("card") ? (
+          {belowCardMinimum && onOffer.includes("card") ? (
             <p className="jn-small">
-              {t.join.pay.cardTooSmall(money(coupon.quote?.cardMinimumCents ?? 0))}
+              {(cardTooSmall ? t.join.pay.cardTooSmall : t.join.pay.cardTooSmallNoOtherWay)(
+                money(coupon.quote?.cardMinimumCents ?? 0),
+              )}
             </p>
           ) : null}
           <p className="jn-small">

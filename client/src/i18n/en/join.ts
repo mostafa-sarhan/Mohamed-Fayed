@@ -61,6 +61,13 @@ export const join = {
      */
     cardTooSmall: (least: string) =>
       `Card payment needs at least ${least}. Your coupon brings this below that, so pay by InstaPay instead.`,
+    /**
+     * The same limit, where the card is the only way the owner has switched
+     * on. Pointing at InstaPay would be pointing at nothing, so it says the
+     * two things that are actually open to the buyer.
+     */
+    cardTooSmallNoOtherWay: (least: string) =>
+      `Card payment needs at least ${least}, and your coupon brings this below that. Remove the code, or write to us and we will find another way.`,
     instapayHint: "You transfer from the InstaPay app, then send a picture on WhatsApp.",
     /** This press bought nothing: the figure moved since the page was opened. */
     waitingPayment:
