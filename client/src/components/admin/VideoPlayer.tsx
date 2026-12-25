@@ -48,7 +48,7 @@ export function VideoPlayer({ src, poster, label }: Props) {
     const play = async () => {
       setState("loading");
       try {
-        const { default: Hls } = await import("hls.js");
+        const { default: Hls } = await import("hls.js/light");
         if (cancelled) return;
 
         /*

@@ -1,9 +1,17 @@
 /**
  * Attaching an encrypted HLS stream to a `<video>`, in its own chunk.
  *
- * hls.js is about 400 KB. Nobody visiting the home page should pay for it, so
- * it is reached through a dynamic `import()` — Vite then puts it in a chunk
- * of its own, fetched the first time a lesson page opens and never before.
+ * hls.js is large. Nobody visiting the home page should pay for it, so it is
+ * reached through a dynamic `import()` — Vite then puts it in a chunk of its
+ * own, fetched the first time a lesson page opens and never before.
+ *
+ * The **light** build, which is 366 KB against the full 584 KB. What it
+ * leaves out is alternate audio, subtitles, EME, CMCD, interstitials,
+ * I-frame trick-play and HEVC/AC-3 in MPEG-2 TS — and this site uses none of
+ * them: the encoder writes H.264 and AAC and nothing else, there is no
+ * `<track>` anywhere and no second audio track, and the encryption here is
+ * AES-128 clear-key, which hls.js decrypts itself. EME is for Widevine and
+ * FairPlay, which are a different thing and not what this is.
  *
  * Which engine plays it is decided by `Hls.isSupported()` — that is, by
  * whether this browser has Media Source Extensions — and **not** by asking
@@ -102,7 +110,7 @@ export function useHls({ video, src, startAt, attempt }: Options): Film {
     };
 
     void (async () => {
-      const { default: Hls } = await import("hls.js");
+      const { default: Hls } = await import("hls.js/light");
       if (dead) return;
 
       if (!Hls.isSupported()) {
