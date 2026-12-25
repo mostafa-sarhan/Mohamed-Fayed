@@ -510,3 +510,71 @@ describe("what the page asks for", () => {
     expect(sent.some((entry) => entry.url.endsWith("/key"))).toBe(false);
   });
 });
+
+describe("the way out of a lesson", () => {
+  /*
+   * A student inside a lesson had no way out at all: the course's own chrome
+   * carried no site name, no link home and no link to what the course
+   * contains. The only ways back were the browser's own button and one row
+   * folded inside the account menu.
+   */
+  it("carries the site's name, at the start, going home", async () => {
+    renderCourse("/en/learn/l2");
+    await screen.findByRole("heading", { name: "Learning approach", level: 1 });
+
+    const home = screen.getByRole("link", { name: "Mohamed Fayed" });
+    expect(home).toHaveAttribute("href", "/en");
+  });
+
+  it("carries it on the course page too, not only inside a lesson", async () => {
+    renderCourse("/en/learn");
+    await screen.findByRole("heading", { level: 1 });
+
+    expect(screen.getByRole("link", { name: "Mohamed Fayed" })).toHaveAttribute("href", "/en");
+  });
+
+  it("links back to what the course contains", async () => {
+    renderCourse("/en/learn/l2");
+    await screen.findByRole("heading", { name: "Learning approach", level: 1 });
+
+    const [content] = screen.getAllByRole("link", { name: /see the full content/i });
+    expect(content).toHaveAttribute("href", "/en/content");
+  });
+
+  it("offers both on a phone, where the lesson list is folded away", async () => {
+    // The sidebar is hidden below the `nav` breakpoint, so a way out that
+    // lives only in the sidebar is not a way out on a phone. The name is in
+    // the bar either way; the content link is also inside the sheet, which is
+    // what the list button opens.
+    const user = userEvent.setup();
+    renderCourse("/en/learn/l2");
+    await screen.findByRole("heading", { name: "Learning approach", level: 1 });
+
+    expect(screen.getByRole("link", { name: "Mohamed Fayed" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /course content/i }));
+    const inSheet = screen.getAllByRole("link", { name: /see the full content/i });
+    expect(inSheet.length).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("the end of the last lesson", () => {
+  it("leads to the course instead of going dead", async () => {
+    // l3 is the last lesson in the outline, so the server sends no next id.
+    mockServer({ lesson: { ...LESSON, id: "l3", title: "LLMs", nextLessonId: null } });
+    renderCourse("/en/learn/l3");
+    await screen.findByRole("heading", { name: "LLMs", level: 1 });
+
+    const onward = screen.getByRole("link", { name: /back to the course/i });
+    expect(onward).toHaveAttribute("href", "/en/learn");
+    // And there is no dead "Next" left beside it.
+    expect(screen.queryByText("Next")).not.toBeInTheDocument();
+  });
+
+  it("still goes to the next lesson when there is one", async () => {
+    renderCourse("/en/learn/l2");
+    await screen.findByRole("heading", { name: "Learning approach", level: 1 });
+
+    expect(screen.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/en/learn/l3");
+  });
+});

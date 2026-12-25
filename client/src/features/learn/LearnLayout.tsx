@@ -1,5 +1,5 @@
 import { useCallback, useId, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AccountMenu } from "../../components/layout/AccountMenu";
 import { ChevronIcon, PersonIcon } from "../../components/layout/nav-icons";
 import { useDismissable } from "../../components/layout/use-dismissable";
@@ -64,7 +64,24 @@ export function LearnLayout({ outline, currentId, hrefFor, children }: Props) {
   return (
     <div className="min-h-svh bg-bg text-fg">
       <header className="sticky top-0 z-30 border-b border-line bg-bg">
-        <div className="flex h-[68px] items-center gap-4 px-4 nav:px-6">
+        <div className="flex h-[68px] items-center gap-3 px-4 nav:gap-4 nav:px-6">
+          {/*
+           * The site's name, at the start, going home — as on every other
+           * page of the site.
+           *
+           * Without it a student inside a lesson had no way out at all: no
+           * name, no link, no back, only the browser's own button or a row
+           * tucked inside the account menu. It is the same name, the same
+           * weight and the same place it has in the site's own navbar, so
+           * there is nothing new to learn and no new box on the page.
+           */}
+          <Link
+            to={to("home")}
+            className="shrink-0 whitespace-nowrap text-[17px] font-semibold tracking-[-0.02em] hover:text-green-text rtl:tracking-normal"
+          >
+            {t.common.brand}
+          </Link>
+
           {/* The list is a sheet on a phone and a column on a wide screen. */}
           <button
             type="button"
@@ -127,7 +144,10 @@ export function LearnLayout({ outline, currentId, hrefFor, children }: Props) {
       <div className="nav:grid nav:grid-cols-[360px_minmax(0,1fr)]">
         <aside className="hidden border-e border-line nav:block">
           <div className="sticky top-[68px] max-h-[calc(100svh-68px)] overflow-y-auto">
-            <p className="px-5 py-5 text-[17px] font-bold leading-[1.3]">{outline.course.title}</p>
+            <div className="px-5 py-5">
+              <p className="text-[17px] font-bold leading-[1.3]">{outline.course.title}</p>
+              <BackToContents />
+            </div>
             <Contents outline={outline} currentId={currentId} hrefFor={hrefFor} />
           </div>
         </aside>
@@ -146,7 +166,10 @@ export function LearnLayout({ outline, currentId, hrefFor, children }: Props) {
           />
           <div className="absolute inset-y-0 w-[88vw] max-w-[360px] overflow-y-auto bg-bg ltr:left-0 rtl:right-0">
             <div className="flex items-center justify-between px-5 py-4">
-              <p className="text-[16px] font-bold">{outline.course.title}</p>
+              <div className="min-w-0">
+                <p className="text-[16px] font-bold">{outline.course.title}</p>
+                <BackToContents />
+              </div>
               <button
                 type="button"
                 onClick={() => setSheetOpen(false)}
@@ -168,5 +191,44 @@ export function LearnLayout({ outline, currentId, hrefFor, children }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The way back out to what the course contains.
+ *
+ * `/ar/content` is the page that lists every module and lesson, free ones
+ * included, and it is where a student who wants to see the shape of the whole
+ * course belongs — the list beside the lesson shows only what he can open.
+ * The wording is the one the home page already uses for this same link, so
+ * there is no second name for one destination.
+ *
+ * Quiet by design: a line of text under the course's name, not a button. It
+ * is in the sheet as well as the sidebar, because on a phone the sidebar is
+ * folded away and a way out that is only on a wide screen is not a way out.
+ */
+function BackToContents() {
+  const { t } = useI18n();
+  const { to } = useLinks();
+
+  return (
+    <Link
+      to={to("content")}
+      className="mt-1.5 inline-flex items-center gap-1.5 text-[14px] text-muted hover:text-green-text"
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 20 20"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        className="shrink-0 rtl:-scale-x-100"
+      >
+        <path d="M12 4 L6 10 L12 16" />
+      </svg>
+      {t.nav.curriculum.seeContent}
+    </Link>
   );
 }
