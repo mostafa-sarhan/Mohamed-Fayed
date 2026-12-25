@@ -81,7 +81,9 @@ function Drawer({
 
   const minutes = module.seconds === null ? null : Math.max(1, Math.round(module.seconds / 60));
   const facts = [
-    ...(count === 0 ? [] : [t.content.lessons(count, formatNumber(count, locale))]),
+    // Nothing to open yet, and the module is on this page while it is off a
+    // student's own list: say which it is rather than show a bare name.
+    ...(count === 0 ? [t.content.beingPrepared] : [t.content.lessons(count, formatNumber(count, locale))]),
     ...(minutes === null ? [] : [t.content.minutes(minutes, formatNumber(minutes, locale))]),
   ].join(t.content.comma);
 

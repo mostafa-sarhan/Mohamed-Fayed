@@ -56,6 +56,7 @@ export const content = {
   lessons: (count: number, formatted: string) => counted(count, formatted, LESSON),
   freeLessons: (count: number, formatted: string) => counted(count, formatted, FREE_LESSON),
   comma: "، ",
+  beingPrepared: "لسه بيتجهّز",
 
   hoursAndMinutes: (hours: number, hoursText: string, minutes: number, minutesText: string) =>
     `${counted(hours, hoursText, HOUR)} و${counted(minutes, minutesText, MINUTE)}`,

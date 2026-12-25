@@ -58,6 +58,15 @@ export const content = {
     `${formatted} free ${count === 1 ? "lesson" : "lessons"}`,
   /** Between the two facts on that line. */
   comma: ", ",
+  /**
+   * A module that has a name but nothing a student can open yet.
+   *
+   * The public lists keep such a module, on purpose — it shows the shape of
+   * the course — but a student's own list drops it, so what the home page
+   * promises and what a paying student finds were two different lists with
+   * nothing to explain the gap. This is the explanation.
+   */
+  beingPrepared: "Still being prepared",
 
   /** "6 hours 44 minutes", and "44 minutes" for a course under an hour. */
   hoursAndMinutes: (

@@ -453,3 +453,55 @@ describe("in Arabic", () => {
     }
   });
 });
+
+describe("a module with nothing in it yet", () => {
+  /*
+   * The live course has one of these: `after introduction`, with no lesson a
+   * student can open. The public outline keeps it on purpose — it shows the
+   * shape of the course — while a student's own outline drops it, so the
+   * page was promising a module that a paying student would never find, and
+   * saying nothing about it. It now says what it is.
+   */
+  const WITH_EMPTY = {
+    ...OUTLINE,
+    modules: [
+      ...OUTLINE.modules,
+      { id: "m3", title: "after introduction", description: null, lessons: [] },
+    ],
+  };
+
+  it("says it is still being prepared, in English", async () => {
+    mockApi({ outline: WITH_EMPTY });
+    show("en");
+
+    const row = await screen.findByText("after introduction");
+    expect(within(row.closest("li")!).getByText(en.content.beingPrepared)).toBeInTheDocument();
+  });
+
+  it("says it in Arabic too", async () => {
+    mockApi({ outline: WITH_EMPTY });
+    show("ar");
+
+    const row = await screen.findByText("after introduction");
+    expect(within(row.closest("li")!).getByText(ar.content.beingPrepared)).toBeInTheDocument();
+  });
+
+  it("does not claim a lesson count for it", async () => {
+    mockApi({ outline: WITH_EMPTY });
+    show("en");
+
+    const row = await screen.findByText("after introduction");
+    const bar = within(row.closest("li")!);
+    expect(bar.queryByText(/0 lessons/)).not.toBeInTheDocument();
+  });
+
+  it("leaves a module that does have lessons alone", async () => {
+    mockApi({ outline: WITH_EMPTY });
+    show("en");
+
+    const row = await screen.findByText("Introduction");
+    const bar = within(row.closest("li")!);
+    expect(bar.getByText(/3 lessons/)).toBeInTheDocument();
+    expect(bar.queryByText(en.content.beingPrepared)).not.toBeInTheDocument();
+  });
+});

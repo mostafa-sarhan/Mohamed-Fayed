@@ -206,7 +206,15 @@ function Details({ module }: { module: WayModule }) {
   return (
     <>
       {module.summary === null ? null : <p dir="auto">{module.summary}</p>}
-      {lessons.length === 0 ? null : (
+      {/*
+       * A module with nothing in it yet says so.
+       *
+       * The public list keeps such a module and a student's own list drops
+       * it, so the home page was promising a module that a paying student
+       * never found, with nothing on the page to account for it. Saying it
+       * is being prepared makes the two lists tell the same story.
+       */}
+      {lessons.length === 0 ? <small>{t.content.beingPrepared}</small> : (
         <>
           <ul>
             {lessons.slice(0, NAMES).map((lesson) => (
