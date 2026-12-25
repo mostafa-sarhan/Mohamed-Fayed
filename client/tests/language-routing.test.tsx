@@ -400,3 +400,30 @@ describe("the dashboard's addresses", () => {
     }
   });
 });
+
+describe("what the router says in the console", () => {
+  /*
+   * A language's own address used to make React Router warn.
+   *
+   * `/ar` is matched by an index route, because a splat child does not match
+   * the empty remainder that address leaves. An index route's path has no
+   * trailing `*`, so a nested route table inside one drew
+   * "You rendered descendant <Routes> … but the parent route path has no
+   * trailing '*'" on every single visit to the home page. The sibling splat
+   * is what actually catches the deeper addresses, so the warning was wrong
+   * about this table — and a console with a warning in it is a console
+   * nobody reads.
+   */
+  for (const entry of ["/ar", "/en", "/ar/join", "/en/content", "/ar/nothing-here"]) {
+    it(`says nothing at ${entry}`, async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const router = openAt(entry);
+      await waitFor(() => {
+        expect(where(router)).toBe(entry);
+      });
+
+      expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([]);
+    });
+  }
+});

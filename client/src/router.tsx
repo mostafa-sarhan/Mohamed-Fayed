@@ -4,7 +4,7 @@ import { COMING_SOON } from "./config/env";
 import { AdminDocument } from "./routes/AdminDocument";
 import { LanguageRoute } from "./routes/LanguageRoute";
 import { PAGES, PAGE_KEYS, RETIRED_KEYS, RETIRED_PAGES } from "./routes/paths";
-import { SitePages } from "./routes/SitePages";
+import { SiteHome, SitePages } from "./routes/SitePages";
 import { HomeRedirect, LegacyRedirect, RetiredLegacyRedirect } from "./routes/redirects";
 
 /**
@@ -40,9 +40,14 @@ const languageRoute: RouteObject = {
   children: [
     // Two children for one table: a splat does not match the empty remainder
     // left by "/ar" itself, so the language's own address needs the index.
-    // Both render the same thing, and neither is a static segment, so neither
-    // can outrank the dashboard.
-    { index: true, element: <SitePages open={!COMING_SOON} /> },
+    // Neither is a static segment, so neither can outrank the dashboard.
+    //
+    // They render different components for one reason: a nested route table
+    // inside an index route makes React Router warn, because an index route's
+    // path has no trailing "*" and it cannot see that the sibling splat below
+    // is what catches the deeper addresses. `SiteHome` is the one page that
+    // address can be, drawn without a table. See routes/SitePages.tsx.
+    { index: true, element: <SiteHome open={!COMING_SOON} /> },
     { path: "*", element: <SitePages open={!COMING_SOON} /> },
   ],
 };

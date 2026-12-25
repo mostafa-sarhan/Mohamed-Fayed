@@ -43,6 +43,31 @@ import { RetiredPage } from "./redirects";
  * The paths still come from the one list in ./paths, so the two languages are
  * built from the same source and cannot fall out of step.
  */
+/**
+ * The language's own address — `/ar`, `/en` — which is the home page.
+ *
+ * Separate from `SitePages` because of how it is routed rather than what it
+ * draws. A splat child does not match the empty remainder `/ar` leaves, so
+ * that address needs an index route; an index route's path has no trailing
+ * `*`, and a nested route table inside one makes React Router warn that
+ * navigating deeper will stop matching. The sibling splat is what actually
+ * catches those deeper addresses, so the warning is wrong about this table —
+ * but a console with a warning in it is a console nobody reads.
+ *
+ * There is exactly one page it can be, so it is handed to the layout directly
+ * and there is no table to warn about. Everything else goes through
+ * `SitePages` as before.
+ */
+export function SiteHome({ open }: { open: boolean }) {
+  if (!open) return <ComingSoon />;
+
+  return (
+    <SiteLayout>
+      <HomePage />
+    </SiteLayout>
+  );
+}
+
 export function SitePages({ open }: { open: boolean }) {
   // The holding build serves the holding page at every address inside a
   // language, and still at a language's own address.

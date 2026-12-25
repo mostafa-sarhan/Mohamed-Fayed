@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
 import { isLearner } from "../../features/auth/destinations";
@@ -11,8 +11,18 @@ import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
 import { WhatsAppButton } from "./WhatsAppButton";
 
-/** Navbar, page, footer — the frame every public page sits in. */
-export function SiteLayout() {
+/**
+ * Navbar, page, footer — the frame every public page sits in.
+ *
+ * Takes its page from the route table through `Outlet`, or directly as
+ * `children`. The second is for the language's own address, `/ar`, which is
+ * matched by an index route: an index route has no trailing `*`, so a nested
+ * route table rendered inside one makes React Router warn in the console that
+ * navigating deeper will stop matching. There, the page is known — it is the
+ * home page — so handing it over as a child needs no table and raises no
+ * warning. See routes/SitePages.tsx.
+ */
+export function SiteLayout({ children }: { children?: ReactNode }) {
   const { pathname, hash } = useLocation();
   const { user } = useAuth();
   const { lang } = useI18n();
@@ -39,9 +49,7 @@ export function SiteLayout() {
       <div className="flex min-h-dvh flex-col">
         <Navbar />
         <ConfirmEmailBar />
-        <main className="flex-1">
-          <Outlet />
-        </main>
+        <main className="flex-1">{children ?? <Outlet />}</main>
         <Footer aboveBar={hasBar} />
         <WhatsAppButton aboveBar={hasBar} />
       </div>
