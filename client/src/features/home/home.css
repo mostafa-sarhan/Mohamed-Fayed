@@ -72,15 +72,27 @@
   background: #000; color: #fff;
   clip-path: inset(0 calc((1 - var(--open, 0)) * var(--gutter)) round calc((1 - var(--open, 0)) * 18px));
 }
-.hm-trailer img {
-  width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%;
-  transform: scale(calc(1.16 - 0.16 * var(--open, 0)));
-}
-.hm-trailer video { width: 100%; height: 100%; object-fit: contain; }
-/* Playing by itself, it stands where the still stood. */
+/*
+ * The whole film, never part of it.
+ *
+ * It used to be `cover`, scaled up a further 1.16 while the band opened —
+ * which crops. The band's height is `min(88vh, 56vw)` with a 420px floor, so
+ * below about 750px wide the floor wins and the band is nearly square while
+ * the film is 16:9. Measured: at 430x740 only 50% of the film's width
+ * survived, at 600 wide 55%, at 768 wide 63%. "Getting Clients" came out as
+ * "ng Clients" and the line under it lost its first three words.
+ *
+ * `contain` is also what the film already switches to the moment somebody
+ * presses play, so this is the design's own answer to the same question,
+ * applied to the state before the press as well. The scale goes with it: on
+ * top of `contain` anything above 1 crops again, which is the thing that must
+ * not happen. The band still opens out to the edges of the screen — that is
+ * the clip-path below, which is untouched.
+ */
+.hm-trailer img,
+.hm-trailer video,
 .hm-trailer .hm-silent {
-  object-fit: cover; object-position: 50% 30%;
-  transform: scale(calc(1.16 - 0.16 * var(--open, 0)));
+  width: 100%; height: 100%; object-fit: contain; object-position: 50% 50%;
 }
 .hm-trailer.is-playing { clip-path: none; }
 /* The whole picture can be pressed; the disc is where it says so. */
@@ -409,8 +421,18 @@
   .hm-buttons { flex-direction: column; }
   .hm-buttons > * { width: 100%; }
   .hm-price .hm-buttons > * { flex: none; max-width: none; }
-  .hm-trailer { height: 112vw; min-height: 0; max-height: 76vh; }
-  .hm-trailer img { object-position: 48% 40%; }
+  /*
+   * The band used to be 112vw tall here — a portrait block holding a
+   * landscape film. With `cover` that cost half the picture's width: at
+   * 430px wide only 50% of it survived, and "Getting Clients" came out as
+   * "ng Clients" with the line under it missing its first three words.
+   *
+   * The film's own shape instead. The two other ways out were both worse:
+   * cropping is what cut the words, and keeping the tall band while showing
+   * the whole film would have left about 200px of dead black above and below
+   * it. This is the only one that shows every word and fills the band.
+   */
+  .hm-trailer { height: 56.25vw; min-height: 0; max-height: 76vh; }
   .hm-play { font-size: 16px; }
   .hm-play i,
   .hm-play > span { top: auto; bottom: 62px; }
