@@ -8,12 +8,15 @@ video lessons with optional files; students pay, then watch.
 | Part | State |
 | --- | --- |
 | Design system and site chrome | navbar, footer, theme switch, holding page |
-| Student screens | sign-up, sign-in, Google, email confirmation, password reset, the device limit |
-| Owner screens | first-run setup, two-step sign-in, the dashboard frame, the Account page and the Students section |
-| Dashboard sections | every section has a route and a page in the frame; Account and Students are built, the rest are placeholders |
-| Express API | auth: sign-up, sign-in, Google, sessions, devices, email confirmation, password reset; admin: setup, two-step sign-in, account, devices |
-| Database | full schema and migration, seeded |
-| Payments, video, the sections themselves | not started |
+| Student screens | sign-up, sign-in, Google, email confirmation, password reset, the device limit, the home and content pages, joining and paying, the course and the lesson player |
+| Owner screens | first-run setup, two-step sign-in, and the whole dashboard |
+| Dashboard sections | all built: Overview, Students, Payments, Coupons, Course, Lessons, Home page, Settings, Account |
+| Express API | `auth`, `admin`, `offer`, `webhooks`, `course`, `learn`, `video`, `site`, `health` |
+| Database | full schema and migrations, seeded |
+| Payments | card through XPay and InstaPay transfers: quotes, coupons, seats, holds, webhooks, settling, refunds and an hourly sweep |
+| Video | upload, probe, encode to HLS, sealed storage, per-lesson key, the student player and the watermark |
+
+The site is live and takes real money.
 
 The public site is behind a coming-soon flag, and a production deploy shows the
 holding page unless it is explicitly switched off. See
@@ -140,11 +143,14 @@ downloads it. Inside it there are two layouts:
 `client/src/features/admin/dashboard-nav.tsx` is the single list of sections.
 The sidebar, the drawer, the top-bar title and the browser tab all read it, so
 **a new section is one entry there and one `<Route>` in `AdminApp`**. Each
-section has a real address that can be bookmarked and reloaded; most are
-placeholder pages that say what they will hold, one file each, so a later
-stage replaces one file and touches nothing else.
+section has a real address that can be bookmarked and reloaded, and every one
+of them is built.
 
-Two sections are built.
+The two below are the oldest and the most guarded. Of the rest, [The
+course](#the-course), [Lesson files](#lesson-files), [Lesson
+video](#lesson-video) and [Taking money](#taking-money) have sections of
+their own further down; Overview, Coupons, Home page and Settings are built
+and working but are not written up here.
 
 `/admin/account` is the owner's own: their name and email, when the password
 changed, changing it, making new recovery codes, moving to a new phone, and
@@ -267,9 +273,12 @@ the one beside it when the move was to an end and that button is now
 disabled, since a disabled control cannot hold focus and the browser would
 otherwise drop the keyboard back to the top of the page.
 
-**Visibility has one definition**, in `lib/visibility.ts`, which later stages
-reuse: a student sees a lesson when the lesson is published *and* its video is
-`READY`. Publishing never fails for a missing video &mdash; the lesson page
+**Visibility has one rule**: a student sees a lesson when the lesson is
+published *and* its video is `READY`. It is written twice over — as a
+predicate in `lib/visibility.ts`, which the owner's course screen uses to
+explain why a lesson is still hidden, and as a Prisma `where` in each of the
+two outline services, which have to filter in the query rather than ask after
+the fact. The three agree; if you change one, change all three. Publishing never fails for a missing video &mdash; the lesson page
 explains why students cannot see it yet instead. Unpublishing the *course*
 closes buying and hides it from new visitors; students who already have access
 keep everything, and the dialog says so before the switch moves.
@@ -293,7 +302,7 @@ and renamed into place, so a cancelled or failed upload leaves no file and no
 row.
 
 Files live under a random key in `STORAGE_DIR`, behind a small interface that
-stage 8b will reuse for video. The name the owner uploaded lives only in the
+lesson video reuses. The name the owner uploaded lives only in the
 database and never becomes part of a path. Downloads go only through the
 guarded endpoint, as an attachment, with `nosniff` and a filename header in
 both spellings so Arabic names survive.
@@ -332,7 +341,9 @@ The three things worth knowing before touching any of it:
 Rough disk: about **5 GB per published hour** of 1080p material, and about
 9 GB per hour while it is being encoded. Plan around the peak.
 
-Student playback, signed links and the watermark are a later stage.
+Student playback is built: a lesson's film is served only to somebody the
+server has proved paid for it, segment by segment, with the decryption key
+behind the same guard and the student's email drawn over the picture.
 
 ## Database
 
