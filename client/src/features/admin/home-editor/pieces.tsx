@@ -40,7 +40,22 @@ export function Box({
   /** Said to a screen reader and shown as the placeholder instead. */
   hideLabel?: boolean;
 }) {
+  const { t } = useI18n();
   const empty = value[lang].trim() === "";
+  /*
+   * An Arabic box with no Arabic in it.
+   *
+   * The live site has one: the Arabic mentor's name is saved as "Mohamed
+   * Fayed", so the Arabic home page introduces him in English and nothing in
+   * the dashboard says so. It is said here rather than in each form because
+   * every bilingual box on this page is this component, so one check covers
+   * all of them and none can be forgotten.
+   *
+   * A notice and not an error. His content is his: nothing is changed, the
+   * border stays as it is and saving is not blocked. Some of these boxes are
+   * meant to hold Latin text and only he knows which.
+   */
+  const noArabic = lang === "ar" && !empty && !HAS_ARABIC.test(value[lang]);
   const shared = {
     id,
     value: value[lang],
@@ -70,9 +85,20 @@ export function Box({
       ) : (
         <input {...shared} type="text" className={`${FIELD} ${border} h-12`} />
       )}
+      {noArabic ? <p className="text-[13px] text-muted">{t.admin.home.noArabicHere}</p> : null}
     </div>
   );
 }
+
+/**
+ * Any letter of the Arabic script.
+ *
+ * The main block plus the supplement, which is where a few letters Egyptian
+ * writing uses sit. Digits, punctuation and spaces are deliberately outside
+ * it: "2024" and "—" are not Arabic and a box holding only those has not
+ * been written yet.
+ */
+const HAS_ARABIC = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 
 /** A square button holding one drawing. Its name is said, and shown on hover. */
 export function IconButton({

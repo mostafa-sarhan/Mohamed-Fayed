@@ -20,6 +20,16 @@ export const home = {
   loading: "Loading\u2026",
   languageTabs: "Language",
   somethingEmpty: "Something in it is empty",
+  /**
+   * Shown under an Arabic box that holds no Arabic letters.
+   *
+   * A notice, not an error: it does not block saving and nothing is changed
+   * for him. Some boxes are meant to hold Latin text — a brand, a handle —
+   * and only he knows which. The live site has this today: the Arabic
+   * mentor's name is saved as "Mohamed Fayed", so the Arabic home page
+   * introduces him in English with nothing in the dashboard to say so.
+   */
+  noArabicHere: "This is the Arabic box, and there is no Arabic in it.",
 
   preview: {
     title: "The page",

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetAdminRefreshState } from "../src/features/admin/admin.api";
 import { dropped, moved } from "../src/features/admin/useHomeEditor";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
+import { en } from "../src/i18n/en";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
 import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
@@ -444,5 +445,66 @@ describe("a figure written the way it is read", () => {
     expect(readFigure("1,200 %")).toEqual({ value: 1200, suffix: "%" });
     expect(readFigure("+")).toBeNull();
     expect(readFigure("")).toBeNull();
+  });
+});
+
+describe("an Arabic box with no Arabic in it", () => {
+  /*
+   * The live site has one: the Arabic mentor's name is saved as "Mohamed
+   * Fayed", so the Arabic home page introduces him in English and nothing in
+   * the dashboard says so. A notice and not an error — his content is his.
+   */
+  const NOTICE = en.admin.home.noArabicHere;
+
+  it("says so under the box", async () => {
+    serve();
+    renderAdmin();
+
+    await screen.findByDisplayValue("Make commercials with AI.");
+    await userEvent.click(screen.getByRole("button", { name: "العربي" }));
+    const box = screen.getByDisplayValue("اعمل إعلانات.");
+    await userEvent.clear(box);
+    await userEvent.type(box, "Make commercials with AI.");
+
+    expect(await screen.findByText(NOTICE)).toBeInTheDocument();
+  });
+
+  it("says nothing once there is Arabic in it", async () => {
+    serve();
+    renderAdmin();
+
+    await screen.findByDisplayValue("Make commercials with AI.");
+    await userEvent.click(screen.getByRole("button", { name: "العربي" }));
+
+    // As saved, every Arabic box holds Arabic.
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("says nothing about the English boxes", async () => {
+    serve();
+    renderAdmin();
+
+    // English boxes hold English; the notice is only ever about the Arabic.
+    await screen.findByDisplayValue("Make commercials with AI.");
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+
+  it("does not block saving, and changes nothing he wrote", async () => {
+    const calls = serve();
+    renderAdmin();
+
+    await screen.findByDisplayValue("Make commercials with AI.");
+    await userEvent.click(screen.getByRole("button", { name: "العربي" }));
+    const box = screen.getByDisplayValue("اعمل إعلانات.");
+    await userEvent.clear(box);
+    await userEvent.type(box, "Mohamed Fayed");
+    await screen.findByText(NOTICE);
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "PUT")).toBe(true);
+    });
+    const put = calls.filter((c) => c.method === "PUT").at(-1);
+    expect(JSON.stringify(put?.body)).toContain("Mohamed Fayed");
   });
 });

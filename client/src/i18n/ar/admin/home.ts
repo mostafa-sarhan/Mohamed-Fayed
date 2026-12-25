@@ -20,6 +20,7 @@ export const home = {
   loading: "بنحمّل…",
   languageTabs: "اللغة",
   somethingEmpty: "فيه خانة فاضية",
+  noArabicHere: "دي الخانة العربي، ومفيهاش عربي.",
 
   preview: {
     title: "المعاينة",
