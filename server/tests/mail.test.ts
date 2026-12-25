@@ -162,6 +162,34 @@ describe("every message", () => {
         }
       });
 
+      /**
+       * The "copy this link" fallback, on its own line and left to right.
+       *
+       * Its whole job is to be read and copied by somebody whose button did
+       * not work, and inside an Arabic paragraph it was failing at exactly
+       * that: `word-break:break-all` cut the URL at whatever character the
+       * line ended on — "https://mohamedfayed.i" with "o/ar/verify-email..."
+       * underneath — and a Latin run wrapped into right-to-left prose reads
+       * in pieces. The text part has always put the link on a line of its
+       * own, for this reason, written down beside `plain()`. The HTML part
+       * now does the same.
+       */
+      it("puts the fallback link on its own line, left to right", () => {
+        for (const message of everyMessage(lang)) {
+          const link = /https?:\/\/\S+/.exec(message.text)?.[0] ?? "never";
+          const fallback = message.html.slice(message.html.lastIndexOf("<br><a dir=\"ltr\""));
+          expect(fallback).toContain(link);
+          // A break before it, so it starts a line rather than trailing the
+          // sentence that introduces it.
+          expect(fallback.startsWith("<br><a")).toBe(true);
+          expect(fallback).toContain("direction:ltr");
+          expect(fallback).toContain("text-align:left");
+          // Breaks where a URL can afford to, never mid-token.
+          expect(fallback).toContain("overflow-wrap:anywhere");
+          expect(fallback).not.toContain("word-break:break-all");
+        }
+      });
+
       it("hides a preheader for the line beside the subject", () => {
         for (const message of everyMessage(lang)) {
           expect(message.html).toContain("display:none;max-height:0");

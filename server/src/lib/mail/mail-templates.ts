@@ -122,16 +122,15 @@ function dashboardUrl(): string {
   return `${env.CLIENT_ORIGIN}/admin/login`;
 }
 
-/* -- the three the payment stage will send --------------------------------- */
+/* -- the three the payments send ------------------------------------------- */
 
 /*
- * Written and tested, and sent by nothing yet.
+ * Sent by `lib/payments/payment-mail.ts`, which is the only caller.
  *
- * The payment stage is what will call them. They take their values as typed
- * arguments — piastres, a Date, a number — rather than strings somebody else
- * formatted, so the receipt in the student's copy and the owner's cannot
- * disagree about how an amount is written. The amounts, order numbers and
- * dates in the design are samples.
+ * They take their values as typed arguments — piastres, a Date, a number —
+ * rather than strings somebody else formatted, so the receipt in the
+ * student's copy and the owner's cannot disagree about how an amount is
+ * written.
  */
 
 export type ReceiptContext = {

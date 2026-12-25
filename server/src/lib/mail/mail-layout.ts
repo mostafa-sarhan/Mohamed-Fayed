@@ -175,7 +175,7 @@ ${rows}
 </td></tr>
 </table>${smallprint}
 </td></tr>
-<tr><td style="padding:22px 8px 0;${cell};font-size:14px;line-height:1.75;color:${MUTED}">${parts.footer}<br>${parts.lang === "ar" ? "لو الزرار مش شغال، انسخ اللينك ده: " : "If the button does not work, copy this link: "}<a dir="ltr" href="${url}" style="color:${INK};word-break:break-all">${url}</a></td></tr>
+<tr><td style="padding:22px 8px 0;${cell};font-size:14px;line-height:1.75;color:${MUTED}">${parts.footer}<br>${parts.lang === "ar" ? "لو الزرار مش شغال، انسخ اللينك ده:" : "If the button does not work, copy this link:"}<br><a dir="ltr" href="${url}" style="display:inline-block;direction:ltr;text-align:left;color:${INK};overflow-wrap:anywhere;word-break:normal">${url}</a></td></tr>
 </table>
 </td></tr>
 </table>
