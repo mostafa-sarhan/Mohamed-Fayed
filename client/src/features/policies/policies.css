@@ -242,7 +242,25 @@
 }
 .pl-contact dl > div:first-child { border-top: 1px solid var(--line); }
 .pl-contact dt { color: var(--muted); }
-.pl-contact dd { font-size: clamp(18px, 1.5vw, 24px); font-weight: 500; }
+/*
+ * The address and the phone number, which are what is actually in the `dd`.
+ *
+ * Neither has a space in it, so each is one unbreakable word as wide as it is
+ * long: the support address measured 275px against a column of 105. At 320px
+ * wide that pushed the whole page sideways by 64px — on all three policies,
+ * in both languages, since the contact block is the same on each.
+ *
+ * `anywhere` rather than `break-word`: `break-word` still reports the word's
+ * full width as the column's min-content size, which is the number that
+ * caused this. The grid track is already `minmax(0, 1fr)` and so is willing
+ * to shrink; this is what lets it.
+ */
+.pl-contact dd {
+  font-size: clamp(18px, 1.5vw, 24px);
+  font-weight: 500;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .pl-contact dl a {
   display: flex;
   align-items: center;
@@ -266,6 +284,28 @@
   .pl-days button { aspect-ratio: 1 / 1.35; }
   .pl-know { gap: 18px; }
   .pl-contact dl > div { grid-template-columns: 78px minmax(0, 1fr) auto; }
+}
+
+/*
+ * The narrowest screens, where the row's three columns stop fitting.
+ *
+ * The label, the value and the action shared one line. At 320px that left
+ * the value about 60px, so the address broke across three lines and the
+ * phone number across two — a number broken mid-way is hard to read and
+ * easy to copy wrongly. The action moves to its own line underneath, which
+ * gives the value the full width and leaves nothing broken.
+ */
+@media (max-width: 479px) {
+  .pl-contact dl > div {
+    grid-template-columns: 78px minmax(0, 1fr);
+    align-items: baseline;
+    gap: 4px 14px;
+    padding-block: 14px;
+  }
+  .pl-contact dl > div > a,
+  .pl-contact dl > div > span {
+    grid-column: 2;
+  }
   .pl-devices { max-width: 420px; }
 }
 
