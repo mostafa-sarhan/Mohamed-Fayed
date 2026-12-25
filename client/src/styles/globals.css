@@ -5,7 +5,7 @@
 /* Fonts --------------------------------------------------------------- */
 @font-face {
   font-family: "Instrument Sans";
-  src: url("/fonts/InstrumentSans-Variable.ttf") format("truetype-variations");
+  src: url("/fonts/InstrumentSans-Variable.woff2") format("woff2");
   font-weight: 400 700;
   font-style: normal;
   font-display: swap;
@@ -13,7 +13,7 @@
 
 @font-face {
   font-family: "Instrument Sans";
-  src: url("/fonts/InstrumentSans-Italic-Variable.ttf") format("truetype-variations");
+  src: url("/fonts/InstrumentSans-Italic-Variable.woff2") format("woff2");
   font-weight: 400 700;
   font-style: italic;
   font-display: swap;
@@ -59,6 +59,21 @@
 }
 
 @layer base {
+  /* Every <i> in this codebase is an icon wrapper around an SVG, and all ten
+     of them are aria-hidden. The tag still carries the browser's default
+     font-style: italic, which cost 197 KB on every Arabic page — the italic
+     face was downloaded to set no italic text anywhere on the site, because
+     the element it was matched against holds a picture. Measured: the file
+     appears in the network log of /ar with a "loaded" face and not one
+     character on the page computes to italic.
+
+     Normal here rather than `not-italic` on each tag, so an icon added
+     tomorrow does not quietly fetch a font again. Real emphasis uses <em>,
+     which is untouched. */
+  i[aria-hidden="true"] {
+    font-style: normal;
+  }
+
   html {
     background: var(--bg);
     /* Tailwind's preflight sets 1.5 here; the design files leave it at normal
