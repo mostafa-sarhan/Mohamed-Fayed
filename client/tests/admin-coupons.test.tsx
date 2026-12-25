@@ -305,7 +305,7 @@ describe("what each row says", () => {
 describe("turning one off", () => {
   it("sends the switch to the server and never offers to delete", async () => {
     const user = userEvent.setup();
-    const asked = serve((url, init) =>
+    const asked = serve((_url, init) =>
       (init?.method ?? "GET") === "GET"
         ? json(200, list())
         : json(200, { ...PERCENT, isActive: false }),
