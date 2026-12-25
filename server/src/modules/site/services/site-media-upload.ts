@@ -23,7 +23,11 @@
 import { AssetKind, AssetStatus, VideoJobKind } from "@prisma/client";
 import type { Readable } from "node:stream";
 import { prisma } from "../../../config/prisma.js";
-import { ALLOWED_TYPES, type AllowedType } from "../../../lib/storage/file-types.js";
+import {
+  ALLOWED_TYPES,
+  extensionOf,
+  type AllowedType,
+} from "../../../lib/storage/file-types.js";
 import { FileTooLarge, storage } from "../../../lib/storage/storage.js";
 import {
   checkingSignature,
@@ -33,10 +37,8 @@ import {
   fileTypeRefused,
 } from "../../../lib/storage/upload.js";
 import { videoStorage } from "../../../lib/video/video-storage.js";
-import { isVideoExtension } from "../../../lib/video/video-tools.js";
-import { videoToolsState } from "../../../lib/video/video-tools.js";
+import { isVideoExtension, videoToolsState } from "../../../lib/video/video-tools.js";
 import { AppError } from "../../../utils/app-error.js";
-import { extensionOf } from "../../../lib/storage/file-types.js";
 import { wake } from "../../video/worker.js";
 import { SITE_MEDIA_PREFIX, type MediaSlot } from "./site-media.js";
 

@@ -6,8 +6,7 @@ import {
   postAdminVerify,
   resetAdminRefreshState,
 } from "../src/features/admin/admin.api";
-import { ApiError } from "../src/lib/api";
-import { apiRequest, resetRefreshState } from "../src/lib/api";
+import { ApiError, apiRequest, resetRefreshState } from "../src/lib/api";
 
 /** fetch takes a string, a URL or a Request; all three have to become a path. */
 const urlOf = (input: RequestInfo | URL): string =>
