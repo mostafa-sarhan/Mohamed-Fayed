@@ -1,7 +1,6 @@
 import type { AuthDict } from "../types";
 
 export const auth = {
-  backToSite: "ارجع للموقع",
   backToSignIn: "ارجع لتسجيل الدخول",
 
   or: "أو بالإيميل",
@@ -22,7 +21,6 @@ export const auth = {
 
   fields: {
     name: "الاسم بالكامل",
-    namePlaceholder: "اسمك",
     email: "الإيميل",
     emailPlaceholder: "you@example.com",
     password: "كلمة السر",
@@ -37,8 +35,6 @@ export const auth = {
     emailRequired: "اكتب الإيميل بتاعك.",
     emailInvalid: "اكتب إيميل صحيح.",
     passwordRequired: "اكتب كلمة السر.",
-    nameTooShort: "استخدم حرفين على الأقل.",
-    nameTooLong: "استخدم 80 حرف على الأكثر.",
     passwordTooShort: "استخدم 8 حروف على الأقل.",
     passwordTooLong: "استخدم 128 حرف على الأكثر.",
   },

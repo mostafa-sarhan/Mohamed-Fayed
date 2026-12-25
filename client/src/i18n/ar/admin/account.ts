@@ -7,7 +7,6 @@ const count = counterFor("ar");
 export const account = {
   title: "حسابي",
   subtitle: "تسجيل دخولك وأمان حسابك.",
-  dismissMessage: "إخفاء الرسالة دي",
 
   profile: {
     title: "بياناتك",

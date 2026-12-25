@@ -17,7 +17,6 @@ export const learn = {
      course page too. The two lists must agree. */
   moduleLabel: (number: string, done: number, total: number) =>
     `Module ${number}, ${done} of ${total}`,
-  myAccount: "My account",
 
   lesson: {
     about: "About this lesson",
@@ -38,7 +37,6 @@ export const learn = {
     saving: "Saving…",
     help: "Need help?",
     /** Said once, over a lesson that has never been opened. */
-    welcome: "Welcome. This is your first lesson.",
   },
 
   player: {

@@ -7,7 +7,6 @@ export const learn = {
   contents: "محتوى الكورس",
   moduleLabel: (number: string, done: number, total: number) =>
     `الوحدة ${number}، ${done} من ${total}`,
-  myAccount: "حسابي",
 
   lesson: {
     about: "عن الدرس ده",
@@ -19,7 +18,6 @@ export const learn = {
     markUnfinished: "خلص",
     saving: "بنحفظ…",
     help: "محتاج مساعدة؟",
-    welcome: "أهلًا بيك. ده أول درس ليك.",
   },
 
   player: {

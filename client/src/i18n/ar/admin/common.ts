@@ -19,7 +19,6 @@ export const common = {
   retry: "عيد المحاولة",
 
   loading: "بيحمّل…",
-  somethingWentWrong: "في حاجة غلط حصلت.",
 
   pages: {
     label: "الصفحات",

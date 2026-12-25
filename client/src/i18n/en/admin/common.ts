@@ -26,7 +26,6 @@ export const common = {
 
   /* -- what the page is doing --------------------------------------------- */
   loading: "Loading…",
-  somethingWentWrong: "Something went wrong.",
 
   /* -- paging ------------------------------------------------------------- */
   pages: {

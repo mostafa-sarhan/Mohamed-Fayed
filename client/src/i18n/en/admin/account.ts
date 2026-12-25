@@ -16,7 +16,6 @@ const count = counterFor("en");
 export const account = {
   title: "Account",
   subtitle: "Your sign-in and security.",
-  dismissMessage: "Hide this message",
 
   profile: {
     title: "Profile",

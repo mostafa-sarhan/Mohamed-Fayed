@@ -1,7 +1,6 @@
 /** Signing in, signing up, and the three pages reached from a link in an inbox. */
 export const auth = {
   /** The quiet way off the auth pages, back to the public site. */
-  backToSite: "Back to site",
   backToSignIn: "Back to sign in",
 
   /** Between the Google button and the email form. */
@@ -32,7 +31,6 @@ export const auth = {
 
   fields: {
     name: "Full name",
-    namePlaceholder: "Your name",
     email: "Email",
     emailPlaceholder: "you@example.com",
     password: "Password",
@@ -51,8 +49,6 @@ export const auth = {
     emailRequired: "Enter your email address.",
     emailInvalid: "Enter a valid email address.",
     passwordRequired: "Enter your password.",
-    nameTooShort: "Use at least 2 characters.",
-    nameTooLong: "Use at most 80 characters.",
     passwordTooShort: "Use at least 8 characters.",
     passwordTooLong: "Use at most 128 characters.",
   },
