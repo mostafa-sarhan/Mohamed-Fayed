@@ -40,15 +40,16 @@ void sweepTempFiles().catch((failure: unknown) => {
  * sitting in the open, and every working directory there is half an encode
  * nothing will ever finish.
  *
- * The working directories are awaited, and that is not tidiness: the worker
- * starts a few lines down and makes a directory in the same folder within a
- * second or two, and a sweep still running would delete it underneath the job
- * that had just claimed it.
+ * Both sweeps are awaited, and that is not tidiness: the worker starts a few
+ * lines down and, within a second or two, makes a working directory and
+ * writes a key file. A sweep still running would delete either one underneath
+ * the job that had just claimed it — these two clear their directories
+ * wholesale, so anything that appears while they run is fair game to them.
  */
 const tools = await checkVideoTools();
 reportVideoTools(tools);
 
-void sweepVideoKeys().catch((failure: unknown) => {
+await sweepVideoKeys().catch((failure: unknown) => {
   console.error("Could not clear old video keys:", failure);
 });
 void sweepExpiredUploads().catch((failure: unknown) => {
