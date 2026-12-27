@@ -6,12 +6,12 @@
  * is the reasoning behind the settings, because every one of them is a
  * trade-off somebody will otherwise undo by accident.
  *
- * **One pass per rendition, not one pass with three outputs.** A single
- * ffmpeg invocation can write all three, and it is faster. It is also
- * all-or-nothing in the wrong way: a failure at 90% of a long encode loses
- * every rendition, and progress across a multi-output run is not reportable
- * as a percentage of anything the owner would recognise. Three runs means
- * three honest progress bars end to end and a failure that costs one.
+ * **One pass with three outputs.** Decoding and filtering a multi-gigabyte
+ * original three times over was the slow part of preparing a lesson: on a
+ * two-core box at `slow`, it took over five hours for an hour of video. One
+ * invocation splits the decoded frames into the ladder and encodes them
+ * together, with progress read from its `out_time_us` against the probed
+ * duration and all output still confined to a temporary directory.
  *
  * **Keyframes forced on a fixed six-second expression.** For a player to
  * switch from 1080p to 480p mid-stream without a stall, every rendition has
@@ -56,13 +56,12 @@ export const SEGMENT_SECONDS = 6;
  * that has taken every core there is, and the scheduler then hands the site
  * its slice a few milliseconds at a time.
  *
- * One core is left free. This is a single-box deployment — the site, the API
- * and Postgres are all on the machine doing the encoding — so the core that
- * is left is the one that keeps the course usable while a video is being
- * prepared. It costs about an eighth of the encoding speed, once per video,
- * for a dashboard that still works.
+ * One core is left free when there are enough to spare. On a two-core box,
+ * however, one thread stretches a one-hour lesson past five hours; both cores
+ * are used there, with `nice -n 19` yielding to the site whenever a request
+ * arrives.
  */
-const ENCODE_THREADS = Math.max(1, cpus().length - 1);
+const ENCODE_THREADS = Math.min(cpus().length, Math.max(2, cpus().length - 1));
 
 /**
  * What the playlists say the key is at.
@@ -200,25 +199,18 @@ export async function transcode(options: TranscodeOptions): Promise<TranscodeRes
     const keyInfo = join(workDir, "key_info");
     await writeFile(keyInfo, `${KEY_URI}\n${keyPath}\n${iv}\n`, { mode: 0o600 });
 
-    const done: string[] = [];
-    for (const [index, rendition] of chosen.entries()) {
-      await encodeOne({
-        rendition,
-        facts,
-        sourcePath,
-        demuxer,
-        workDir,
-        keyInfo,
-        signal,
-        onProgress: (fraction) => {
-          // Each rendition is an equal share of the whole, so the bar moves
-          // at a steady pace rather than racing through 480p and crawling
-          // through 1080p.
-          onProgress((index + fraction) / chosen.length);
-        },
-      });
-      done.push(rendition.name);
-    }
+    await encodeAll({
+      chosen,
+      facts,
+      sourcePath,
+      demuxer,
+      workDir,
+      keyInfo,
+      signal,
+      onProgress,
+    });
+
+    const done = chosen.map((rendition) => rendition.name);
 
     await writeMasterPlaylist(workDir, chosen, facts);
     const posterName = await writePoster({ sourcePath, demuxer, workDir, facts, signal });
@@ -282,8 +274,8 @@ function widthFor(facts: VideoFacts, height: number): number {
   return Math.max(2, Math.floor(scaled / 2) * 2);
 }
 
-type EncodeOneOptions = {
-  rendition: Rendition;
+type EncodeAllOptions = {
+  chosen: Rendition[];
   facts: VideoFacts;
   sourcePath: string;
   demuxer: string;
@@ -293,11 +285,12 @@ type EncodeOneOptions = {
   onProgress: (fraction: number) => void;
 };
 
-async function encodeOne(options: EncodeOneOptions): Promise<void> {
-  const { rendition, facts, sourcePath, demuxer, workDir, keyInfo, signal, onProgress } = options;
+async function encodeAll(options: EncodeAllOptions): Promise<void> {
+  const { chosen, facts, sourcePath, demuxer, workDir, keyInfo, signal, onProgress } = options;
 
-  const dir = join(workDir, rendition.name);
-  await mkdir(dir, { recursive: true });
+  await Promise.all(
+    chosen.map((rendition) => mkdir(join(workDir, rendition.name), { recursive: true })),
+  );
 
   const fps = outputFps(facts);
   // Keyframes every SEGMENT_SECONDS, expressed in frames for -g and in time
@@ -305,7 +298,15 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
   // segmenter wants the cuts to land on the second.
   const gop = Math.max(1, Math.round(fps * SEGMENT_SECONDS));
 
-  const args = [
+  const filterParts = [
+    `[0:v]split=${String(chosen.length)}${chosen.map((_, index) => `[v${String(index)}]`).join("")}`,
+    ...chosen.map(
+      (rendition, index) =>
+        `[v${String(index)}]scale=-2:${String(rendition.height)}:flags=lanczos[vout${String(index)}]`,
+    ),
+  ];
+
+  const args: string[] = [
     "-nostdin",
     "-hide_banner",
     "-loglevel",
@@ -341,55 +342,63 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
      */
     "-metadata:s:v",
     "rotate=0",
+    "-filter_complex",
+    filterParts.join(";"),
+  ];
 
-    // Video: scale to the rendition's height, keep the aspect, keep it even.
-    "-vf",
-    `scale=-2:${String(rendition.height)}:flags=lanczos`,
-    "-c:v",
-    "libx264",
-    "-profile:v",
-    "high",
-    "-pix_fmt",
-    "yuv420p",
-    /*
-     * `slow`, and that is the point of the whole file.
-     *
-     * A faster preset is a smaller bill and a blurrier slide. This runs at
-     * low priority on a machine that is otherwise waiting, once per video,
-     * for a thing students will watch for years.
-     */
-    "-preset",
-    "slow",
-    "-crf",
-    "20",
-    // See ENCODE_THREADS: nice alone does not keep the site responsive.
-    "-threads",
-    String(ENCODE_THREADS),
-    "-maxrate",
-    `${String(rendition.maxrateKbps)}k`,
-    "-bufsize",
-    `${String(rendition.bufsizeKbps)}k`,
+  const mapping: string[] = [];
+  for (const [index, rendition] of chosen.entries()) {
+    args.push("-map", `[vout${String(index)}]`);
+    if (facts.hasAudio) args.push("-map", "0:a");
+    mapping.push(
+      `v:${String(index)}${facts.hasAudio ? `,a:${String(index)}` : ""},name:${rendition.name}`,
+    );
 
-    // Constant frame rate, so the keyframe times are honest.
-    "-fps_mode",
-    "cfr",
-    "-r",
-    fps.toFixed(3),
+    args.push(
+      "-c:v",
+      "libx264",
+      "-profile:v",
+      "high",
+      "-pix_fmt",
+      "yuv420p",
+      /*
+       * `slow`, and that is the point of the whole file.
+       *
+       * A faster preset is a smaller bill and a blurrier slide. This runs at
+       * low priority on a machine that is otherwise waiting, once per video,
+       * for a thing students will watch for years.
+       */
+      "-preset",
+      "slow",
+      "-crf",
+      "20",
+      // See ENCODE_THREADS: nice alone does not keep the site responsive.
+      "-threads",
+      String(ENCODE_THREADS),
+      "-maxrate",
+      `${String(rendition.maxrateKbps)}k`,
+      "-bufsize",
+      `${String(rendition.bufsizeKbps)}k`,
+      "-fps_mode",
+      "cfr",
+      "-r",
+      fps.toFixed(3),
+      "-g",
+      String(gop),
+      "-keyint_min",
+      String(gop),
+      "-sc_threshold",
+      "0",
+      "-force_key_frames",
+      `expr:gte(t,n_forced*${String(SEGMENT_SECONDS)})`,
+      ...audioArgs(rendition, facts),
+    );
+  }
 
-    // Aligned keyframes: a fixed GOP, no scene-change insertions, and an
-    // explicit expression so the cuts land on the segment boundaries.
-    "-g",
-    String(gop),
-    "-keyint_min",
-    String(gop),
-    "-sc_threshold",
-    "0",
-    "-force_key_frames",
-    `expr:gte(t,n_forced*${String(SEGMENT_SECONDS)})`,
-
-    ...audioArgs(rendition, facts),
-
-    // HLS with AES-128.
+  args.push(
+    "-var_stream_map",
+    mapping.join(" "),
+    // HLS with AES-128, one key info file shared by every rendition.
     "-f",
     "hls",
     "-hls_time",
@@ -403,9 +412,9 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
     "-hls_key_info_file",
     keyInfo,
     "-hls_segment_filename",
-    join(dir, "%05d.ts"),
-    join(dir, "index.m3u8"),
-  ];
+    join(workDir, "%v/%05d.ts"),
+    join(workDir, "%v/index.m3u8"),
+  );
 
   const run = await runTool(env.FFMPEG_PATH, args, {
     timeoutMs: ENCODE_TIMEOUT_MS,
@@ -423,7 +432,7 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
 
   if (run.code !== 0) {
     throw new TranscodeFailed(
-      `ffmpeg exited ${String(run.code)} for ${rendition.name}: ${run.stderr.slice(-2000)}`,
+      `ffmpeg exited ${String(run.code)} for the ladder: ${run.stderr.slice(-2000)}`,
       run.timedOut
         ? "Preparing this video took too long and was stopped."
         : "This video could not be prepared for streaming. It may be damaged or in an unusual format.",
@@ -482,10 +491,9 @@ function progressSeconds(chunk: string): number | null {
 /**
  * The master playlist, written by hand.
  *
- * ffmpeg can write one with `-var_stream_map`, but only from a single
- * invocation covering every rendition — which is the shape this file
- * deliberately does not use. Writing eight lines here is a smaller price
- * than giving up per-rendition progress and per-rendition failure.
+ * ffmpeg's own master playlist names the variants by their stream-map names,
+ * so this keeps the advertised bandwidth and codecs in one place alongside
+ * the ladder that produced them.
  */
 async function writeMasterPlaylist(
   workDir: string,

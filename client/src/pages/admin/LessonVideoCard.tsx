@@ -202,6 +202,7 @@ function pillFor(
   if (phase?.kind === "sending" || phase?.kind === "starting") {
     return { tone: "warn", label: status.uploading };
   }
+  if (phase?.kind === "processing") return { tone: "warn", label: status.processing };
   if (phase?.kind === "failed") return { tone: "danger", label: words.uploadFailed };
 
   // Past the upload, the lesson list and this card say the same thing, so
@@ -531,6 +532,19 @@ function Unfinished({
       <p className="m-0 mt-1 text-[13px] leading-[1.5] text-muted">
         {words.alreadyOnServer(numbers.format(percent), videoSize(upload.totalBytes))}
       </p>
+      <div
+        role="progressbar"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={t.admin.lesson.video.uploadingLabel(upload.originalName)}
+        className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-chip"
+      >
+        <div
+          className="h-full rounded-full bg-ink transition-[inline-size] duration-300"
+          style={{ inlineSize: `${String(percent)}%` }}
+        />
+      </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <CardButton onClick={onContinue}>{words.chooseTheFile}</CardButton>
         <CardLink onClick={onCancel}>{words.cancelUpload}</CardLink>

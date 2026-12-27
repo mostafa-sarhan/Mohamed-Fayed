@@ -228,7 +228,6 @@ export function uploadVideo({ lessonId, file, onChange, words }: Options): Uploa
           throw failure;
         }
 
-        speed.record(result.receivedBytes - offset);
         offset = result.receivedBytes;
 
         if (result.complete) {
@@ -343,11 +342,18 @@ export function uploadVideo({ lessonId, file, onChange, words }: Options): Uploa
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       xhr.setRequestHeader("X-Chunk-Offset", String(offset));
 
+      let sentInChunk = 0;
       xhr.upload.addEventListener("progress", (event) => {
         if (!event.lengthComputable || paused || cancelled) return;
+        const loaded = Math.min(piece.size, event.loaded);
+        const delta = loaded - sentInChunk;
+        if (delta > 0) {
+          sentInChunk = loaded;
+          speed.record(delta);
+        }
         announce({
           kind: "sending",
-          sentBytes: offset + event.loaded,
+          sentBytes: offset + loaded,
           totalBytes: file.size,
           bytesPerSecond: speed.perSecond(),
         });
