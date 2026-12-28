@@ -179,8 +179,8 @@ ceiling applies to the crash path too: a file that takes the process down with
 it is requeued at most three times and then given up on, job and asset both,
 rather than claimed again for ever by every restart.
 
-ffmpeg runs at `nice -n 19` **and with one core left free**, and it needs
-both. Low priority decides who wins a contested core and does nothing about a
+ffmpeg runs at `nice -n 19` **and with one core left free, down to a floor of
+two**. Low priority decides who wins a contested core and does nothing about a
 process that has taken every core there is: at niceness 20 on an eight-core
 machine ffmpeg sat at 544% CPU and the dashboard took over thirty seconds to
 answer a navigation. `-threads` is set to one less than the number of cores,
@@ -188,6 +188,15 @@ which costs about an eighth of the encoding speed, once per video, and keeps
 the course usable while a video is being prepared. This is a single-box
 deployment — site, API and Postgres all on the machine doing the encoding —
 so that spare core is not spare at all.
+
+**The floor matters more than the subtraction.** The production server has two
+vCPUs, where "one less than the number of cores" is one thread — and one
+thread is where the hour went. Ten published lessons on the live server took
+1.2x to 1.8x their own length to prepare, so an hour of lecture was an hour
+and a half of encoding, all of it on half the machine while the other half sat
+idle. Below three cores the subtraction stops and both are used; `nice` is
+what keeps the site ahead of them, and at two cores that is the right tool,
+because there is a core for the scheduler to hand over.
 
 The
 worker is a module of its own with no Express in it, so moving it to a
@@ -213,7 +222,7 @@ HLS with AES-128 encrypted segments of about six seconds: 1080p, 720p and
 480p, never upscaled. A 640×480 source produces one rendition at 480p, not
 three with two of them blurry.
 
-- H.264, `yuv420p`, `-preset slow -crf 20`
+- H.264, `yuv420p`, `-preset medium -crf 20`
 - AAC stereo, or no audio track at all when the source has none
 - keyframes forced every six seconds in every rendition, so the segment
   boundaries line up and a player can switch quality at any of them
@@ -224,10 +233,32 @@ three with two of them blurry.
   it is sideways for ever
 - a poster frame 10% of the way in
 
-**CRF 20 and `slow` are deliberately generous.** The material is slides and
-screen recordings, where readable text matters more than file size, and
-where the usual defaults produce exactly the soft, smeared text that makes a
-course look cheap. A course is encoded once and watched for years.
+**CRF 20 is deliberately generous; the preset is measured.** The material is
+slides and screen recordings, where readable text matters more than file size,
+and where the usual defaults produce exactly the soft, smeared text that makes
+a course look cheap. A course is encoded once and watched for years, so CRF 20
+stays.
+
+The preset was `slow` on the same reasoning, and the reasoning does not
+survive measurement. On two 20-second 1080p samples of this exact material,
+three interleaved rounds each, `medium` costs 11–13% less CPU than `slow` for
+0.09 of a VMAF point — indistinguishable by metric and indistinguishable in a
+full-size crop of the smallest text on the densest slide. `veryfast` is 30%
+cheaper and is where the curve breaks: 1.8 VMAF and 3.6 dB of PSNR, with a
+file 9% *smaller* at the same CRF, which is the encoder spending fewer bits
+rather than spending them better. `medium` is the floor of what costs nothing
+visible; see the table in `transcode.ts`.
+
+**One ffmpeg per rendition, and that was measured too.** Writing all three
+renditions from a single invocation is the standard advice, on the grounds
+that the original is then decoded once instead of three times. Decoding a
+20-second 1080p sample costs 1.5 CPU-seconds against about 50 for the ladder,
+so the two saved decodes are 3% — and three encoders running at once give it
+back. Three invocations: 49.8 and 47.0 CPU-seconds on the two samples. One
+invocation with the same total thread count: 49.1 and 49.7. A wash, for 1.5x
+the peak memory, an encode where a failure at 90% loses all three renditions
+instead of one, and a command line on which a per-rendition `-maxrate` silently
+applies to every rendition.
 
 ### The key
 
@@ -333,6 +364,37 @@ when both are given to `createServer` and does **not** when they are set as
 properties afterwards, where getting it the wrong way round stops the request
 timeout firing at all, silently. Both figures are asserted against each other
 in `tests/server-timeouts.test.ts`.
+
+## How long it takes
+
+Measured on the production server from the segments' modified times, across
+ten published lessons: 1.2x to 1.8x the film's own length with one thread at
+`slow`, which is roughly **1 hour 35 minutes for a one-hour lesson**, of which
+the 1080p rendition is 55%, 720p 29% and 480p 16%.
+
+The two changes together — both cores, and `medium` — were measured head to
+head on the same sample, same ladder, three interleaved rounds, wall time for
+20 seconds of 1080p:
+
+| | wall |
+| --- | --- |
+| `slow`, one thread — what is deployed | 25.8s |
+| `slow`, two threads | 13.5s |
+| `medium`, one thread | 21.4s |
+| `medium`, two threads — what this is now | 10.5s |
+
+**2.45x**, of which the second thread is 2.0x and the preset 1.2x. Against the
+server's measured 1.55x realtime that puts a one-hour lesson at **about 38
+minutes** instead of about 95. The ratio should carry to the server — same
+encoder, same settings, same kind of picture — but the figure has not been
+run on the production hardware, so it is a prediction. The worker now logs one
+line per lesson saying where the time actually went (queued, probe, encode,
+poster, publish), so the first real encode answers this rather than another
+estimate.
+
+Encrypting does not appear in that list because it is not a stage: AES-128 is
+applied by the HLS muxer as each segment is written. Encrypting a whole
+published hour separately takes about two seconds.
 
 ## Disk
 
