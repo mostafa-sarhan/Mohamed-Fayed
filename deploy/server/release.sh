@@ -64,7 +64,10 @@ switch_to() {
 }
 healthy() {
   for _ in $(seq 30); do
-    curl -fs -m 5 http://127.0.0.1:4000/api/health | grep -q '"db":true' && return 0
+    # Not `curl | grep -q`: `grep -q` leaves early, curl's write fails, and
+    # under `pipefail` a site that answered perfectly well reads as one that
+    # did not — which here means rolling a good release back.
+    grep -q '"db":true' <<<"$(curl -fs -m 5 http://127.0.0.1:4000/api/health || true)" && return 0
     sleep 1
   done
   return 1

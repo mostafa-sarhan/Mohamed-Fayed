@@ -62,11 +62,15 @@ if [ ! -s /etc/fayed/db-password ]; then
   (umask 077 && openssl rand -hex 24 >/etc/fayed/db-password)
 fi
 cd /tmp
-runuser -u postgres -- psql -qtc "select 1 from pg_roles where rolname = 'fayed'" | grep -q 1 ||
+# See db-roles.sh: `grep -q` on the end of a pipe can report failure for a
+# pipeline that matched, which under `set -e` ends the script.
+if ! grep -q 1 <<<"$(runuser -u postgres -- psql -qtc "select 1 from pg_roles where rolname = 'fayed'")"; then
   runuser -u postgres -- createuser fayed
+fi
 printf "alter role fayed password '%s';" "$(cat /etc/fayed/db-password)" | runuser -u postgres -- psql -q
-runuser -u postgres -- psql -qtc "select 1 from pg_database where datname = 'fayed'" | grep -q 1 ||
+if ! grep -q 1 <<<"$(runuser -u postgres -- psql -qtc "select 1 from pg_database where datname = 'fayed'")"; then
   runuser -u postgres -- createdb -O fayed fayed
+fi
 
 # Two roles, not one: the site cannot change the shape of its own database.
 # See db-roles.sh for what each may do and why.

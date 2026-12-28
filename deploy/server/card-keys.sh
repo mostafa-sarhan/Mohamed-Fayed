@@ -17,7 +17,7 @@ cp -p "$env" "$env.before"
 } >"$env"
 systemctl restart fayed
 for _ in $(seq 30); do
-  if curl -fs -m 5 http://127.0.0.1:4000/api/health | grep -q '"db":true'; then
+  if grep -q '"db":true' <<<"$(curl -fs -m 5 http://127.0.0.1:4000/api/health || true)"; then
     rm -f "$env.before"
     echo "Card payment is on."
     exit 0

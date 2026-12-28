@@ -28,8 +28,14 @@ chmod 640 /etc/fayed/db-owner-password
 
 # No superuser, no new roles, no new databases: all it has is this one
 # database, and that is the whole point of it.
-sql -tAc "select 1 from pg_roles where rolname = '$owner'" | grep -q 1 ||
+# `grep -q <<<` and not `psql | grep -q`: `grep -q` stops reading at the
+# first match and the write that was still coming fails, which under
+# `pipefail` makes a pipeline that found what it was looking for report
+# failure, sometimes. Under `set -e` that is a script that stops for having
+# succeeded, on a machine slow enough and a day busy enough.
+if ! grep -q 1 <<<"$(sql -tAc "select 1 from pg_roles where rolname = '$owner'")"; then
   sql -c "create role \"$owner\" login nocreatedb nocreaterole"
+fi
 printf "alter role \"%s\" password '%s';" "$owner" "$(cat /etc/fayed/db-owner-password)" | sql
 
 say "Ownership and rights"
@@ -54,7 +60,7 @@ case "$made" in
 NO" ;;
 esac
 
-if printf '%s' "$result" | grep -q '^NO'; then
+if grep -q '^NO' <<<"$result"; then
   echo "STOPPED: the database rights are not what they should be." >&2
   exit 1
 fi
