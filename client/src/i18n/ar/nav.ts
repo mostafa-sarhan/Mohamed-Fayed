@@ -69,6 +69,10 @@ export const nav = {
       youtube: "يوتيوب",
       facebook: "فيسبوك",
     },
+    credit: {
+      label: "تصميم وتطوير",
+      studio: "Sarhan Tech",
+    },
     copyright: (year: string, brand: string) => `© ${year} ${brand}. كل الحقوق محفوظة.`,
   },
 } satisfies NavDict;

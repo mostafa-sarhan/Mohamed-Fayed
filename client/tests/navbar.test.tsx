@@ -349,22 +349,34 @@ describe("the footer", () => {
    * being read, which is the thing config/site.ts holding bare paths could
    * not have done.
    */
+  /**
+   * The three policies, in the two places the approved layout puts them.
+   *
+   * The refund policy is a link somebody looks for before buying, so it sits
+   * with the rest of the help; privacy and terms are small print and live in
+   * the bottom row with the copyright. There is no "Policies" column any
+   * more, which is why this asks for each by where it now is.
+   */
   it("links the three policies, in this language", async () => {
     renderChrome("ar");
 
-    const legal = await screen.findByRole("navigation", { name: "السياسات" });
-    expect(within(legal).getByRole("link", { name: "سياسة الخصوصية" })).toHaveAttribute(
-      "href",
-      "/ar/privacy",
-    );
-    expect(within(legal).getByRole("link", { name: "شروط الاستخدام" })).toHaveAttribute(
-      "href",
-      "/ar/terms",
-    );
-    expect(within(legal).getByRole("link", { name: "سياسة الاسترجاع" })).toHaveAttribute(
+    const help = await screen.findByRole("navigation", { name: "المساعدة" });
+    expect(within(help).getByRole("link", { name: "سياسة الاسترجاع" })).toHaveAttribute(
       "href",
       "/ar/refund",
     );
+
+    const small = screen.getByRole("navigation", { name: "السياسات" });
+    expect(within(small).getByRole("link", { name: "سياسة الخصوصية" })).toHaveAttribute(
+      "href",
+      "/ar/privacy",
+    );
+    expect(within(small).getByRole("link", { name: "شروط الاستخدام" })).toHaveAttribute(
+      "href",
+      "/ar/terms",
+    );
+    // And the refund policy is not repeated down there.
+    expect(within(small).queryByRole("link", { name: "سياسة الاسترجاع" })).not.toBeInTheDocument();
   });
 
   it("points sign-in at the sign-in page, in this language", async () => {

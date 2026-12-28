@@ -384,7 +384,12 @@ export function Navbar() {
             button it belongs to. Gone entirely for a student who has the
             course — see `selling` above. */}
         {phoneBar ? (
-          <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
+          <div
+            // The footer measures this to end its credit strip exactly where
+            // the bar begins: see use-bar-height.ts.
+            data-buy-bar=""
+            className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]"
+          >
             {/* With no price set there is nothing to say on this side, so the
                 button takes the whole bar instead of standing by a hole. */}
             {unpriced ? null : (

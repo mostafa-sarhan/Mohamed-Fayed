@@ -89,6 +89,16 @@ export const nav = {
       youtube: "YouTube",
       facebook: "Facebook",
     },
+    /**
+     * The strip across the very bottom, in the site's green.
+     *
+     * "Sarhan Tech" is a name and stays in Latin on the Arabic page too,
+     * which is how the studio writes it.
+     */
+    credit: {
+      label: "Designed and built by",
+      studio: "Sarhan Tech",
+    },
     copyright: (year: string, brand: string) => `© ${year} ${brand}. All rights reserved.`,
   },
 };

@@ -86,6 +86,9 @@ describe("the dictionaries", () => {
       "auth.fields.passwordPlaceholder",
       "auth.signUp.termsTail",
       "auth.confirmBar.tail",
+      // A studio's name, written the way the studio writes it. It stays in
+      // Latin on the Arabic page, like a brand on a label.
+      "nav.footer.credit.studio",
       // The cut-out numerals on the not-found page are read out as "404" in
       // both languages: it is a figure, not a word.
       "notFound.figure",
@@ -118,6 +121,7 @@ describe("the dictionaries", () => {
   it("write Arabic in Arabic", () => {
     const arabicScript = /[\u0600-\u06FF]/;
     const exempt = new Set([
+      "nav.footer.credit.studio",
       "common.titleSeparator",
       "common.languageLabel.en",
       "common.languageShort.en",

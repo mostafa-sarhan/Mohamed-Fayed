@@ -52,9 +52,21 @@ const show = () =>
     </MemoryRouter>,
   );
 
+/**
+ * The contact icons, and only those.
+ *
+ * Every address in this row is one the owner typed into Settings, so the row
+ * is found by the icons' own labels rather than by "every link that leaves
+ * the site" — the footer has two others of those now, the credit strip and
+ * "Contact us" when a WhatsApp number is saved, and neither belongs to this
+ * row or to this test.
+ */
+const SOCIAL_LABELS = ["WhatsApp", "Email", "Instagram", "TikTok", "YouTube", "Facebook"];
+
 const links = () =>
   screen
     .queryAllByRole("link")
+    .filter((a) => SOCIAL_LABELS.includes(a.getAttribute("aria-label") ?? ""))
     .map((a) => a.getAttribute("href"))
     .filter((href) => href?.startsWith("http"));
 
