@@ -113,6 +113,22 @@ compare_counts() {
   return 0
 }
 
+# A dump of the database, taken now, before anything is changed.
+#
+# `systemctl start` on a oneshot unit waits for it, but says nothing useful
+# when it fails, so the dump is looked for afterwards: a file under a minute
+# old, which is the only evidence that matters. A deploy without this does
+# not go on.
+back_up_database() {
+  "${SSH[@]}" "$SERVER" "
+    set -euo pipefail
+    systemctl start fayed-backup
+    newest=\$(find /var/backups/fayed -name 'fayed-*.dump' -mmin -2 -print -quit)
+    [ -n \"\$newest\" ] || { echo 'no new dump appeared' >&2; exit 1; }
+    ls -lh \"\$newest\" | awk '{ print \"    \" \$9 \"  \" \$5 }'
+  "
+}
+
 # Sends the committed code. What is not committed never reaches the server.
 send_code() {
   cd "$ROOT"

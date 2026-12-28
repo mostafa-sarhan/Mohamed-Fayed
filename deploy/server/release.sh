@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Builds a version already in /srv/fayed/releases, switches to it, and goes
-# back if it does not answer. Usage: release.sh <version> <domain>
+# back if it does not answer.
+#
+# Usage: release.sh <version> <domain> [--backup-taken]
+#
+# --backup-taken says the caller has already dumped the database, which
+# deploy.sh does as its own step so that a failed backup stops a deploy
+# before anything else has moved. Without it this takes its own dump.
 set -euo pipefail
 version="$1"
 domain="$2"
@@ -23,7 +29,21 @@ as_site env VITE_SITE_URL="https://$domain" VITE_COMING_SOON=false VITE_GOOGLE_C
 rm -rf node_modules
 
 say "Database"
-systemctl start fayed-backup
+
+# A dump exists, taken minutes ago, before the migration runs.
+#
+# deploy.sh takes it as its own step and says so with --backup-taken, so
+# that a deploy stops on a failed backup before anything else has moved.
+# Run by hand without that, this takes one itself — a release that migrates
+# with no way back is the one mistake here that cannot be undone.
+if [ "${3:-}" != "--backup-taken" ]; then
+  systemctl start fayed-backup
+  if ! grep -q . <<<"$(find /var/backups/fayed -name 'fayed-*.dump' -mmin -2 -print -quit)"; then
+    echo "STOPPED: no backup was made, so the migration was not run. Check: df -h /var/backups" >&2
+    exit 1
+  fi
+fi
+
 cd "$new/server"
 
 # The migration runs as the role that owns the tables, not as the site's.
