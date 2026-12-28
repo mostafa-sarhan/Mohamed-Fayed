@@ -667,3 +667,95 @@ describe("a name that reads the other way", () => {
     expect(directionOf(file)).toBe("auto");
   });
 });
+
+/**
+ * The address over the picture, inside the real player.
+ *
+ * The watcher itself is tested in `watermark.test.tsx`; what is checked here
+ * is the wiring — that the mark is inside the element that goes full screen,
+ * that it is under the controls rather than over them, and that taking it
+ * away stops the film.
+ */
+describe("the watermark in the player", () => {
+  async function playerWith(container: HTMLElement) {
+    // The page loads before the player exists, so the element is waited for
+    // and then waited on: `src` is set when hls.js has resolved, which is
+    // also when the player starts listening.
+    await waitFor(() => {
+      expect(container.querySelector("video")).not.toBeNull();
+    });
+    const film = container.querySelector("video")!;
+    await waitFor(() => {
+      expect(film.getAttribute("src")).toBeTruthy();
+    });
+    return film;
+  }
+
+  it("shows the student's own address", async () => {
+    const { container } = renderCourse("/en/learn/l2");
+    await playerWith(container);
+
+    expect(await screen.findByText(USER.email)).toBeInTheDocument();
+  });
+
+  /**
+   * Inside the element that goes full screen, not inside the video.
+   *
+   * Full screen on the `<video>` itself hands the browser's own controls
+   * back and takes the mark with them, which is why the wrapper is the
+   * target — and why the mark has to be inside that wrapper to survive it.
+   */
+  it("sits inside the element that goes full screen", async () => {
+    const { container } = renderCourse("/en/learn/l2");
+    await playerWith(container);
+
+    const mark = await screen.findByText(USER.email);
+    const frame = container.querySelector("video")!.parentElement!;
+    expect(frame.contains(mark)).toBe(true);
+    // The element full screen is asked for is the one with the keyboard
+    // handler on it, which is the same wrapper.
+    expect(frame.getAttribute("tabindex")).toBe("0");
+  });
+
+  /** Under the controls, and never in the way of a click meant for them. */
+  it("never covers the controls", async () => {
+    const { container } = renderCourse("/en/learn/l2");
+    await playerWith(container);
+
+    const mark = await screen.findByText(USER.email);
+    expect(mark.className).toContain("pointer-events-none");
+    expect(mark.className).toContain("z-10");
+
+    // The bar the buttons live in is above it.
+    const bar = container.querySelector(".z-20");
+    expect(bar).not.toBeNull();
+    expect(bar?.querySelector("input[type=range]")).not.toBeNull();
+  });
+
+  /**
+   * Taking the mark off stops the film.
+   *
+   * Paused, not refused: the lesson is still his, the session is untouched,
+   * and the mark is already back by the time the film stops — so pressing
+   * play carries on from the same second.
+   */
+  it("pauses the film when the mark is taken away", async () => {
+    const { container } = renderCourse("/en/learn/l2");
+    const film = await playerWith(container);
+
+    const pause = vi.spyOn(film, "pause").mockImplementation(() => undefined);
+    const mark = await screen.findByText(USER.email);
+    mark.style.setProperty("display", "none");
+
+    await waitFor(
+      () => {
+        expect(pause).toHaveBeenCalled();
+      },
+      { timeout: 3000 },
+    );
+
+    // And it is back, with the address it had.
+    expect(mark.style.getPropertyValue("display")).toBe("block");
+    expect(mark.textContent).toBe(USER.email);
+  });
+});

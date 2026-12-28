@@ -29,7 +29,7 @@ type Props = {
  */
 export function Player({ lessonId, startAt, email, onProgress, onEnded }: Props) {
   const { t } = useI18n();
-  const wrapper = useRef<HTMLDivElement>(null);
+  const wrapper = useRef<HTMLDivElement | null>(null);
   const video = useRef<HTMLVideoElement>(null);
   const [element, setElement] = useState<HTMLVideoElement | null>(null);
 
@@ -41,6 +41,14 @@ export function Player({ lessonId, startAt, email, onProgress, onEnded }: Props)
   const [full, setFull] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+
+  /*
+   * The watermark needs to know which element is the player.
+   *
+   * As state rather than as a ref, because the mark is told about it through
+   * a prop and a ref does not re-render when it is filled in.
+   */
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
 
   const film = useHls({ video: element, src: masterPlaylistUrl(lessonId), startAt, attempt });
 
@@ -129,6 +137,20 @@ export function Player({ lessonId, startAt, email, onProgress, onEnded }: Props)
     return () => document.removeEventListener("fullscreenchange", onFull);
   }, []);
 
+  /**
+   * The mark was taken off the picture, so the film stops.
+   *
+   * Pausing and not refusing: the student keeps the lesson, keeps his
+   * session, and can press play the moment the mark is back — which it
+   * already is by the time this runs. Nothing is reported anywhere and
+   * nobody is accused; the point is that a recording made from this page
+   * carries the address of the account that made it, and a film that stops
+   * whenever the mark goes is what keeps that true.
+   */
+  const markTampered = useCallback(() => {
+    video.current?.pause();
+  }, []);
+
   /* -- the controls --------------------------------------------------------- */
 
   const toggle = useCallback(() => {
@@ -200,7 +222,10 @@ export function Player({ lessonId, startAt, email, onProgress, onEnded }: Props)
 
   return (
     <div
-      ref={wrapper}
+      ref={(node) => {
+        wrapper.current = node;
+        setFrame(node);
+      }}
       tabIndex={0}
       onKeyDown={onKey}
       aria-label={t.learn.player.label}
@@ -216,7 +241,7 @@ export function Player({ lessonId, startAt, email, onProgress, onEnded }: Props)
         onContextMenu={(event) => event.preventDefault()}
       />
 
-      <Watermark email={email} />
+      <Watermark email={email} player={frame} onTampered={markTampered} />
 
       {/* The big button, over the poster, until the film is running. */}
       {!playing && (
