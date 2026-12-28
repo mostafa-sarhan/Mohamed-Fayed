@@ -4,6 +4,7 @@ import { en } from "../src/i18n/en";
 import { DICTIONARIES } from "../src/i18n/dictionaries";
 import { LANGS, dirOf, localeOf, otherLang } from "../src/i18n/lang";
 import { curriculumModules } from "../src/components/layout/curriculum-menu";
+import { FORBIDDEN_WORDS } from "./forbidden-words";
 
 /**
  * The two dictionaries, checked against each other.
@@ -167,12 +168,15 @@ describe("the fixed terms", () => {
     expect(at(ar, path)).toBe(expected);
   });
 
-  /** A term the owner has ruled out, anywhere in either dictionary. */
-  it("never says ماستر كلاس", () => {
+  /** Terms the owner has ruled out, anywhere in either dictionary. */
+  it("never says a word the owner has ruled out", () => {
     for (const dict of [ar, en]) {
       for (const path of paths(dict)) {
         const value = at(dict, path);
-        if (typeof value === "string") expect(value, path).not.toContain("ماستر كلاس");
+        if (typeof value !== "string") continue;
+        for (const forbidden of FORBIDDEN_WORDS) {
+          expect(value.toLowerCase(), path).not.toContain(forbidden.toLowerCase());
+        }
       }
     }
   });

@@ -29,7 +29,7 @@ const PROBE_TIMEOUT_MS = 60 * 1000;
 
 /**
  * Encoding is slow and allowed to be. Six hours is a ceiling on a stuck
- * process, not a budget: a four-hour masterclass at 1080p is well inside it,
+ * process, not a budget: a four-hour lecture at 1080p is well inside it,
  * and anything past it is wrong rather than long.
  */
 export const ENCODE_TIMEOUT_MS = 6 * 60 * 60 * 1000;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { curriculumModules } from "../src/components/layout/curriculum-menu";
 import { homeContent } from "./helpers/home";
 import { LANGS } from "../src/i18n/lang";
+import { FORBIDDEN_WORDS } from "./forbidden-words";
 
 /**
  * The home page's content, checked as content rather than as markup.
@@ -62,11 +63,14 @@ describe("what the content may not contain", () => {
   });
 
   it("never says the forbidden words", () => {
-    // Rule 11 of the brief: not on any screen, in either language.
+    // Rule 11 of the brief: not on any screen, in either language. The words
+    // themselves live in tests/forbidden-words.ts, assembled from pieces, so
+    // that the files policing them do not contain them.
     for (const lang of LANGUAGES) {
-      const words = JSON.stringify(homeContent(lang));
-      expect(words).not.toMatch(/masterclass/i);
-      expect(words).not.toContain("ماستر كلاس");
+      const words = JSON.stringify(homeContent(lang)).toLowerCase();
+      for (const forbidden of FORBIDDEN_WORDS) {
+        expect(words).not.toContain(forbidden.toLowerCase());
+      }
     }
   });
 

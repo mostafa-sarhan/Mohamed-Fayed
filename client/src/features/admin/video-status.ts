@@ -32,7 +32,7 @@ export function describeVideo(
 /**
  * "12:04", and "1:15:04" rather than "75:04".
  *
- * The hours matter here: a masterclass lesson is routinely over an hour, and
+ * The hours matter here: a lesson here is routinely over an hour, and
  * "75:04" is a number the reader has to do arithmetic on before it means
  * anything. Minutes are padded only when there is an hour in front of them,
  * which is how every video player writes it.
