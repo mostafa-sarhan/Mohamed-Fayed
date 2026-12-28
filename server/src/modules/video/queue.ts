@@ -43,9 +43,19 @@ export const WORKER_ID = `${process.pid.toString()}-${randomUUID().slice(0, 8)}`
  * becomes one silent loop — and this way the compiler is what stops the
  * lesson path reading a lesson id that a home film does not have.
  */
-export type ClaimedJob =
+/**
+ * `queuedSeconds`: how long this job sat waiting before anyone took it.
+ *
+ * Worked out here because here is where both ends of it are already known,
+ * and reported by the worker in its one timing line. It is the stage nothing
+ * else can see: the owner watches "preparing" from the moment the upload
+ * finishes, and whether those minutes were spent encoding or waiting behind
+ * another lesson is invisible from outside.
+ */
+export type ClaimedJob = { queuedSeconds: number } & (
   | { kind: "LESSON"; id: string; assetId: string; lessonId: string; attempts: number }
-  | { kind: "HOME_FILM" | "HOME_TRAILER"; id: string; assetId: string; attempts: number };
+  | { kind: "HOME_FILM" | "HOME_TRAILER"; id: string; assetId: string; attempts: number }
+);
 
 /**
  * Takes the oldest queued job, if there is one.
@@ -66,7 +76,14 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
   const candidate = await prisma.videoJob.findFirst({
     where: { status: VideoJobStatus.QUEUED },
     orderBy: { createdAt: "asc" },
-    select: { id: true, assetId: true, lessonId: true, attempts: true, kind: true },
+    select: {
+      id: true,
+      assetId: true,
+      lessonId: true,
+      attempts: true,
+      kind: true,
+      createdAt: true,
+    },
   });
   if (!candidate) return null;
 
@@ -88,6 +105,7 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
   if (claimed.count === 0) return null;
 
   const attempts = candidate.attempts + 1;
+  const queuedSeconds = (now.getTime() - candidate.createdAt.getTime()) / 1000;
 
   /*
    * The database's CHECK constraint says a lesson job has a lesson and a
@@ -97,7 +115,13 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
    * `undefined`.
    */
   if (candidate.kind !== VideoJobKind.LESSON) {
-    return { kind: candidate.kind, id: candidate.id, assetId: candidate.assetId, attempts };
+    return {
+      kind: candidate.kind,
+      id: candidate.id,
+      assetId: candidate.assetId,
+      attempts,
+      queuedSeconds,
+    };
   }
 
   if (candidate.lessonId === null) {
@@ -111,6 +135,7 @@ export async function claimNextJob(): Promise<ClaimedJob | null> {
     assetId: candidate.assetId,
     lessonId: candidate.lessonId,
     attempts,
+    queuedSeconds,
   };
 }
 

@@ -338,6 +338,7 @@ async function runOne(): Promise<boolean> {
     if (stopper.signal.aborted) throw new TranscodeFailed("cancelled", "Cancelled.");
 
     // Published only now, complete, in one move.
+    const publishStarted = Date.now();
     const prefix = videoStorage.newPrefix();
     await videoStorage.publish(workDir, prefix);
     workDir = null;
@@ -371,6 +372,29 @@ async function runOne(): Promise<boolean> {
     }
 
     published = true;
+
+    /*
+     * One line per lesson, saying where the time went.
+     *
+     * Written because "preparing is slow" is not something anybody can act
+     * on, and because the only way this was ever measured before was reading
+     * the modified times off the segments afterwards. Four numbers and the
+     * ratio against the film's own length: a lesson that takes 1.5x its own
+     * duration is the machine working as expected, and one that takes 4x is
+     * a question with somewhere to start.
+     */
+    const stages = result.stages;
+    const waited = job.queuedSeconds;
+    const publishSeconds = (Date.now() - publishStarted) / 1000;
+    const totalSeconds = waited + stages.probe + stages.encode + stages.poster + publishSeconds;
+    const times = (seconds: number) => `${seconds.toFixed(1)}s`;
+
+    console.info(
+      `Video: prepared ${String(result.durationSec)}s of film as ${result.variants.join("/")} in ` +
+        `${times(totalSeconds)} (${(totalSeconds / Math.max(1, result.durationSec)).toFixed(2)}x) — ` +
+        `queued ${times(waited)}, probe ${times(stages.probe)}, encode ${times(stages.encode)}, ` +
+        `poster ${times(stages.poster)}, publish ${times(publishSeconds)}`,
+    );
 
     await finishJob(job.id);
     return true;
