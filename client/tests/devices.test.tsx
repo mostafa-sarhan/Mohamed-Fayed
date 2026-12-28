@@ -52,7 +52,10 @@ const DEVICES = [
 let calls: string[] = [];
 let bodies: Record<string, unknown>[] = [];
 
-function mockApi(responder: Responder, { signedIn = false, whatsapp = "+201234567890" } = {}) {
+function mockApi(
+  responder: Responder,
+  { signedIn = false, whatsapp = "+201234567890" }: { signedIn?: boolean; whatsapp?: string | null } = {},
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {

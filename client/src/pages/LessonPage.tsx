@@ -179,7 +179,19 @@ export function LessonPage() {
         />
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-          <h1 className="text-[clamp(24px,2.4vw,34px)] font-bold leading-[1.25]">{lesson.title}</h1>
+          {/*
+            dir="auto" because the name is the owner's, not the page's: a
+            lesson called "01-GETTING CLIENTS" read as Arabic text came out
+            "GETTING CLIENTS-01", with the leading number pulled to the far
+            end. The side list already did this, which is why the two
+            disagreed. See src/i18n/isolate.ts for the longer version.
+          */}
+          <h1
+            dir="auto"
+            className="text-start text-[clamp(24px,2.4vw,34px)] font-bold leading-[1.25]"
+          >
+            {lesson.title}
+          </h1>
 
           {/* Only when there is a number to reach. An icon that opens
               nothing is worse than no icon. */}
@@ -272,7 +284,9 @@ export function LessonPage() {
                         <path d="M11.5 2.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 17.5h8a1.5 1.5 0 0 0 1.5-1.5V6.5z" />
                         <path d="M11.5 2.5v4h4" />
                       </svg>
-                      <span className="min-w-0 flex-1 truncate">{file.title}</span>
+                      <span dir="auto" className="min-w-0 flex-1 truncate text-start">
+                        {file.title}
+                      </span>
                       <span className="shrink-0 text-[13px] uppercase text-muted">
                         {describeFile(file.originalName, file.sizeBytes)}
                       </span>

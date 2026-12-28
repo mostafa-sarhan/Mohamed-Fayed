@@ -26,6 +26,7 @@ import {
   stepModule,
 } from "../../features/admin/course-order";
 import { useCourseOrder } from "../../features/admin/useCourseOrder";
+import { isolate } from "../../i18n/isolate";
 import { useI18n } from "../../i18n/useAdminI18n";
 import { useDragSort } from "../../features/admin/useDragSort";
 import {
@@ -459,7 +460,9 @@ export function CoursePage() {
           </h1>
           <p dir="auto" className="m-0 mt-2 text-start text-[14px] text-muted">
             {words.summary(
-              course.title,
+              // Isolated, because this is the owner's name inside our
+              // sentence: see src/i18n/isolate.ts.
+              isolate(course.title),
               words.modules(course.moduleCount),
               words.lessons(course.lessonCount),
               numbers.format(course.previewCount),

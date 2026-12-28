@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Dialog, DialogPrimary, DialogSecondary } from "../../components/admin/Dialog";
 import { TextField } from "../../components/auth/TextField";
+import { isolate } from "../../i18n/isolate";
 import { useI18n } from "../../i18n/useAdminI18n";
 
 /**
@@ -187,7 +188,7 @@ export function LessonNameDialog({
           placeholder={words.lessonTitlePlaceholder}
           value={title}
           onChange={(event) => setTitle(event.target.value)}
-          hint={words.lessonHint(moduleTitle)}
+          hint={words.lessonHint(isolate(moduleTitle))}
           error={failure ?? undefined}
         />
       </form>

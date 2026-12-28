@@ -130,10 +130,10 @@ function mockServer({ outline = OUTLINE, lesson = LESSON, user = USER }: Answers
   );
 }
 
-function renderCourse(path = "/en/learn") {
+function renderCourse(path = "/en/learn", lang: "en" | "ar" = "en") {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <WithLanguage lang="en">
+      <WithLanguage lang={lang}>
         <AuthProvider>
           <Routes>
             <Route path="/:lang/learn" element={<LearnPage />} />
@@ -576,5 +576,94 @@ describe("the end of the last lesson", () => {
     await screen.findByRole("heading", { name: "Learning approach", level: 1 });
 
     expect(screen.getByRole("link", { name: /next/i })).toHaveAttribute("href", "/en/learn/l3");
+  });
+});
+
+/**
+ * Names the owner typed, in a page written the other way round.
+ *
+ * The bug: a lesson called "01-GETTING CLIENTS" showed as
+ * "GETTING CLIENTS-01" in the big title on the Arabic page, while the list
+ * beside it had it right. Nothing was wrong with the string — in a
+ * right-to-left paragraph the digits and the hyphen are neutral characters
+ * that take their direction from what surrounds them, so the leading "01-"
+ * was carried to the far end of the Latin run. The list had `dir="auto"` and
+ * the title did not.
+ *
+ * These tests assert the attribute rather than the rendered order, because
+ * jsdom has no bidi engine: it will not reorder anything, so a test that
+ * read the text back would pass no matter what. The attribute is the fix,
+ * and the ordering was checked in a real browser.
+ */
+describe("a name that reads the other way", () => {
+  const NUMBERED = "01-GETTING CLIENTS";
+
+  /** The one element the attribute has to be on, or inherited from. */
+  function directionOf(element: HTMLElement): string | null {
+    for (let at: HTMLElement | null = element; at !== null; at = at.parentElement) {
+      const dir = at.getAttribute("dir");
+      if (dir !== null) return dir;
+    }
+    return null;
+  }
+
+  it("lets the big title decide its own direction", async () => {
+    mockServer({
+      lesson: { ...LESSON, title: NUMBERED },
+      outline: {
+        ...OUTLINE,
+        modules: [
+          {
+            ...OUTLINE.modules[0]!,
+            lessons: [{ ...OUTLINE.modules[0]!.lessons[1]!, title: NUMBERED }],
+          },
+        ],
+      },
+    });
+    renderCourse("/ar/learn/l2", "ar");
+
+    const title = await screen.findByRole("heading", { level: 1, name: NUMBERED });
+    expect(directionOf(title)).toBe("auto");
+  });
+
+  it("agrees with the list beside it", async () => {
+    mockServer({
+      lesson: { ...LESSON, title: NUMBERED },
+      outline: {
+        ...OUTLINE,
+        modules: [
+          {
+            ...OUTLINE.modules[0]!,
+            title: "02-SETUP",
+            lessons: [{ ...OUTLINE.modules[0]!.lessons[1]!, title: NUMBERED }],
+          },
+        ],
+      },
+    });
+    renderCourse("/ar/learn/l2", "ar");
+
+    const heading = await screen.findByRole("heading", { level: 1, name: NUMBERED });
+    // Both the title and every copy of the name in the list, including the
+    // module's: the two disagreeing is what the owner saw.
+    for (const found of screen.getAllByText(NUMBERED)) {
+      expect(directionOf(found), `a copy of "${NUMBERED}" had no direction of its own`).toBe("auto");
+    }
+    for (const found of screen.getAllByText("02-SETUP")) {
+      expect(directionOf(found)).toBe("auto");
+    }
+    expect(directionOf(heading)).toBe("auto");
+  });
+
+  it("lets an attached file's name decide too", async () => {
+    mockServer({
+      lesson: {
+        ...LESSON,
+        files: [{ id: "f1", title: "03-WORKSHEET", sizeBytes: 1024, originalName: "w.pdf" }],
+      },
+    });
+    renderCourse("/ar/learn/l2", "ar");
+
+    const file = await screen.findByText("03-WORKSHEET");
+    expect(directionOf(file)).toBe("auto");
   });
 });

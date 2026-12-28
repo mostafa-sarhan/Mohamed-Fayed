@@ -209,6 +209,15 @@ function renderAdmin(entry = "/admin/course") {
 }
 
 const onCourse = () => screen.findByRole("heading", { level: 1, name: "Course" });
+
+/**
+ * Text with its invisible formatting characters taken out.
+ *
+ * Names the owner typed are wrapped in a directional isolate before they go
+ * into one of our sentences, which puts two zero-width characters into the
+ * text. A reader never sees them; a string comparison does.
+ */
+const plain = (text: string): string => text.replace(/\p{Cf}/gu, "");
 const dialog = () => screen.getByRole("dialog");
 
 /** The lesson titles as the page has them now, module by module. */
@@ -252,7 +261,15 @@ describe("the course page's states", () => {
     await onCourse();
 
     expect(screen.getByText("Loading…")).toBeInTheDocument();
-    await screen.findByText(/AI Commercials · 2 modules · 3 lessons/);
+    // The course's own name is wrapped in a directional isolate before it
+    // goes into this sentence, so the match ignores formatting characters.
+    // See src/i18n/isolate.ts and the tests at the end of this file.
+    await screen.findByText(
+      (_, node) => plain(node?.textContent ?? "").includes("AI Commercials · 2 modules · 3 lessons"),
+      // The paragraph itself: a `textContent` matcher would otherwise match
+      // every ancestor of it as well.
+      { selector: "p" },
+    );
     expect(shown()).toEqual([["A", "B"], ["C"]]);
   });
 
@@ -1866,5 +1883,57 @@ describe("uploading a file", () => {
     // no longer there.
     expect(requests[0]!.aborted).toBe(true);
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/course"));
+  });
+});
+
+/**
+ * The owner's own names, inside our sentences.
+ *
+ * A course called "01-GETTING CLIENTS" dropped into an Arabic sentence comes
+ * out with the leading number at the far end, because digits and hyphens take
+ * their direction from the text around them. The name is wrapped in an
+ * isolate before it goes in, which is `<bdi>` in a string — needed here
+ * because the sentence is built by the dictionary as a string and an element
+ * cannot be put inside one.
+ *
+ * jsdom does no reordering, so what is asserted is that the isolate is there.
+ * The ordering itself was checked in a browser.
+ */
+describe("a course name inside a sentence", () => {
+  const FSI = "\u2068";
+  const PDI = "\u2069";
+
+  it("is wrapped so the sentence cannot reorder it", async () => {
+    serve(base(() => json(200, { ...COURSE, title: "01-GETTING CLIENTS" })));
+    renderAdmin();
+    await onCourse();
+
+    const summary = await screen.findByText(
+      (_, node) => (node?.textContent ?? "").includes(`${FSI}01-GETTING CLIENTS${PDI}`),
+      { selector: "p" },
+    );
+    expect(summary).toBeInTheDocument();
+  });
+
+  it("names the module the same way when asking for a new lesson", async () => {
+    serve(
+      base(() =>
+        json(200, {
+          ...COURSE,
+          modules: [{ ...COURSE.modules[0]!, title: "02-SETUP" }, COURSE.modules[1]!],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAdmin();
+    await onCourse();
+
+    await user.click(screen.getAllByRole("button", { name: "Add lesson" })[0]!);
+    expect(
+      within(dialog()).getByText(
+        (_, node) => (node?.textContent ?? "").includes(`${FSI}02-SETUP${PDI}`),
+        { selector: "p" },
+      ),
+    ).toBeInTheDocument();
   });
 });

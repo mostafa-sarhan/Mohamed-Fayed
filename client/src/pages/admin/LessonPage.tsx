@@ -17,6 +17,7 @@ import {
 import { describeUploadFailure, uploadLessonFile } from "../../features/admin/upload";
 import { getVideo, removeVideo, type VideoState } from "../../features/admin/video.api";
 import { useUnsavedChanges } from "../../features/admin/useUnsavedChanges";
+import { isolate } from "../../i18n/isolate";
 import { useI18n } from "../../i18n/useAdminI18n";
 import { DeleteLessonDialog, RemoveVideoDialog } from "./CourseDialogs";
 import { LessonFilesCard } from "./LessonFilesCard";
@@ -515,7 +516,7 @@ export function LessonPage() {
                 className="h-11 w-full cursor-pointer rounded-[12px] border border-field bg-surface px-3 text-[14px] text-ink outline-none transition-[border-color,box-shadow] duration-200 focus:border-ink focus:shadow-[0_0_0_4px_var(--ring)]"
               >
                 {lesson.modules.map((module) => (
-                  <option key={module.id} value={module.id}>
+                  <option key={module.id} value={module.id} dir="auto">
                     {module.title}
                   </option>
                 ))}
@@ -658,7 +659,7 @@ export function LessonPage() {
           <p className="m-0 text-[14px] leading-relaxed text-muted">
             {uploading === null
               ? words.leave.unsavedBody
-              : words.leave.uploadingBody(uploading)}
+              : words.leave.uploadingBody(isolate(uploading))}
           </p>
         </Dialog>
       ) : null}

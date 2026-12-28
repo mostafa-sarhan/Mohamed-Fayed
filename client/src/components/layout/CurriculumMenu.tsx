@@ -39,7 +39,9 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
                 {formatNumber(index + 1, locale)}
               </span>
               <span>
-                <b className="block text-[15px] font-semibold">{module.title}</b>
+                <b dir="auto" className="block text-start text-[15px] font-semibold">
+                  {module.title}
+                </b>
                 <small className="mt-0.5 block text-[13px] leading-[1.5] text-muted">
                   {module.summary}
                 </small>
