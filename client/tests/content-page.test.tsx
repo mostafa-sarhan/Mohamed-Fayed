@@ -155,7 +155,19 @@ describe("a visitor", () => {
 
     expect(await screen.findByRole("heading", { name: en.content.heading, level: 1 })).toBeInTheDocument();
 
-    for (const module of OUTLINE.modules) {
+    /*
+     * Waited for, not asserted straight away.
+     *
+     * The level-one heading above is static page text and is there on the
+     * first paint; the modules come from a second request. Reading them
+     * synchronously after the heading was a race that this test lost under a
+     * loaded machine roughly one run in twenty.
+     */
+    const [first, ...rest] = OUTLINE.modules;
+    expect(
+      await screen.findByRole("heading", { name: new RegExp(first!.title), level: 2 }),
+    ).toBeInTheDocument();
+    for (const module of rest) {
       expect(screen.getByRole("heading", { name: new RegExp(module.title), level: 2 })).toBeInTheDocument();
     }
     for (const module of OUTLINE.modules) {
