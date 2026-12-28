@@ -23,7 +23,7 @@ export const errors = {
     challengeExpired: "الوقت خلص. سجل دخولك تاني.",
     useLogout: "استخدم زر تسجيل الخروج عشان تقفل الجلسة على الجهاز ده.",
     notFound: "الجهاز ده مسجل خروج بالفعل.",
-    whatsappHelp: "كلمنا على واتساب لو محتاج مساعدة.",
+    whatsappHelp: "كلمنا على واتساب",
     cooldownOn: (date: string) => `تقدر تغير أجهزتك تاني يوم ${date}.`,
     cooldownSoon: "تقدر تغير أجهزتك تاني بعد كام يوم.",
   },

@@ -6,7 +6,7 @@ import { prisma } from "../src/config/prisma.js";
 import { setGoogleVerifier } from "../src/lib/auth/google.js";
 import {
   DEVICE_LIMIT,
-  DEVICE_REMOVAL_COOLDOWN_MS,
+  DEVICE_REMOVAL_WINDOW_MS,
   type DeviceSummary,
 } from "../src/lib/auth/devices.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
@@ -410,13 +410,33 @@ describe("resolving the limit", () => {
     expect(await activeSessionCount(user.id)).toBe(2);
   });
 
-  it("refuses a second swap inside the cooldown, and says when it lifts", async () => {
+  /**
+   * Two swaps in a week are fine, and used not to be.
+   *
+   * A cleared cookie is a new device, and so is a private window, a new
+   * browser profile, and a phone that wiped its site data. None of those is
+   * a second person, and under the old one-a-week rule any of them could
+   * lock a paying student out of the course for seven days.
+   */
+  it("lets a second swap through in the same week", async () => {
+    const { user, challenge, devices } = await refused("twice@example.com");
+    await spendRemovals(user.id, 1);
+
+    const res = await resolveWith({ sessionId: devices[0]?.id }, { did: TABLET, dc: challenge });
+
+    expect(res.status).toBe(200);
+    expect(await activeSessionCount(user.id)).toBe(DEVICE_LIMIT);
+  });
+
+  it("refuses the fourth swap in a week, and says when it lifts", async () => {
     const { user, challenge, devices } = await refused("cooldown@example.com");
-    const removedAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastDeviceRemovalAt: removedAt },
+    // Three already spent, the oldest two days ago: the wait ends seven days
+    // after that one, which is when there is room for a fourth.
+    const oldest = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await prisma.deviceRemoval.create({
+      data: { userId: user.id, sessionId: "spent-oldest", via: "device_list", createdAt: oldest },
     });
+    await spendRemovals(user.id, 2);
 
     const res = await resolveWith({ sessionId: devices[0]?.id }, { did: TABLET, dc: challenge });
 
@@ -424,19 +444,16 @@ describe("resolving the limit", () => {
     expect(errorOf(res).code).toBe("DEVICE_COOLDOWN");
 
     const retryAt = (errorOf(res) as unknown as { retryAt: string }).retryAt;
-    expect(new Date(retryAt).getTime()).toBe(removedAt.getTime() + DEVICE_REMOVAL_COOLDOWN_MS);
+    expect(new Date(retryAt).getTime()).toBe(oldest.getTime() + DEVICE_REMOVAL_WINDOW_MS);
 
     expect(await activeSessionCount(user.id)).toBe(2);
   });
 
-  it("lets a swap through once the seven days are up", async () => {
+  /** The window rolls: the oldest leaving it hands the allowance back. */
+  it("lets a swap through once the oldest of the three falls out of the window", async () => {
     const { user, challenge, devices } = await refused("lapsed@example.com");
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        lastDeviceRemovalAt: new Date(Date.now() - DEVICE_REMOVAL_COOLDOWN_MS - 1000),
-      },
-    });
+    await spendRemovals(user.id, 1, DEVICE_REMOVAL_WINDOW_MS + 1000);
+    await spendRemovals(user.id, 2);
 
     const res = await resolveWith({ sessionId: devices[0]?.id }, { did: TABLET, dc: challenge });
 
@@ -576,11 +593,15 @@ describe("the device list", () => {
    * the transaction, behind a lock on the student's own row, so the second
    * request waits for the first and then sees what it did.
    */
-  it("never lets two removals at the same moment both succeed", async () => {
+  it("never lets two removals at the same moment both spend the last one", async () => {
     const user = await createUser({ email: "devrace@example.com" });
     const laptop = await createSession(user.id, LAPTOP);
     const phone = await createSession(user.id, PHONE);
     const tablet = await createSession(user.id, TABLET);
+
+    // Two of the three already spent, so there is exactly one left to race
+    // for. With a full allowance both requests should succeed, and do.
+    await spendRemovals(user.id, 2);
 
     const context = { device: { id: LAPTOP, label: "Laptop" }, origin: {} };
 
@@ -601,18 +622,37 @@ describe("the device list", () => {
       code: "DEVICE_COOLDOWN",
     });
 
-    // The week has begun, once.
-    const after = await prisma.user.findUnique({ where: { id: user.id } });
-    expect(after?.lastDeviceRemovalAt).not.toBeNull();
+    // One allowance spent, not two: three rows, not four.
+    expect(await prisma.deviceRemoval.count({ where: { userId: user.id } })).toBe(3);
   });
 
-  it("applies the same seven-day cooldown", async () => {
+  /**
+   * And with room left, two at once are both allowed.
+   *
+   * The counterpart to the test above: the lock is there to stop one
+   * allowance paying for two removals, not to serialise the whole feature.
+   */
+  it("lets two removals at the same moment both through when there is room", async () => {
+    const user = await createUser({ email: "devroom@example.com" });
+    const laptop = await createSession(user.id, LAPTOP);
+    const phone = await createSession(user.id, PHONE);
+    const tablet = await createSession(user.id, TABLET);
+
+    const context = { device: { id: LAPTOP, label: "Laptop" }, origin: {} };
+
+    const results = await Promise.allSettled([
+      devicesService.removeDevice(user.id, phone.id, laptop.id, context),
+      devicesService.removeDevice(user.id, tablet.id, laptop.id, context),
+    ]);
+
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(2);
+    expect(await activeSessionCount(user.id)).toBe(1);
+    expect(await prisma.deviceRemoval.count({ where: { userId: user.id } })).toBe(2);
+  });
+
+  it("applies the same allowance as the sign-in path", async () => {
     const { user, laptopAccess } = await signedIn("listcool@example.com");
-    const removedAt = new Date(Date.now() - 1000);
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastDeviceRemovalAt: removedAt },
-    });
+    await spendRemovals(user.id, 3);
     const phone = await prisma.session.findFirst({ where: { userId: user.id, deviceId: PHONE } });
 
     const res = await request(app)
@@ -624,7 +664,38 @@ describe("the device list", () => {
     expect((errorOf(res) as unknown as { retryAt: string }).retryAt).toBeTruthy();
     expect(await activeSessionCount(user.id)).toBe(2);
   });
+
+  it("gives the allowance back when the owner resets the account", async () => {
+    const { user } = await signedIn("listreset@example.com");
+    await spendRemovals(user.id, 3);
+
+    await devicesService.resetDevices(user.id, user.id);
+
+    expect(await prisma.deviceRemoval.count({ where: { userId: user.id } })).toBe(0);
+    const after = await prisma.user.findUnique({ where: { id: user.id } });
+    expect(after?.lastDeviceRemovalAt).toBeNull();
+  });
 });
+
+/**
+ * Spends removals without having to perform them.
+ *
+ * The allowance is counted from rows, so filling it is writing rows. `ago`
+ * places them in the past: the window is seven days and the tests need to
+ * stand on both sides of its edge.
+ */
+async function spendRemovals(userId: string, count: number, agoMs = 0): Promise<void> {
+  for (let i = 0; i < count; i += 1) {
+    await prisma.deviceRemoval.create({
+      data: {
+        userId,
+        sessionId: `spent-${String(i)}`,
+        via: "device_list",
+        createdAt: new Date(Date.now() - agoMs),
+      },
+    });
+  }
+}
 
 describe("what gets recorded", () => {
   it("writes a row and an audit entry for every outcome", async () => {
@@ -638,10 +709,7 @@ describe("what gets recorded", () => {
     const chosen = devicesOf(third)[0];
 
     // COOLDOWN
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastDeviceRemovalAt: new Date() },
-    });
+    await spendRemovals(user.id, 3);
     await request(app)
       .post("/api/auth/devices/resolve")
       .set("User-Agent", AGENTS[TABLET] ?? "test")
@@ -649,7 +717,7 @@ describe("what gets recorded", () => {
       .send({ sessionId: chosen?.id });
 
     // RESOLVED
-    await prisma.user.update({ where: { id: user.id }, data: { lastDeviceRemovalAt: null } });
+    await prisma.deviceRemoval.deleteMany({ where: { userId: user.id } });
     const resolved = await request(app)
       .post("/api/auth/devices/resolve")
       .set("User-Agent", AGENTS[TABLET] ?? "test")

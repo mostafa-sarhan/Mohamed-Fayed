@@ -35,7 +35,7 @@ export const errors = {
     challengeExpired: "That took too long. Please sign in again.",
     useLogout: "Use the sign-out button to end the session on this device.",
     notFound: "That device is already signed out.",
-    whatsappHelp: "Message us on WhatsApp if you need help.",
+    whatsappHelp: "Message us on WhatsApp",
     /** "You can change devices again on 28 December 2026." */
     cooldownOn: (date: string) => `You can change devices again on ${date}.`,
     cooldownSoon: "You can change devices again in a few days.",

@@ -52,7 +52,7 @@ const DEVICES = [
 let calls: string[] = [];
 let bodies: Record<string, unknown>[] = [];
 
-function mockApi(responder: Responder, { signedIn = false } = {}) {
+function mockApi(responder: Responder, { signedIn = false, whatsapp = "+201234567890" } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -62,6 +62,11 @@ function mockApi(responder: Responder, { signedIn = false } = {}) {
 
       if (url.endsWith("/auth/me") || url.endsWith("/auth/refresh")) {
         return signedIn ? json(200, USER) : fail(401, "UNAUTHENTICATED");
+      }
+      // The WhatsApp number in the cooldown banner comes from Settings, and
+      // the device page asks for it like every other page does.
+      if (url.includes("/site")) {
+        return json(200, { home: {}, settings: { whatsappNumber: whatsapp } });
       }
       return responder(url, init);
     }),
@@ -288,10 +293,71 @@ describe("the device page", () => {
     // Formatted by the browser, so the test asks for the same formatting
     // rather than pinning one locale's wording.
     expect(alert).toHaveTextContent(`You can change devices again on ${longDate(retryAt, EN_LOCALE)}.`);
-    expect(alert).toHaveTextContent("Message us on WhatsApp if you need help.");
     expect(alert).not.toHaveTextContent("server wording");
     // Still on the page, so they can read it.
     expect(screen.getByText("You’re signed in on two devices")).toBeInTheDocument();
+  });
+
+  /**
+   * The one refusal with a way out worth offering.
+   *
+   * Running out of device changes means being locked out of a course that
+   * was paid for, with nothing on the page that helps and nothing the
+   * student can do but wait. It used to say "message us on WhatsApp" as
+   * plain text, which is a dead end with a suggestion in it.
+   */
+  it("puts a real WhatsApp link in the cooldown banner", async () => {
+    mockApi(() => fail(429, "DEVICE_COOLDOWN", { retryAt: new Date().toISOString() }));
+    const user = userEvent.setup();
+    renderApp("/devices", limitState());
+
+    await user.click(screen.getByRole("button", { name: "Sign out Chrome on Windows" }));
+    await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
+
+    const alert = await screen.findByRole("alert");
+    const link = await within(alert).findByRole("link", { name: "Message us on WhatsApp" });
+    expect(link).toHaveAttribute("href", expect.stringContaining("201234567890"));
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  /** No number saved in Settings: no link, and no broken one either. */
+  it("offers no WhatsApp link when the owner has given no number", async () => {
+    mockApi(() => fail(429, "DEVICE_COOLDOWN", { retryAt: new Date().toISOString() }), {
+      whatsapp: null,
+    });
+    const user = userEvent.setup();
+    renderApp("/devices", limitState());
+
+    await user.click(screen.getByRole("button", { name: "Sign out Chrome on Windows" }));
+    await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("You can change devices again");
+    expect(within(alert).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  /**
+   * The device the server thinks is this browser, left behind.
+   *
+   * A cleared cookie makes the same browser look like a new device, which is
+   * the commonest way to meet this screen — so the page says which of the
+   * two is probably the person reading it, rather than asking him to guess.
+   */
+  it("says which device is probably this browser", async () => {
+    mockApi(() => json(200, []));
+    renderApp("/devices", {
+      devices: [
+        { ...DEVICES[0]!, suggested: false },
+        { ...DEVICES[1]!, suggested: true },
+      ],
+      next: "/en/learn",
+    });
+
+    const rows = await screen.findAllByText(/Probably this browser/);
+    expect(rows).toHaveLength(1);
+    // Beside the one the server marked, and not the other.
+    expect(rows[0]?.closest("li")).toHaveTextContent(DEVICES[1]!.label);
   });
 
   it("sends an expired challenge back to sign in, and says why", async () => {

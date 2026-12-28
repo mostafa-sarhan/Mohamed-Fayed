@@ -161,6 +161,7 @@ model User {
   knownAdminDevices  AdminKnownDevice[]
   sessions           Session[]
   deviceAttempts     DeviceAttempt[]
+  deviceRemovals     DeviceRemoval[]
   emailTokens        EmailToken[]
   progress           LessonProgress[]
   uploadedAssets     Asset[]
@@ -374,6 +375,40 @@ model DeviceAttempt {
   // owner's suspicious-devices view.
   @@index([userId, createdAt])
   @@index([createdAt])
+}
+
+/// One device signed out to make room for another, with when it happened.
+///
+/// The allowance it meters is three removals in any seven days. That cannot
+/// be answered by a single `User.lastDeviceRemovalAt` — one timestamp can say
+/// "the last one was on Tuesday" but not "how many since Tuesday", and a
+/// rolling window needs the count. So the timestamps are kept, one row each,
+/// and the question is asked of them.
+///
+/// `User.lastDeviceRemovalAt` is still written beside these rows. It is what
+/// the owner's student page shows as "last changed a device", and nothing is
+/// gained by taking a column away from a live database to replace it with a
+/// query over this one.
+///
+/// A pure log row, so no updatedAt: nothing here is ever edited.
+model DeviceRemoval {
+  id        String   @id @default(cuid())
+  userId    String
+  /// The session that was signed out. Not a relation: the session row may be
+  /// deleted by a later sweep, and losing the count with it would hand back
+  /// allowance that was already spent.
+  sessionId String
+  /// Which door it came through: "device_list" when the student picked a
+  /// device from the list, "challenge" when a refused sign-in traded one for
+  /// a slot. The two spend the same allowance and are worth telling apart
+  /// when reading the history back.
+  via       String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // The only question ever asked of it: this user's removals since a date.
+  @@index([userId, createdAt])
 }
 
 model EmailToken {

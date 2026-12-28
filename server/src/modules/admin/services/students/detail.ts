@@ -9,7 +9,12 @@ import {
 } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
 import { currentOffer } from "../../../offer/services/offer.service.js";
-import { cooldownEndsAt, DEVICE_LIMIT } from "../../../../lib/auth/devices.js";
+import {
+  cooldownEndsAt,
+  DEVICE_LIMIT,
+  DEVICE_REMOVALS_PER_WINDOW,
+  removalsInWindow,
+} from "../../../../lib/auth/devices.js";
 import {
   accessOf,
   ACTIVITY_DAYS,
@@ -77,7 +82,14 @@ export type StudentDetail = {
     createdAt: Date;
   }[];
   deviceLimit: number;
+  /** When the removal allowance opens again, or null if it is not spent. */
   cooldownUntil: Date | null;
+  /** How many of the window's removals this account has spent, and of how
+      many. The owner's page shows "2 of 3 this week" rather than a bare
+      "waiting": the first says how close somebody is, the second only that
+      he is not there yet. */
+  removalsUsed: number;
+  removalsAllowed: number;
   activity: {
     id: string;
     label: string;
@@ -220,7 +232,14 @@ export async function getStudent(id: string): Promise<StudentDetail> {
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, ACTIVITY_ROWS);
 
-  const [stats, lastSeen] = await Promise.all([deviceStats(id), lastSeenFor([id])]);
+  const [stats, lastSeen, removals] = await Promise.all([
+    deviceStats(id),
+    lastSeenFor([id]),
+    // The allowance is three removals in seven days, counted from rows: the
+    // student's old `lastDeviceRemovalAt` says when the last one was, not how
+    // many there have been, so it cannot answer "is he waiting".
+    removalsInWindow(prisma, id),
+  ]);
   const payment = enrolment?.payment ?? null;
 
   return {
@@ -265,7 +284,9 @@ export async function getStudent(id: string): Promise<StudentDetail> {
       createdAt: row.createdAt,
     })),
     deviceLimit: DEVICE_LIMIT,
-    cooldownUntil: cooldownEndsAt(student.lastDeviceRemovalAt),
+    cooldownUntil: cooldownEndsAt(removals),
+    removalsUsed: removals.length,
+    removalsAllowed: DEVICE_REMOVALS_PER_WINDOW,
     activity,
     stats: { ...stats, days: ACTIVITY_DAYS },
     course,

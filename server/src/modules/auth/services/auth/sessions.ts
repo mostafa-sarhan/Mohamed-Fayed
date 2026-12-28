@@ -15,7 +15,7 @@ import {
   DEVICE_LIMIT,
   DeviceLimitError,
   recordDeviceAttempt,
-  toDeviceSummary,
+  offerOrder,
 } from "../../../../lib/auth/devices.js";
 import type { Device } from "../../../../lib/auth/device.js";
 import {
@@ -186,7 +186,15 @@ export async function startSession(
         // Checked before anything is written, so a refusal leaves the account
         // exactly as it was — including any session this device already had.
         if (others.length >= DEVICE_LIMIT) {
-          throw new DeviceLimitError(user.id, others.slice(0, DEVICE_LIMIT).map(toDeviceSummary));
+          /*
+           * The likeliest one to sign out, first. See `offerOrder`: a cleared
+           * cookie is the commonest way to reach this screen, and when it is,
+           * one of the two devices in the way is this very browser.
+           */
+          throw new DeviceLimitError(
+            user.id,
+            offerOrder(others, device.label).slice(0, DEVICE_LIMIT),
+          );
         }
       }
 

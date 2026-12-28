@@ -6,13 +6,39 @@ import { DeviceCard, DevicePill } from "../components/auth/DeviceCard";
 import { DeviceList } from "../components/auth/DeviceList";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { InfoNote } from "../components/auth/InfoNote";
-import { describeDeviceError, isChallengeExpired } from "../features/auth/device-errors";
+import { describeDeviceError, isChallengeExpired, isDeviceCooldown } from "../features/auth/device-errors";
+import { useWhatsAppHref } from "../features/home/use-site-settings";
 import { afterSignIn } from "../features/auth/destinations";
 import type { DeviceLimitState } from "../features/auth/devices.types";
 import { useAuth } from "../features/auth/useAuth";
 import { useI18n } from "../i18n/useI18n";
 import { useLinks } from "../routes/use-links";
 import { usePageTitle } from "../lib/use-page-title";
+
+/**
+ * The way out of the one refusal a student cannot fix and cannot wait out.
+ *
+ * Having run out of device changes means being locked out of a course he has
+ * paid for, with no button on the page that helps. The number is the one in
+ * the dashboard's Settings; with none saved there is nothing to offer, and
+ * the sentence about when it opens stands on its own.
+ */
+function WhatsAppHelp() {
+  const { t } = useI18n();
+  const href = useWhatsAppHref();
+  if (href === null) return null;
+
+  return (
+    <a
+      href={`${href}?text=${encodeURIComponent(t.nav.whatsapp.message)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="font-semibold text-danger underline underline-offset-4"
+    >
+      {t.errors.devices.whatsappHelp}
+    </a>
+  );
+}
 
 function isDeviceLimitState(value: unknown): value is DeviceLimitState {
   if (typeof value !== "object" || value === null) return false;
@@ -122,6 +148,7 @@ export function DeviceLimitPage() {
       <div className="mt-7">
         <ErrorBanner
           message={failure === null ? null : describeDeviceError(failure, t, locale)}
+          {...(isDeviceCooldown(failure) ? { action: <WhatsAppHelp /> } : {})}
         />
       </div>
 
@@ -134,6 +161,7 @@ export function DeviceLimitPage() {
                 label={device.label}
                 lastSeenAt={device.lastSeenAt}
                 selected={on}
+                suggested={device.suggested === true}
                 action={
                   <DevicePill
                     on={on}
