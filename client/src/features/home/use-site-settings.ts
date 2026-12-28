@@ -1,6 +1,6 @@
 import { useI18n } from "../../i18n/useI18n";
 import { useEffect, useState } from "react";
-import { getSite, type SavedSettings } from "./site.api";
+import { getSite, type Pair, type SavedHome, type SavedSettings } from "./site.api";
 
 /**
  * The ways of reaching him, in the order the footer draws them.
@@ -162,6 +162,60 @@ export function useSocialLinks(): ContactLink[] {
     const href = found.get(name);
     return href === undefined ? [] : [{ name, href }];
   });
+}
+
+/**
+ * The line under the name in the footer, as the owner wrote it.
+ *
+ * It is one of the fields the dashboard offers him, the server stores it and
+ * sends it with the rest of the page — and the footer was printing a line out
+ * of the dictionary instead, so what he typed there was saved, shown back to
+ * him in the editor, and never seen by anybody on the site. Found by walking
+ * every field the server sends and asking which of them the pages read.
+ *
+ * Null while the answer is on its way, which is the only case the footer's
+ * own words still cover: the footer is on every page, and a blank line under
+ * the name for the length of one request is worse than a line that is right
+ * a moment later.
+ *
+ * An emptied line is a line he emptied, and comes back as "". The server has
+ * already decided that: until he saves the page for the first time it sends
+ * the built-in words, and after that it sends exactly what is in the row.
+ */
+export function useFooterDescription(): string | null {
+  const [home, setHome] = useState<SavedHome | null>(null);
+  const { lang } = useI18n();
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    void (async () => {
+      try {
+        setHome((await getSite(controller.signal)).home);
+      } catch {
+        // The footer keeps its own words, which is what it had anyway.
+      }
+    })();
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  /*
+   * A missing field is "not known", not a crash.
+   *
+   * The type says it is always there and the server does send it — but this
+   * hook runs in the footer, which is on every page of the site, and an
+   * answer from an API one version behind would otherwise throw while
+   * reading `[lang]` of nothing and take the whole page with it. The same
+   * shape of fault has been met once before on the dashboard. Falling back
+   * to the footer's own line costs a line that is slightly out of date; the
+   * alternative costs the page.
+   */
+  const line = home?.footerDescription as Partial<Pair> | undefined;
+  if (line === undefined) return null;
+  return (line[lang] ?? "").trim();
 }
 
 /**

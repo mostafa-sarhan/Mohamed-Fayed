@@ -1,7 +1,11 @@
 import { Link } from "react-router-dom";
 import { LEGAL_LINKS } from "../../config/site";
 import { useAuth } from "../../features/auth/useAuth";
-import { useContactDetails, useSocialLinks } from "../../features/home/use-site-settings";
+import {
+  useContactDetails,
+  useFooterDescription,
+  useSocialLinks,
+} from "../../features/home/use-site-settings";
 import { useI18n } from "../../i18n/useI18n";
 import type { Dictionary } from "../../i18n/types";
 import { prefersReducedMotion } from "../../lib/motion";
@@ -67,6 +71,10 @@ export function Footer({ aboveBar }: { aboveBar: boolean }) {
   // The same source the policy pages' contact block reads, so the two can
   // never come to different conclusions about the same address.
   const { address, whatsappHref } = useContactDetails();
+  // What he typed in the dashboard. The dictionary's line only stands in
+  // while the answer is on its way.
+  const saidByHim = useFooterDescription();
+  const description = saidByHim ?? f.description;
   const barHeight = useBarHeight();
 
   // Only the policies that exist: no link to a page that is not there.
@@ -119,7 +127,9 @@ export function Footer({ aboveBar }: { aboveBar: boolean }) {
             >
               {t.common.brand}
             </Link>
-            <p className="mt-3 max-w-[38ch] text-base leading-[1.5] text-muted">{f.description}</p>
+            {description !== "" && (
+              <p className="mt-3 max-w-[38ch] text-base leading-[1.5] text-muted">{description}</p>
+            )}
             {/* `bdi`: it may read left to right inside an Arabic line. */}
             {address !== null && (
               <address className="mt-2.5 max-w-[38ch] text-base not-italic leading-[1.5] text-muted">
