@@ -161,7 +161,7 @@ function serve(handler: Handler) {
 const NO_VIDEO: VideoState = {
   status: null,
   percent: null,
-  startedAt: null,
+  preparingSeconds: null,
   originalName: null,
   durationSec: null,
   width: null,
@@ -1272,14 +1272,19 @@ describe("the Video card", () => {
    */
   it("says how much longer the preparing has to go", async () => {
     // A quarter done, twenty minutes in: an hour left.
-    const startedAt = new Date(Date.now() - 20 * 60_000).toISOString();
-    serve(base(() => json(200, LESSON), { status: "PROCESSING", percent: 25, startedAt }));
+    serve(
+      base(() => json(200, LESSON), {
+        status: "PROCESSING",
+        percent: 25,
+        preparingSeconds: 20 * 60,
+      }),
+    );
 
     renderAdmin("/admin/course/lessons/les_a");
     await screen.findByRole("heading", { level: 1, name: "A" });
 
     const card = screen.getByRole("region", { name: "Video" });
-    await within(card).findByText(/about 1 hour left/);
+    await within(card).findByText(/about 60 minutes left/);
 
     // The bar says what it is for, which is no longer "uploading".
     expect(within(card).getByRole("progressbar")).toHaveAccessibleName(/Preparing/);
@@ -1287,8 +1292,9 @@ describe("the Video card", () => {
 
   /** And says nothing at all rather than a figure it cannot stand behind. */
   it("gives no estimate in the first moments of preparing", async () => {
-    const startedAt = new Date(Date.now() - 3000).toISOString();
-    serve(base(() => json(200, LESSON), { status: "PROCESSING", percent: 1, startedAt }));
+    serve(
+      base(() => json(200, LESSON), { status: "PROCESSING", percent: 1, preparingSeconds: 3 }),
+    );
 
     renderAdmin("/admin/course/lessons/les_a");
     await screen.findByRole("heading", { level: 1, name: "A" });

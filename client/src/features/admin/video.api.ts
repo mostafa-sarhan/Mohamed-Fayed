@@ -22,15 +22,15 @@ export type VideoState = {
   status: VideoStatus | null;
   percent: number | null;
   /**
-   * When the encode now running was claimed, as an ISO string, or null.
+   * How long the encode now running has been going, in seconds, or null.
    *
-   * With `percent`, this is what "about twenty minutes left" is made of. It
-   * comes from the server rather than being timed in the browser so that the
-   * figure is there on the first paint — the owner may well open the page an
-   * hour into an encode, or on a different machine from the one that started
-   * it.
+   * With `percent`, this is what "about twenty minutes left" is made of. A
+   * duration rather than the moment it started: a start time would have to
+   * be subtracted from *this* machine's clock, and a laptop a few minutes
+   * out would report progress that had not happened. The server measures its
+   * own elapsed time and this end only divides.
    */
-  startedAt: string | null;
+  preparingSeconds: number | null;
   originalName: string | null;
   durationSec: number | null;
   width: number | null;

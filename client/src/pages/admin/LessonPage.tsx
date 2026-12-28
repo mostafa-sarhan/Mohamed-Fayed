@@ -680,7 +680,7 @@ const VIDEO_POLL_MS = 5000;
 const EMPTY_VIDEO: VideoState = {
   status: null,
   percent: null,
-  startedAt: null,
+  preparingSeconds: null,
   originalName: null,
   durationSec: null,
   width: null,

@@ -358,7 +358,7 @@ function BodyFor(props: BodyProps) {
      * have no idea". The estimate is absent for the first few per cent
      * rather than wrong; see `prepareTimeLeft`.
      */
-    const left = prepareTimeLeft(video.percent, video.startedAt, words);
+    const left = prepareTimeLeft(video.percent, video.preparingSeconds, words);
 
     return (
       <Progress

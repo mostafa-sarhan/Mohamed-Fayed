@@ -708,6 +708,26 @@ describe("what the card shows", () => {
   });
 
   /**
+   * Never less than what is actually left.
+   *
+   * Eighty minutes used to come back as "about 1 hour", because the hours
+   * were rounded to the nearest one. The owner plans the rest of the
+   * evening around that figure, so under is a broken promise where over is
+   * a pleasant surprise. Everything rounds up now.
+   */
+  it("never says less time than is left", () => {
+    const minute = 60;
+    // 80 minutes: minutes, because they run to two hours, and not "1 hour".
+    expect(timeLeft(0, 80 * minute, 1, words)).toBe("about 80 minutes left");
+    // Just over two hours rounds up to three, not down to two.
+    expect(timeLeft(0, 125 * minute, 1, words)).toBe("about 3 hours left");
+    // And an exact figure stays exact.
+    expect(timeLeft(0, 180 * minute, 1, words)).toBe("about 3 hours left");
+    // Seconds round up to the minute, never down.
+    expect(timeLeft(0, 61, 1, words)).toBe("about 2 minutes left");
+  });
+
+  /**
    * The other wait, which is the long one.
    *
    * Preparing a one-hour lesson is the better part of an hour, and the card
@@ -717,15 +737,35 @@ describe("what the card shows", () => {
    * amount of work.
    */
   it("works out the time left while the server prepares a video", () => {
-    const began = Date.UTC(2026, 11, 28, 10, 0, 0);
-    const at = (minutes: number) => began + minutes * 60_000;
-    const started = new Date(began).toISOString();
+    const minutes = (n: number) => n * 60;
 
     // Ten minutes in and a tenth done: ninety minutes to go.
-    expect(prepareTimeLeft(10, started, words, at(10))).toBe("about 2 hours left");
+    expect(prepareTimeLeft(10, minutes(10), words)).toBe("about 90 minutes left");
     // Half an hour in and three-quarters done: ten minutes to go.
-    expect(prepareTimeLeft(75, started, words, at(30))).toBe("about 10 minutes left");
-    expect(prepareTimeLeft(99, started, words, at(30))).toBe("less than a minute left");
+    expect(prepareTimeLeft(75, minutes(30), words)).toBe("about 10 minutes left");
+    expect(prepareTimeLeft(99, minutes(30), words)).toBe("less than a minute left");
+  });
+
+  /**
+   * The elapsed time is the server's, not this machine's.
+   *
+   * It used to be a start time that the browser subtracted from its own
+   * clock. A laptop five minutes fast then reported five minutes of
+   * encoding that had not happened — and an estimate built on it — and one
+   * set wrongly by an hour showed nothing at all. A duration has no such
+   * failure: both ends measure with the server's clock.
+   */
+  it("does not read the browser's clock", () => {
+    const realNow = Date.now;
+    try {
+      // An hour out, in both directions. Neither may change the answer.
+      for (const skew of [-3_600_000, 0, 3_600_000]) {
+        Date.now = () => realNow() + skew;
+        expect(prepareTimeLeft(25, 600, words)).toBe("about 30 minutes left");
+      }
+    } finally {
+      Date.now = realNow;
+    }
   });
 
   /**
@@ -737,18 +777,14 @@ describe("what the card shows", () => {
    * first few per cent is the honest answer.
    */
   it("says nothing about the time left until it can tell", () => {
-    const began = Date.UTC(2026, 11, 28, 10, 0, 0);
-    const at = (seconds: number) => began + seconds * 1000;
-    const started = new Date(began).toISOString();
-
-    expect(prepareTimeLeft(null, started, words, at(600))).toBe("");
-    expect(prepareTimeLeft(40, null, words, at(600))).toBe("");
-    expect(prepareTimeLeft(40, "not a date", words, at(600))).toBe("");
+    expect(prepareTimeLeft(null, 600, words)).toBe("");
+    expect(prepareTimeLeft(40, null, words)).toBe("");
+    expect(prepareTimeLeft(40, Number.NaN, words)).toBe("");
     // Too early to tell: barely started, or barely moved.
-    expect(prepareTimeLeft(40, started, words, at(5))).toBe("");
-    expect(prepareTimeLeft(1, started, words, at(600))).toBe("");
+    expect(prepareTimeLeft(40, 5, words)).toBe("");
+    expect(prepareTimeLeft(1, 600, words)).toBe("");
     // And nothing once it is finished.
-    expect(prepareTimeLeft(100, started, words, at(600))).toBe("");
+    expect(prepareTimeLeft(100, 600, words)).toBe("");
   });
 
   /**

@@ -677,6 +677,13 @@ export function timeLeft(
  * A constant would be wrong for every video; this is wrong only at the start,
  * which is what the two floors below are for.
  *
+ * Both numbers come from the server and neither is a clock reading. The
+ * elapsed time used to be worked out here, by subtracting a server timestamp
+ * from this machine\'s clock — so a laptop a few minutes fast reported
+ * minutes of progress that had not happened, and one set wrongly by an hour
+ * showed nothing at all. The server measures its own elapsed time; this only
+ * divides.
+ *
  * Nothing is said until the encode is 3% in and twenty seconds old. Before
  * that the sample is one poll of a bar that has barely moved, and the honest
  * extrapolation from it is "about four hours left", which is both false and
@@ -684,19 +691,14 @@ export function timeLeft(
  */
 export function prepareTimeLeft(
   percent: number | null,
-  startedAt: string | null,
+  preparingSeconds: number | null,
   words: VideoWords,
-  now: number = Date.now(),
 ): string {
-  if (percent === null || startedAt === null) return "";
+  if (percent === null || preparingSeconds === null) return "";
+  if (!Number.isFinite(preparingSeconds)) return "";
+  if (preparingSeconds < 20 || percent < 3 || percent >= 100) return "";
 
-  const began = Date.parse(startedAt);
-  if (!Number.isFinite(began)) return "";
-
-  const elapsed = (now - began) / 1000;
-  if (elapsed < 20 || percent < 3 || percent >= 100) return "";
-
-  return roughly((elapsed * (100 - percent)) / percent, words);
+  return roughly((preparingSeconds * (100 - percent)) / percent, words);
 }
 
 /** Seconds, in the words the card uses for both waits. */
@@ -705,10 +707,20 @@ function roughly(seconds: number, words: VideoWords): string {
 
   if (seconds < 45) return words.lessThanAMinute;
 
+  /*
+   * Rounded up throughout, and never down. "About an hour" with eighty
+   * minutes to go is the one kind of wrong that costs something real: the
+   * owner plans the rest of the evening around it, comes back, and finds it
+   * still going. Over is a pleasant surprise; under is a broken promise.
+   *
+   * Minutes carry on to two hours rather than stopping at one. Nothing here
+   * takes that long in practice, and "about 95 minutes" is both honest and
+   * readable where rounding 95 up to "2 hours" is neither.
+   */
   const minutes = Math.ceil(seconds / 60);
-  if (minutes < 60) return words.minutesLeft(minutes);
+  if (minutes < 120) return words.minutesLeft(minutes);
 
-  return words.hoursLeft(Math.round(seconds / 3600));
+  return words.hoursLeft(Math.ceil(seconds / 3600));
 }
 
 /**

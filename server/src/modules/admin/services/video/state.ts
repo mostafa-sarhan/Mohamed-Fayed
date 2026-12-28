@@ -15,21 +15,27 @@ export type VideoState = {
   /** 0-100 while uploading or processing. */
   percent: number | null;
   /**
-   * When the encode now running was claimed, for "about ten minutes left".
+   * How many seconds the encode now running has been going, for "about ten
+   * minutes left".
    *
    * The elapsed time and the percentage together are the only honest way to
    * say how much longer a video has: an hour of film is not a fixed number of
    * minutes of work — it depends on the picture, on how many renditions fit
-   * it, and on what else the server is doing. Sent from here rather than
-   * worked out in the browser because the browser forgets: the owner may open
-   * the page an hour into an encode, or come back to it on another machine,
-   * and a figure that needs two polls to appear is a figure that is missing
-   * exactly when it is most wanted.
+   * it, and on what else the server is doing.
    *
-   * Null unless something is being prepared. It moves when a job is retried,
-   * which is right: the attempt that is running is the one being estimated.
+   * A duration and not the moment it started, which is what this was. The
+   * browser would then have had to subtract a server timestamp from its own
+   * clock, and the two are not the same clock: a laptop ten minutes fast
+   * reported ten minutes of progress that had not happened and an estimate
+   * to match, and one set wrongly by an hour showed nothing at all. Both
+   * ends now measure with the same clock, which is the server's, and the
+   * browser only has to divide.
+   *
+   * Null unless something is being prepared. It restarts when a job is
+   * retried, which is right: the attempt that is running is the one being
+   * estimated.
    */
-  startedAt: Date | null;
+  preparingSeconds: number | null;
   originalName: string | null;
   durationSec: number | null;
   width: number | null;
@@ -130,7 +136,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
         upload.totalBytes > 0n
           ? Math.min(100, Number((upload.receivedBytes * 100n) / upload.totalBytes))
           : 0,
-      startedAt: null,
+      preparingSeconds: null,
       originalName: upload.originalName,
       durationSec: live?.durationSec ?? null,
       width: null,
@@ -158,7 +164,8 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
     return {
       status: AssetStatus.PROCESSING,
       percent: job.progress,
-      startedAt: job.claimedAt,
+      preparingSeconds:
+        job.claimedAt === null ? null : (Date.now() - job.claimedAt.getTime()) / 1000,
       originalName: pending?.originalName ?? null,
       durationSec: live?.durationSec ?? null,
       width: null,
@@ -180,7 +187,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
     return {
       status: AssetStatus.FAILED,
       percent: null,
-      startedAt: null,
+      preparingSeconds: null,
       originalName: pending?.originalName ?? null,
       durationSec: null,
       width: null,
@@ -198,7 +205,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
     return {
       status: null,
       percent: null,
-      startedAt: null,
+      preparingSeconds: null,
       originalName: null,
       durationSec: null,
       width: null,
@@ -218,7 +225,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
   return {
     status: live.status,
     percent: null,
-    startedAt: null,
+    preparingSeconds: null,
     originalName: live.originalName,
     durationSec: live.durationSec,
     width: live.width,

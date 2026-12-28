@@ -401,6 +401,41 @@ describe("an upload that is already complete when the browser comes back", () =>
     expect((after.body as { status: string }).status).toBe("PROCESSING");
   });
 
+  /**
+   * How long the encode has been going, measured by the server's own clock.
+   *
+   * The card turns this and `percent` into "about twenty minutes left". It
+   * used to be the moment the job was claimed, which the browser subtracted
+   * from *its* clock — so a laptop a few minutes fast reported minutes of
+   * encoding that had not happened, and one set wrongly by an hour showed
+   * nothing at all. A duration cannot be read against the wrong clock.
+   */
+  it("reports how long the running encode has been going", async () => {
+    const { job } = await jobFor({ status: VideoJobStatus.RUNNING });
+    await prisma.videoJob.update({
+      where: { id: job.id },
+      data: { claimedAt: new Date(Date.now() - 600_000), progress: 25 },
+    });
+
+    const res = await request(app).get(videoRoute()).set("Cookie", cookies);
+    const body = res.body as { status: string; percent: number; preparingSeconds: number };
+
+    expect(body.status).toBe("PROCESSING");
+    expect(body.percent).toBe(25);
+    // Ten minutes, give or take the time the test itself took.
+    expect(body.preparingSeconds).toBeGreaterThanOrEqual(600);
+    expect(body.preparingSeconds).toBeLessThan(620);
+  });
+
+  /** Nothing is claimed yet, so there is nothing to measure. */
+  it("says nothing about elapsed time while the job is still queued", async () => {
+    const { job } = await jobFor({ status: VideoJobStatus.QUEUED });
+    await prisma.videoJob.update({ where: { id: job.id }, data: { claimedAt: null } });
+
+    const res = await request(app).get(videoRoute()).set("Cookie", cookies);
+    expect((res.body as { preparingSeconds: number | null }).preparingSeconds).toBeNull();
+  });
+
   /** An upload still mid-flight is handed back as it always was. */
   it("still just reports the offset for an upload that is not finished", async () => {
     const { upload } = await completedUpload(4096);
