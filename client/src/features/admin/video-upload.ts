@@ -563,6 +563,43 @@ export function timeLeft(
 ): string {
   if (bytesPerSecond === null || bytesPerSecond <= 0) return "";
   const seconds = (totalBytes - sentBytes) / bytesPerSecond;
+  return roughly(seconds, words);
+}
+
+/**
+ * How much longer the server has to prepare this video.
+ *
+ * From how long it has been going and how far it has got, which is the only
+ * figure that can be right. An hour of film is not a fixed number of minutes
+ * of work: it depends on the picture, on how many renditions the source is
+ * tall enough for, and on whether anybody is watching the site at the time.
+ * A constant would be wrong for every video; this is wrong only at the start,
+ * which is what the two floors below are for.
+ *
+ * Nothing is said until the encode is 3% in and twenty seconds old. Before
+ * that the sample is one poll of a bar that has barely moved, and the honest
+ * extrapolation from it is "about four hours left", which is both false and
+ * the single most discouraging thing the card could say.
+ */
+export function prepareTimeLeft(
+  percent: number | null,
+  startedAt: string | null,
+  words: VideoWords,
+  now: number = Date.now(),
+): string {
+  if (percent === null || startedAt === null) return "";
+
+  const began = Date.parse(startedAt);
+  if (!Number.isFinite(began)) return "";
+
+  const elapsed = (now - began) / 1000;
+  if (elapsed < 20 || percent < 3 || percent >= 100) return "";
+
+  return roughly((elapsed * (100 - percent)) / percent, words);
+}
+
+/** Seconds, in the words the card uses for both waits. */
+function roughly(seconds: number, words: VideoWords): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "";
 
   if (seconds < 45) return words.lessThanAMinute;

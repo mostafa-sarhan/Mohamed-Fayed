@@ -14,6 +14,22 @@ export type VideoState = {
   status: AssetStatus | null;
   /** 0-100 while uploading or processing. */
   percent: number | null;
+  /**
+   * When the encode now running was claimed, for "about ten minutes left".
+   *
+   * The elapsed time and the percentage together are the only honest way to
+   * say how much longer a video has: an hour of film is not a fixed number of
+   * minutes of work — it depends on the picture, on how many renditions fit
+   * it, and on what else the server is doing. Sent from here rather than
+   * worked out in the browser because the browser forgets: the owner may open
+   * the page an hour into an encode, or come back to it on another machine,
+   * and a figure that needs two polls to appear is a figure that is missing
+   * exactly when it is most wanted.
+   *
+   * Null unless something is being prepared. It moves when a job is retried,
+   * which is right: the attempt that is running is the one being estimated.
+   */
+  startedAt: Date | null;
   originalName: string | null;
   durationSec: number | null;
   width: number | null;
@@ -104,7 +120,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
       status: { in: [VideoJobStatus.QUEUED, VideoJobStatus.RUNNING, VideoJobStatus.FAILED] },
     },
     orderBy: { createdAt: "desc" },
-    select: { status: true, progress: true, reason: true, assetId: true },
+    select: { status: true, progress: true, reason: true, assetId: true, claimedAt: true },
   });
 
   if (upload) {
@@ -114,6 +130,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
         upload.totalBytes > 0n
           ? Math.min(100, Number((upload.receivedBytes * 100n) / upload.totalBytes))
           : 0,
+      startedAt: null,
       originalName: upload.originalName,
       durationSec: live?.durationSec ?? null,
       width: null,
@@ -141,6 +158,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
     return {
       status: AssetStatus.PROCESSING,
       percent: job.progress,
+      startedAt: job.claimedAt,
       originalName: pending?.originalName ?? null,
       durationSec: live?.durationSec ?? null,
       width: null,
@@ -162,6 +180,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
     return {
       status: AssetStatus.FAILED,
       percent: null,
+      startedAt: null,
       originalName: pending?.originalName ?? null,
       durationSec: null,
       width: null,
@@ -179,6 +198,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
     return {
       status: null,
       percent: null,
+      startedAt: null,
       originalName: null,
       durationSec: null,
       width: null,
@@ -198,6 +218,7 @@ export async function getVideoState(lessonId: string): Promise<VideoState> {
   return {
     status: live.status,
     percent: null,
+    startedAt: null,
     originalName: live.originalName,
     durationSec: live.durationSec,
     width: live.width,

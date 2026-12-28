@@ -154,6 +154,7 @@ export const lesson = {
       `${percent}% of ${size} is already on the server. Choose the same file again to carry on ` +
       "from there.",
     uploadingLabel: (name: string) => `Uploading ${name}`,
+    preparingLabel: (name: string) => `Preparing ${name}`,
 
     /** The engine's own two words for why it stopped. */
     connectionDropping: "The connection keeps dropping.",

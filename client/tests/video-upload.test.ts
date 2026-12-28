@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   describeVideoUploadFailure,
+  prepareTimeLeft,
   sameFile,
   timeLeft,
   uploadSpeed,
@@ -524,6 +525,50 @@ describe("what the card shows", () => {
     expect(timeLeft(900, 1000, 100, words)).toBe("less than a minute left");
     expect(timeLeft(0, 600, 1, words)).toBe("about 10 minutes left");
     expect(timeLeft(0, 7200, 1, words)).toBe("about 2 hours left");
+  });
+
+  /**
+   * The other wait, which is the long one.
+   *
+   * Preparing a one-hour lesson is the better part of an hour, and the card
+   * used to show a bare percentage for all of it. The figure is worked out
+   * from how long the encode has been going and how far it has got, because
+   * there is no constant that would be right: an hour of film is not a fixed
+   * amount of work.
+   */
+  it("works out the time left while the server prepares a video", () => {
+    const began = Date.UTC(2026, 11, 28, 10, 0, 0);
+    const at = (minutes: number) => began + minutes * 60_000;
+    const started = new Date(began).toISOString();
+
+    // Ten minutes in and a tenth done: ninety minutes to go.
+    expect(prepareTimeLeft(10, started, words, at(10))).toBe("about 2 hours left");
+    // Half an hour in and three-quarters done: ten minutes to go.
+    expect(prepareTimeLeft(75, started, words, at(30))).toBe("about 10 minutes left");
+    expect(prepareTimeLeft(99, started, words, at(30))).toBe("less than a minute left");
+  });
+
+  /**
+   * And says nothing rather than something wrong.
+   *
+   * The first poll of an encode is one reading of a bar that has barely
+   * moved, and extrapolating from it gives "about four hours left" — false,
+   * and the most discouraging thing the card could say. Silence for the
+   * first few per cent is the honest answer.
+   */
+  it("says nothing about the time left until it can tell", () => {
+    const began = Date.UTC(2026, 11, 28, 10, 0, 0);
+    const at = (seconds: number) => began + seconds * 1000;
+    const started = new Date(began).toISOString();
+
+    expect(prepareTimeLeft(null, started, words, at(600))).toBe("");
+    expect(prepareTimeLeft(40, null, words, at(600))).toBe("");
+    expect(prepareTimeLeft(40, "not a date", words, at(600))).toBe("");
+    // Too early to tell: barely started, or barely moved.
+    expect(prepareTimeLeft(40, started, words, at(5))).toBe("");
+    expect(prepareTimeLeft(1, started, words, at(600))).toBe("");
+    // And nothing once it is finished.
+    expect(prepareTimeLeft(100, started, words, at(600))).toBe("");
   });
 
   /**

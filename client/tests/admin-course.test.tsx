@@ -161,6 +161,7 @@ function serve(handler: Handler) {
 const NO_VIDEO: VideoState = {
   status: null,
   percent: null,
+  startedAt: null,
   originalName: null,
   durationSec: null,
   width: null,
@@ -1259,6 +1260,42 @@ describe("the Video card", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "42");
     // The owner has no reason to sit and watch a forty-minute encode.
     expect(within(card).getByText(/You can leave this page/)).toBeInTheDocument();
+  });
+
+  /**
+   * And how much longer it will be.
+   *
+   * Preparing is the longer of the two waits — a one-hour lesson is the
+   * better part of an hour of encoding — and it used to show a bare
+   * percentage. "You can leave this page" only reassures next to a figure
+   * saying how long for; alone it reads as "we have no idea".
+   */
+  it("says how much longer the preparing has to go", async () => {
+    // A quarter done, twenty minutes in: an hour left.
+    const startedAt = new Date(Date.now() - 20 * 60_000).toISOString();
+    serve(base(() => json(200, LESSON), { status: "PROCESSING", percent: 25, startedAt }));
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText(/about 1 hour left/);
+
+    // The bar says what it is for, which is no longer "uploading".
+    expect(within(card).getByRole("progressbar")).toHaveAccessibleName(/Preparing/);
+  });
+
+  /** And says nothing at all rather than a figure it cannot stand behind. */
+  it("gives no estimate in the first moments of preparing", async () => {
+    const startedAt = new Date(Date.now() - 3000).toISOString();
+    serve(base(() => json(200, LESSON), { status: "PROCESSING", percent: 1, startedAt }));
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText("Processing");
+    expect(within(card).queryByText(/left/)).not.toBeInTheDocument();
   });
 });
 

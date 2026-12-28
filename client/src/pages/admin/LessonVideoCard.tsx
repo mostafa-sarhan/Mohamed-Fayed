@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useVideoUploads } from "../../features/admin/VideoUploads";
 import {
+  prepareTimeLeft,
   sameFile,
   timeLeft,
   uploadSpeed,
@@ -347,13 +348,26 @@ function BodyFor(props: BodyProps) {
   }
 
   if (video.status === "PROCESSING") {
+    /*
+     * Preparing has a bar and a time of its own, like sending does.
+     *
+     * It is the longer of the two waits by some way — a one-hour lesson is
+     * over an hour of encoding — and it used to be the one with nothing but
+     * a percentage. "You can leave this page" is only reassuring next to a
+     * figure that says how long leaving it for; on its own it reads as "we
+     * have no idea". The estimate is absent for the first few per cent
+     * rather than wrong; see `prepareTimeLeft`.
+     */
+    const left = prepareTimeLeft(video.percent, video.startedAt, words);
+
     return (
       <Progress
         name={video.originalName ?? words.yourVideo}
         sent={video.percent ?? 0}
         total={100}
         unit="percent"
-        detail={words.preparing}
+        label={words.preparingLabel(video.originalName ?? words.yourVideo)}
+        detail={[words.preparing, left].filter(Boolean).join(" · ")}
         action={<CardLink onClick={onCancel}>{t.admin.common.cancel}</CardLink>}
       />
     );
@@ -456,9 +470,18 @@ type ProgressProps = {
   detail: string;
   action: React.ReactNode;
   unit?: "bytes" | "percent";
+  /**
+   * What a screen reader is told the bar is for.
+   *
+   * Given by the caller because this one component now draws both waits, and
+   * a bar announced as "uploading lecture.mp4" while the server is encoding
+   * it says the wrong thing to the one person who cannot see that the card
+   * above it says otherwise.
+   */
+  label?: string;
 };
 
-function Progress({ name, sent, total, detail, action, unit = "bytes" }: ProgressProps) {
+function Progress({ name, sent, total, detail, action, unit = "bytes", label }: ProgressProps) {
   const { t, locale } = useI18n();
   const numbers = new Intl.NumberFormat(locale);
 
@@ -485,7 +508,7 @@ function Progress({ name, sent, total, detail, action, unit = "bytes" }: Progres
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-label={t.admin.lesson.video.uploadingLabel(name)}
+        aria-label={label ?? t.admin.lesson.video.uploadingLabel(name)}
         className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-chip"
       >
         <div

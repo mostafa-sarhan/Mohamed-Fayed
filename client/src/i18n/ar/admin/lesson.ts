@@ -121,6 +121,7 @@ export const lesson = {
     alreadyOnServer: (percent: string, size: string) =>
       `${percent}% من ${size} موجودين على السيرفر أصلًا. اختار نفس الملف تاني عشان تكمّل من هناك.`,
     uploadingLabel: (name: string) => `بنرفع ${name}`,
+    preparingLabel: (name: string) => `بنجهّز ${name}`,
 
     connectionDropping: "الاتصال بيقطع كل شوية.",
     cancelled: "اتلغى.",

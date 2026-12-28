@@ -21,6 +21,16 @@ export type UploadInProgress = {
 export type VideoState = {
   status: VideoStatus | null;
   percent: number | null;
+  /**
+   * When the encode now running was claimed, as an ISO string, or null.
+   *
+   * With `percent`, this is what "about twenty minutes left" is made of. It
+   * comes from the server rather than being timed in the browser so that the
+   * figure is there on the first paint — the owner may well open the page an
+   * hour into an encode, or on a different machine from the one that started
+   * it.
+   */
+  startedAt: string | null;
   originalName: string | null;
   durationSec: number | null;
   width: number | null;
