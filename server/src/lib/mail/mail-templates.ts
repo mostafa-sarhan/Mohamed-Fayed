@@ -95,6 +95,38 @@ export function resetPasswordMessage(to: string, context: LinkContext): MailMess
   };
 }
 
+/**
+ * "You can now sign in with Google" — sent the first time Google is linked
+ * to an account that had a password, because that password is now gone.
+ *
+ * Not a link message: there is no token in it and nothing to spend. It opens
+ * the site, and the one thing it asks for — a new password — is behind the
+ * ordinary "forgot password" the smallprint names, so the message itself
+ * carries no way in. That matters: this goes to an address we have just this
+ * moment decided belongs to whoever holds the Google account, and a
+ * password-setting link in it would be a second credential posted to an
+ * inbox over a decision that is seconds old.
+ */
+export function googleLinkedMessage(to: string, lang: MailLang): MailMessage {
+  const w = wordsFor(lang).googleLinked;
+
+  return {
+    to,
+    subject: subjectLine(w.subject),
+    html: layout({
+      lang,
+      preheader: escapeHtml(w.preheader),
+      heading: escapeHtml(w.heading),
+      body: escapeHtml(w.body),
+      action: escapeHtml(w.action),
+      url: `${env.CLIENT_ORIGIN}/${lang}`,
+      smallprint: escapeHtml(w.smallprint),
+      footer: escapeHtml(w.footer),
+    }),
+    text: plain([w.body, `${env.CLIENT_ORIGIN}/${lang}`, w.smallprint, w.footer]),
+  };
+}
+
 /* -- the links ------------------------------------------------------------- */
 
 /**

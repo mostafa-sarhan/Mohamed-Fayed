@@ -110,7 +110,7 @@ function session(label: string, lastSeenAgo: number, id = label): Session {
     revokeReason: null,
     createdAt: ago(lastSeenAgo),
     updatedAt: ago(lastSeenAgo),
-  } as Session;
+  };
 }
 
 describe("which device is offered first", () => {

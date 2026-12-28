@@ -94,8 +94,12 @@ export const login: RequestHandler = async (req, res) => {
  * client has one success path, not two.
  */
 export const google: RequestHandler = async (req, res) => {
+  // The language the visitor is reading, for the one message this route may
+  // send: the notice that a password has been removed. Read here rather than
+  // in the service, like every other message on this route.
+  const lang = mailLangFrom(req);
   await signIn(req, res, (context) =>
-    authService.signInWithGoogle(req.body as GoogleInput, context),
+    authService.signInWithGoogle(req.body as GoogleInput, context, lang),
   );
 };
 

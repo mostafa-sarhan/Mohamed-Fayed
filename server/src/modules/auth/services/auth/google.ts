@@ -9,6 +9,9 @@ import {
   googleTokenInvalid,
   verifyGoogleCredential,
 } from "../../../../lib/auth/google.js";
+import { DEFAULT_MAIL_LANG, type MailLang } from "../../../../lib/mail/mail-language.js";
+import { googleLinkedMessage } from "../../../../lib/mail/mail-templates.js";
+import { sendInBackground } from "../../../../lib/mail/mailer.js";
 import { AppError } from "../../../../utils/app-error.js";
 import { startSession } from "./sessions.js";
 import type { AuthContext, AuthResult } from "./sessions.js";
@@ -21,8 +24,8 @@ type GoogleResolution = {
   user: User;
   outcome: "signed_in" | "linked" | "created";
   /**
-   * True when an unproven password account was taken over: see
-   * resolveGoogleAccount for why that is the right word for it.
+   * True when a password was removed by this sign-in: see
+   * `resolveGoogleAccount` for why it goes.
    */
   tookOver: boolean;
 };
@@ -78,15 +81,34 @@ async function resolveGoogleAccount(db: Db, identity: GoogleIdentity): Promise<G
     guardGoogleUser(byEmail);
 
     /**
-     * An account with a password on an address nobody ever proved they own.
+     * Google is proving this address. Any password on it goes.
      *
-     * The honest reading is that someone signed up with a stranger's email and
-     * has been waiting for them to arrive — at which point the squatter's
-     * password would still open the account that now belongs to the real
-     * owner. Google has just proven who the address belongs to, so the
-     * unproven password goes, and anything it opened is closed.
+     * The case this is for: somebody signed up with a stranger's address and
+     * has been sitting on the account. Google has now proven who the address
+     * actually belongs to — but the squatter's password still opens the same
+     * account, and the real owner is about to pay for a course on it. Two
+     * credentials, one of them held by the wrong person, and the one that
+     * was never proven is the one that stays. So it does not stay.
+     *
+     * This used to apply only to an account whose address had never been
+     * confirmed, on the reasoning that confirming proves the inbox. It does
+     * — at the moment it happened. A confirmation link is a single email in
+     * an inbox the squatter may have reached once, by a forwarding rule, a
+     * shared device, or a mailbox that was later taken back; and an address
+     * can change hands. None of that survives Google saying, now, whose
+     * account this is. The narrow rule left the expensive case open: a
+     * confirmed squatter keeps a working password over a paid course.
+     *
+     * The cost of being wrong runs the other way and is small. Somebody who
+     * had a password and simply pressed the Google button loses a password
+     * he can set again from the sign-in page in a minute, and is told so by
+     * email. Nobody loses access to anything.
+     *
+     * Every other session goes with it. Leaving one open would make the
+     * removal cosmetic: whoever was signed in stays signed in, and can set
+     * a new password from inside the account.
      */
-    const tookOver = byEmail.emailVerifiedAt === null && byEmail.passwordHash !== null;
+    const tookOver = byEmail.passwordHash !== null;
 
     if (tookOver) {
       await db.session.updateMany({
@@ -165,6 +187,7 @@ async function resolveWithRetry(identity: GoogleIdentity): Promise<GoogleResolut
 export async function signInWithGoogle(
   input: GoogleInput,
   context: AuthContext,
+  lang: MailLang = DEFAULT_MAIL_LANG,
 ): Promise<AuthResult> {
   const identity = await verifyGoogleCredential(input.credential);
 
@@ -181,11 +204,28 @@ export async function signInWithGoogle(
   const target = { targetType: "User", targetId: user.id } as const;
 
   if (tookOver) {
+    /*
+     * He is told, because he cannot find out any other way.
+     *
+     * The password is gone and every other device is signed out; without
+     * this the next sign-in attempt from his phone simply fails, with
+     * nothing on the page explaining why and no reason to think "forgot
+     * password" is the answer rather than a mistake on our side. It also
+     * reaches the real owner of the address when the sign-in was not his:
+     * the one person who needs to know that someone else holds his Google
+     * account.
+     *
+     * In the background and never waited for, like every other message
+     * here: a mail server having a bad minute must not turn a sign-in that
+     * has already happened into an error.
+     */
+    sendInBackground("google-linked", googleLinkedMessage(user.email, lang));
+
     await writeAuditLog({
       action: "auth.google_takeover",
       actorId: user.id,
       ...target,
-      meta: { email: user.email, reason: "unverified_password_account" },
+      meta: { email: user.email, reason: "password_removed_on_link" },
       origin: context.origin,
     });
   }

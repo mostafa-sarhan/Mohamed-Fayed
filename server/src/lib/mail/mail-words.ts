@@ -51,6 +51,26 @@ const en = {
     footer: "If you did not ask for this, ignore it. Your password stays the same.",
   },
 
+  /**
+   * Sent when Google is linked to an account that had a password.
+   *
+   * The password is gone by the time this arrives, so the message's job is
+   * to say so plainly and point at the one way back to having one. It reads
+   * as a notice and not a warning: for most people the sign-in that caused
+   * it was their own.
+   */
+  googleLinked: {
+    subject: "You can now sign in with Google",
+    preheader: "Your password has been removed.",
+    heading: "You can now sign in with Google",
+    body: "You just signed in with Google for the first time, so that is how you sign in from now on. The password that was on this account has been removed, and any other device it was signed in on has been signed out.",
+    action: "Go to the site",
+    smallprint:
+      "Want a password as well? Use \u201CForgot your password?\u201D on the sign-in page to set a new one.",
+    footer:
+      "If this was not you, someone else has reached your Google account. Set a new password straight away with \u201CForgot your password?\u201D, and secure your Google account.",
+  },
+
   /* -- the three the payment stage will send ----------------------------- */
   opened: {
     subject: "The course is yours.",
@@ -190,6 +210,17 @@ const ar = {
     action: "اختار كلمة سر جديدة",
     smallprint: "اللينك شغال 30 دقيقة ولمرة واحدة. بعد التغيير هتخرج من كل أجهزتك.",
     footer: "لو مش إنت اللي طلبت، تجاهل الإيميل. كلمة السر هتفضل زي ما هي.",
+  },
+
+  googleLinked: {
+    subject: "دلوقتي تقدر تدخل بـ Google",
+    preheader: "الباسورد اللي كان على الحساب اتشال.",
+    heading: "دلوقتي تقدر تدخل بـ Google",
+    body: "لسه داخل بـ Google لأول مرة، فدي بقت طريقة دخولك من دلوقتي. الباسورد اللي كان على الحساب ده اتشال، وأي جهاز تاني كان داخل بيه اتقفل.",
+    action: "ادخل الموقع",
+    smallprint: "عايز باسورد كمان؟ من صفحة الدخول دوس «نسيت الباسورد؟» وحط واحدة جديدة.",
+    footer:
+      "لو مش إنت اللي عملت ده، يبقى في حد تاني واصل لحساب Google بتاعك. حط باسورد جديدة حالًا من «نسيت الباسورد؟»، وأمّن حساب Google.",
   },
 
   opened: {
