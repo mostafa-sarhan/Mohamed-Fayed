@@ -36,7 +36,11 @@ type Sent = { offset: number; bytes: number };
 type Reply =
   | { kind: "ok"; receivedBytes: number; totalBytes: number; complete: boolean }
   | { kind: "status"; status: number; body: unknown }
-  | { kind: "network" };
+  | { kind: "network" }
+  /** The line dies with the chunk half out: no bytes, no answer, ever. */
+  | { kind: "silent" }
+  /** The bytes all arrive and the server never answers. */
+  | { kind: "noAnswer" };
 
 /** What each chunk request will be answered with, in order. */
 let replies: Reply[] = [];
@@ -101,11 +105,20 @@ function installXhr(): void {
         queueMicrotask(() => {
           if (aborted) return;
 
+          // Nothing moves and nothing answers: the request just hangs, which
+          // is what a line that has gone dead actually looks like to a
+          // browser. No event is fired at all.
+          if (reply.kind === "silent") return;
+
           fire(uploadListeners, "progress", {
             lengthComputable: true,
             loaded: piece.size,
             total: piece.size,
           });
+          fire(uploadListeners, "loadend", {});
+
+          // The body is all out; the server takes it and says nothing.
+          if (reply.kind === "noAnswer") return;
 
           if (reply.kind === "network") {
             fire(listeners, "error", {});
@@ -134,6 +147,77 @@ function installXhr(): void {
   } as unknown as typeof XMLHttpRequest;
 
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
+}
+
+/**
+ * An XHR whose bytes move only when the test says so.
+ *
+ * The one above answers in a microtask, which cannot express "slow": this
+ * one hands back `move()` and `answer()` so a chunk can take ten minutes a
+ * tenth at a time, which is what a bad evening on a mobile line looks like
+ * and is exactly the case a total-time limit would have killed.
+ */
+function installDrippingXhr(): { move: () => void; answer: () => void } {
+  const control = { move: () => undefined as void, answer: () => undefined as void };
+
+  const FakeXhr = function FakeXhr(this: unknown) {
+    const listeners = new Map<string, ((event: unknown) => void)[]>();
+    const uploadListeners = new Map<string, ((event: unknown) => void)[]>();
+    let offset = 0;
+    let loaded = 0;
+    let size = 0;
+
+    const fire = (map: Map<string, ((event: unknown) => void)[]>, name: string, event: unknown) => {
+      for (const listener of map.get(name) ?? []) listener(event);
+    };
+
+    const self = {
+      status: 0,
+      statusText: "",
+      responseText: "",
+      withCredentials: false,
+      open() {
+        /* one path only */
+      },
+      setRequestHeader(name: string, value: string) {
+        if (name.toLowerCase() === "x-chunk-offset") offset = Number(value);
+      },
+      addEventListener(name: string, listener: (event: unknown) => void) {
+        listeners.set(name, [...(listeners.get(name) ?? []), listener]);
+      },
+      upload: {
+        addEventListener(name: string, listener: (event: unknown) => void) {
+          uploadListeners.set(name, [...(uploadListeners.get(name) ?? []), listener]);
+        },
+      },
+      abort() {
+        fire(listeners, "abort", {});
+      },
+      send(piece: Blob) {
+        size = piece.size;
+        sent.push({ offset, bytes: piece.size });
+
+        control.move = () => {
+          loaded = Math.min(size, loaded + Math.max(1, Math.floor(size / 10)));
+          fire(uploadListeners, "progress", { lengthComputable: true, loaded, total: size });
+        };
+        control.answer = () => {
+          self.status = 200;
+          self.responseText = JSON.stringify({
+            receivedBytes: offset + size,
+            totalBytes: offset + size,
+            complete: true,
+          });
+          fire(listeners, "load", {});
+        };
+      },
+    };
+
+    return self;
+  } as unknown as typeof XMLHttpRequest;
+
+  vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  return control;
 }
 
 /* -- fakes for the two fetch calls the engine makes ------------------------ */
@@ -363,6 +447,102 @@ describe("when the connection drops", () => {
 
     // From 4, which is what the server said — not from 0, and not from 10.
     expect(sent[sent.length - 1]).toEqual({ offset: 4, bytes: 6 });
+  });
+});
+
+describe("when the line goes dead without saying so", () => {
+  /**
+   * A chunk that stops moving is ended and sent again.
+   *
+   * This is the failure a browser gives no event for: the socket is open,
+   * the request is in flight, and nothing will ever arrive. There was a
+   * `timeout` listener for it and nothing set `xhr.timeout`, so it could
+   * not fire — the bar froze on a number with no message, no retry and
+   * nothing to press, and the only way out was to reload and lose the
+   * chunk.
+   */
+  it("gives up on a chunk that has moved nothing for a minute, and retries it", async () => {
+    vi.useFakeTimers();
+
+    replies = [
+      { kind: "silent" },
+      { kind: "ok", receivedBytes: 10, totalBytes: 10, complete: true },
+    ];
+
+    const { handle, phases } = run(fileOf(10));
+
+    // Just under the minute: still waiting, because a lift or a cell
+    // handover is allowed to swallow thirty seconds.
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(sent).toHaveLength(1);
+    expect(phases.some((phase) => phase.kind === "retrying")).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await handle.done;
+
+    // Sent again, from the same offset, as a network failure — not paused
+    // and not cancelled.
+    expect(sent).toEqual([
+      { offset: 0, bytes: 10 },
+      { offset: 0, bytes: 10 },
+    ]);
+    expect(phases.some((phase) => phase.kind === "retrying")).toBe(true);
+    expect(phases.some((phase) => phase.kind === "paused")).toBe(false);
+  });
+
+  /**
+   * A slow chunk is not a stalled one.
+   *
+   * 8 MB on a bad evening is legitimately twenty minutes, and `xhr.timeout`
+   * would have ended it at whatever number was written there. The clock is
+   * restarted by every byte, so a line that is merely slow never reaches
+   * the end of it.
+   */
+  it("lets a chunk take as long as it likes while bytes are still moving", async () => {
+    vi.useFakeTimers();
+
+    // Dripping: a tenth of the chunk every fifty seconds, for ten minutes.
+    const drip = installDrippingXhr();
+    const { handle } = run(fileOf(10));
+
+    for (let step = 0; step < 10; step += 1) {
+      await vi.advanceTimersByTimeAsync(50_000);
+      drip.move();
+    }
+    drip.answer();
+    await vi.advanceTimersByTimeAsync(1000);
+    await handle.done;
+
+    // Ten minutes, one chunk, no retry.
+    expect(sent).toHaveLength(1);
+  });
+
+  /**
+   * Waiting for the answer gets its own, longer limit.
+   *
+   * The bytes are on the server and it is writing 8 MB to disk and syncing
+   * them before it answers. Measuring that against the sending clock would
+   * abandon chunks that were about to succeed — and abandoning one after it
+   * lands is the expensive kind of wrong.
+   */
+  it("waits longer than a minute for the answer once the bytes are out", async () => {
+    vi.useFakeTimers();
+
+    replies = [
+      { kind: "noAnswer" },
+      { kind: "ok", receivedBytes: 10, totalBytes: 10, complete: true },
+    ];
+
+    const { handle } = run(fileOf(10));
+
+    // Two minutes after the last byte: still waiting.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sent).toHaveLength(1);
+
+    // Past five, it gives up and sends it again.
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await handle.done;
+    expect(sent).toHaveLength(2);
   });
 });
 

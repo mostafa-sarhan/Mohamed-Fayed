@@ -31,6 +31,43 @@ export const UPLOAD_PAUSED = "PAUSED";
 /** How many times one chunk is retried before the upload pauses. */
 const MAX_CHUNK_ATTEMPTS = 5;
 
+/**
+ * How long a chunk may move no bytes at all before it is given up on.
+ *
+ * There was a `timeout` listener here and nothing ever set `xhr.timeout`, so
+ * it could not fire: a line that went dead mid-chunk left the request open
+ * for as long as the operating system kept the socket, with the bar frozen
+ * on a number and no message, no retry and nothing to press. The owner's
+ * only move was to reload and lose the chunk.
+ *
+ * `xhr.timeout` is still not the answer, because it limits the *whole*
+ * request — and the whole request is 8 MB, which on a bad evening is
+ * legitimately twenty minutes. What is never legitimate is a minute in which
+ * nothing moves at all. So the clock here is restarted by every byte, and
+ * only a genuine stall reaches the end of it.
+ *
+ * A minute rather than something tighter: a phone changing cell or a lift
+ * can swallow thirty seconds and come back, and ending the chunk then would
+ * throw away a megabyte that was about to go.
+ */
+const STALL_MS = 60_000;
+
+/**
+ * And how long to wait for the answer once the last byte has gone out.
+ *
+ * Its own limit, and a longer one, because this is not a stall: the bytes
+ * are on the server and it is writing 8 MB to disk and syncing them before
+ * it answers. Measuring that against the sending clock would abandon chunks
+ * that were about to succeed — and abandoning one *after* it lands is the
+ * expensive kind of wrong, since the next attempt has to ask where the
+ * server really got to.
+ *
+ * Five minutes is past anything the server does: its own socket gives up on
+ * an idle connection after two, so in practice this only fires when the
+ * machine at the other end has gone without closing anything.
+ */
+const ANSWER_MS = 5 * 60_000;
+
 /** Backoff between attempts, in milliseconds. Growing, and capped. */
 function backoffMs(attempt: number): number {
   // 1s, 2s, 4s, 8s, 15s. Long enough to outlast a lift or a tunnel, short
@@ -320,6 +357,19 @@ export function uploadVideo({ lessonId, file, onChange, words }: Options): Uploa
           inSeconds: Math.round(wait / 1000),
         });
         await sleep(wait);
+
+        /*
+         * And again, because fifteen seconds is a long time to hold a view.
+         *
+         * `cancelled` was read before the wait and the wait is the one place
+         * in this loop where the owner has time to act: pressing Cancel
+         * during the backoff used to start the next attempt anyway, which
+         * sent a chunk of a video that was in the middle of being deleted
+         * and reported a network error rather than a cancellation.
+         */
+        if (cancelled) {
+          throw new ApiError(0, UPLOAD_CANCELLED, "The upload was cancelled.");
+        }
       }
     }
   }
@@ -342,8 +392,43 @@ export function uploadVideo({ lessonId, file, onChange, words }: Options): Uploa
       xhr.setRequestHeader("Content-Type", "application/octet-stream");
       xhr.setRequestHeader("X-Chunk-Offset", String(offset));
 
+      /*
+       * The stall clock. See STALL_MS and ANSWER_MS.
+       *
+       * One timer, restarted by every byte that moves and then handed the
+       * longer limit once the body is out. When it runs out it aborts the
+       * request — which is the only way to end an XHR — and `stalled` is
+       * what tells the abort handler below that this was the line dying and
+       * not the owner pressing Pause.
+       */
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let stalled = false;
+
+      const watch = (ms: number) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          stalled = true;
+          xhr.abort();
+        }, ms);
+      };
+
+      const settled = () => {
+        clearTimeout(timer);
+        timer = undefined;
+        inFlight = null;
+      };
+
+      // Counted apart from `sentInChunk`, which stops moving while paused:
+      // the clock is about whether the *wire* is alive, not about whether
+      // the bar is being drawn.
+      let watched = 0;
+
       let sentInChunk = 0;
       xhr.upload.addEventListener("progress", (event) => {
+        if (event.loaded > watched) {
+          watched = event.loaded;
+          watch(event.loaded >= piece.size ? ANSWER_MS : STALL_MS);
+        }
         if (!event.lengthComputable || paused || cancelled) return;
         const loaded = Math.min(piece.size, event.loaded);
         const delta = loaded - sentInChunk;
@@ -359,8 +444,15 @@ export function uploadVideo({ lessonId, file, onChange, words }: Options): Uploa
         });
       });
 
+      // Belt and braces: `progress` is not promised for the final byte, and
+      // without this a chunk that finished sending in one event would keep
+      // the one-minute clock while the server took its time answering.
+      xhr.upload.addEventListener("loadend", () => {
+        if (timer !== undefined) watch(ANSWER_MS);
+      });
+
       xhr.addEventListener("load", () => {
-        inFlight = null;
+        settled();
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(JSON.parse(xhr.responseText) as ChunkResult);
           return;
@@ -369,26 +461,35 @@ export function uploadVideo({ lessonId, file, onChange, words }: Options): Uploa
       });
 
       xhr.addEventListener("error", () => {
-        inFlight = null;
+        settled();
         reject(new ApiError(0, "NETWORK", "That chunk could not be sent."));
       });
 
-      xhr.addEventListener("timeout", () => {
-        inFlight = null;
-        reject(new ApiError(0, "NETWORK", "That chunk timed out."));
-      });
+      /*
+       * There is no `timeout` listener any more, because nothing sets
+       * `xhr.timeout` and nothing should: see STALL_MS. A handler for an
+       * event that cannot fire is worse than no handler, because it reads
+       * like the case is covered.
+       */
 
       xhr.addEventListener("abort", () => {
-        inFlight = null;
-        reject(
-          new ApiError(
-            0,
-            cancelled ? UPLOAD_CANCELLED : UPLOAD_PAUSED,
-            cancelled ? "The upload was cancelled." : "The upload was paused.",
-          ),
-        );
+        settled();
+
+        // The owner's intent first, then the line's, then the pause: a
+        // stall is a network failure and has to be retried as one, where a
+        // pause is deliberate and stops the loop.
+        if (cancelled) {
+          reject(new ApiError(0, UPLOAD_CANCELLED, "The upload was cancelled."));
+          return;
+        }
+        if (stalled) {
+          reject(new ApiError(0, "NETWORK", "That chunk stopped moving."));
+          return;
+        }
+        reject(new ApiError(0, UPLOAD_PAUSED, "The upload was paused."));
       });
 
+      watch(STALL_MS);
       xhr.send(piece);
     });
   }
