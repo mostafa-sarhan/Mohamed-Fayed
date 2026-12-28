@@ -156,6 +156,12 @@ export function ConfirmEmailPage() {
         {t.auth.confirm.sentTo} <Email>{user.email}</Email>
       </p>
 
+      {/* Said on the page too, and not only in the box that was raised a
+          moment ago. This is the page somebody comes back to — from a
+          bookmark, from the strip at the top, or by pressing Resend — and by
+          then the box has been closed and will not be shown again. */}
+      <p className="mt-2 text-[15px] leading-[1.7] text-muted">{t.auth.spamNotice.body}</p>
+
       {/* The message itself, as the design draws it: what to look for in the
           inbox, so it is recognised rather than hunted for. It is a picture of
           an email and not a control — there is nothing here to press, because

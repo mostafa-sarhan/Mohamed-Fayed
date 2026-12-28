@@ -100,9 +100,13 @@ export function ConfirmEmailBar() {
             strokeLinejoin="round"
           />
         </svg>
+        {/* The spam sentence here as well as in the box. The box is shown
+            once, for one message; this strip is on every page for as long as
+            the address is unconfirmed, so it is what somebody coming back a
+            day later actually reads. */}
         <span>
           {bar.lead} <Email>{user.email}</Email>
-          {bar.tail}
+          {bar.tail} {bar.spam}
         </span>
       </span>
 

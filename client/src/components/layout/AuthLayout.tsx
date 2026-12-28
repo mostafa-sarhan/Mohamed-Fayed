@@ -2,6 +2,7 @@ import { Link, Outlet } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
 import { useLinks } from "../../routes/use-links";
 import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
+import { SpamNotice } from "../auth/SpamNotice";
 import { AuthPanel } from "./AuthPanel";
 import { LanguageButton } from "./LanguageButton";
 import { SiteThemeToggle } from "./SiteThemeToggle";
@@ -54,6 +55,7 @@ export function AuthLayout() {
             It draws nothing for a signed-out visitor, which is most of the
             pages in here — the account page is the one it is for. */}
         <ConfirmEmailBar />
+        <SpamNotice />
 
         <main className="flex w-full flex-1 flex-col justify-start pt-1 nav:justify-center nav:pt-0">
           <div className="mx-auto w-full max-w-[560px] py-5">

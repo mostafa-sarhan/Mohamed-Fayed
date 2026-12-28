@@ -156,9 +156,33 @@ export const auth = {
   confirmBar: {
     lead: "Confirm your email. We sent a link to",
     tail: ".",
+    /** Said here too, because this strip is on every page and the box is not. */
+    spam: "Not in your inbox? Look in Spam.",
     resend: "Resend link",
     sent: "Sent ✓",
     tryLater: "Try again later",
     failed: "Didn’t send",
+  },
+
+  /**
+   * The box raised once for each confirmation email, before anybody has had
+   * time to go looking in the wrong place.
+   *
+   * It asks for the one action that fixes this for good: marking the message
+   * as wanted, so the next one — a password reset, a receipt — is not filed
+   * away too.
+   */
+  spamNotice: {
+    title: "We’ve sent your confirmation email",
+    /** The address is rendered on its own, isolated from the text around it. */
+    sentTo: "Sent to",
+    body:
+      "Open the email and tap the link. If it is not in your inbox, open Spam and " +
+      "press “Not spam” so our messages reach you from now on.",
+    understood: "Got it",
+    resend: "Send it again",
+    sent: "Sent ✓",
+    failed: "That did not send. Try again in a moment.",
+    wrong: "Wrong email?",
   },
 };

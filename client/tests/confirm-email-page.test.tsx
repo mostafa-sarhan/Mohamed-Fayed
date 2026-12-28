@@ -108,6 +108,21 @@ describe("the confirm-email page", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Check your email");
   });
 
+  /**
+   * The spam sentence, on the page and not only in the box.
+   *
+   * This is the page somebody comes back to — from a bookmark, from the strip
+   * at the top of every other page, or by pressing Resend. By then the box
+   * raised at sign-up has been closed and will not be shown again, so the one
+   * instruction that fixes this for good has to be readable here.
+   */
+  it("says where to look when the message is not in the inbox", async () => {
+    renderPage();
+    await screen.findByText("student@example.com");
+
+    expect(screen.getByText(/open Spam and press “Not spam”/i)).toBeInTheDocument();
+  });
+
   it("shows which step of three this is", async () => {
     renderPage();
     await screen.findByText("student@example.com");

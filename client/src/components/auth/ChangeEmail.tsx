@@ -13,6 +13,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { PasswordField } from "./PasswordField";
 import { SubmitButton } from "./SubmitButton";
 import { TextField } from "./TextField";
+import { oweSpamNotice } from "../../features/auth/spam-notice";
 
 /**
  * Correcting an address that was typed wrong, while nobody has confirmed it.
@@ -46,7 +47,11 @@ export function ChangeEmail({ email, onClose }: { email: string; onClose: () => 
     clear();
     setRefusal(null);
     try {
-      await postChangeEmail(values.email.trim(), values.password);
+      const corrected = values.email.trim();
+      await postChangeEmail(corrected, values.password);
+      // A second confirmation email, to a different address: a new notice,
+      // not a repeat of the one the first address got.
+      oweSpamNotice(corrected);
       await refresh();
       onClose();
     } catch (error) {

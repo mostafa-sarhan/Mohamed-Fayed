@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { ConfirmEmailBar } from "../auth/ConfirmEmailBar";
+import { SpamNotice } from "../auth/SpamNotice";
 import { isLearner } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
 import { OfferProvider } from "../../features/offer/OfferProvider";
@@ -49,6 +50,7 @@ export function SiteLayout({ children }: { children?: ReactNode }) {
       <div className="flex min-h-dvh flex-col">
         <Navbar />
         <ConfirmEmailBar />
+        <SpamNotice />
         <main className="flex-1">{children ?? <Outlet />}</main>
         <Footer aboveBar={hasBar} />
         <WhatsAppButton aboveBar={hasBar} />

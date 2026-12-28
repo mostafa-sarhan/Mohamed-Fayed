@@ -130,9 +130,26 @@ export const auth = {
   confirmBar: {
     lead: "أكد إيميلك. بعتنا لينك على",
     tail: ".",
+    spam: "مش لاقيه في الوارد؟ بص في الـ Spam.",
     resend: "ابعت اللينك تاني",
     sent: "اتبعت ✓",
     tryLater: "جرب بعدين",
     failed: "مااتبعتش",
+  },
+
+  spamNotice: {
+    title: "بعتنالك إيميل التأكيد",
+    sentTo: "اتبعت على",
+    /* The owner's words, with his own quotation marks: the phrase in them is
+       the button Gmail and Outlook actually print, so it is read and pressed
+       rather than interpreted. */
+    body:
+      'افتح الإيميل ودوس على اللينك. لو مش لاقيه في الوارد، افتح الـ Spam ودوس ' +
+      '"ليس رسالة غير مرغوب فيها" عشان رسايلنا توصلك بعد كده.',
+    understood: "تمام، فهمت",
+    resend: "ابعته تاني",
+    sent: "اتبعت ✓",
+    failed: "مااتبعتش. جرب تاني بعد شوية.",
+    wrong: "الإيميل غلط؟",
   },
 } satisfies AuthDict;
