@@ -1,12 +1,31 @@
 import { useRef } from "react";
 import type { HomeContent } from "./content.types";
-import { clamp, useFrame } from "./use-scroll";
+import { RisingLines } from "./parts";
+import { clamp, useFrame, useSeen } from "./use-scroll";
 
 /** Who the course is for. The words come up one by one as they are read. */
 export function Audiences({ content }: { content: HomeContent }) {
+  const { ref: heading, seen } = useSeen<HTMLHeadingElement>();
+
   return (
     <section className="hm-audiences hm-wide">
-      <h2 className="sr-only">{content.audiences.heading}</h2>
+      {/*
+       * Shown, not `sr-only`.
+       *
+       * Every other section on this page names itself out loud, and this one
+       * did not: a reader scrolling past met two unlabelled statements about
+       * people and had to work out from them what question was being
+       * answered. It was in the markup the whole time, for screen readers
+       * only — so the page already agreed the heading was needed and only
+       * sighted readers went without it.
+       *
+       * It rises in like the price and the curriculum headings, and sits in
+       * the space the first row's top padding was already leaving: no box,
+       * no icon, and no gap that was not there before.
+       */}
+      <h2 ref={heading} className={`hm-rise ${seen ? "is-in" : ""}`}>
+        <RisingLines lines={[content.audiences.heading]} />
+      </h2>
       {content.audiences.items.map((item) => (
         <div key={item.id}>
           <h3>{item.heading}</h3>

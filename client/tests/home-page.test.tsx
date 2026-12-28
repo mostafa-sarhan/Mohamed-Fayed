@@ -149,6 +149,34 @@ describe("what is on the page", () => {
     }
   });
 
+  /**
+   * The audiences section names itself out loud.
+   *
+   * It used to carry its heading as `sr-only`: the markup had it, so the page
+   * already agreed it was needed, and only sighted readers went without —
+   * they met two unlabelled statements about people and had to work out
+   * backwards what question was being answered.
+   */
+  it("asks who the course is for, where it can be read", async () => {
+    await renderHome("en");
+
+    const heading = screen.getByRole("heading", { level: 2, name: "Who is this course for?" });
+    expect(heading).toBeInTheDocument();
+    expect(heading).not.toHaveClass("sr-only");
+    // The two statements it is a heading for, under it and not inside it.
+    for (const item of homeContent("en").audiences.items) {
+      expect(screen.getByRole("heading", { level: 3, name: item.heading })).toBeInTheDocument();
+    }
+  });
+
+  it("asks it in Arabic on the Arabic page", async () => {
+    await renderHome("ar");
+
+    const heading = screen.getByRole("heading", { level: 2, name: "الكورس ده لمين؟" });
+    expect(heading).toBeInTheDocument();
+    expect(heading).not.toHaveClass("sr-only");
+  });
+
   it("lists what the price includes", async () => {
     await renderHome("en");
     for (const line of homeContent("en").price.includes) {

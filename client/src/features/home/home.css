@@ -224,6 +224,10 @@
 /* -- who it is for --------------------------------------------------------- */
 
 .hm-audiences { padding-block: clamp(40px, 5vw, 80px); }
+/* The heading has no rule of its own, on purpose: `.hm h2` above already
+   gives it the size, and the RTL rule beside it the Arabic size, so it is the
+   page's section heading rather than a near-copy of one. It needs no margin
+   either — the first row's top padding was already leaving the gap. */
 .hm-audiences > div {
   display: grid; grid-template-columns: 3fr 8fr; gap: 14px 48px; padding-block: clamp(24px, 2.8vw, 44px);
 }

@@ -50,7 +50,7 @@ const en: HomeWords = {
   },
 
   audiences: {
-    heading: "Who it is for",
+    heading: "Who is this course for?",
   },
 
   curriculum: {
@@ -127,7 +127,7 @@ const ar: HomeWords = {
   },
 
   audiences: {
-    heading: "الكورس ده لمين",
+    heading: "الكورس ده لمين؟",
   },
 
   curriculum: {
