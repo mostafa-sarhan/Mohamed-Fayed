@@ -21,6 +21,7 @@ import {
 import { checkTotp } from "../../../lib/auth/totp.js";
 import { AppError } from "../../../utils/app-error.js";
 import { displayName } from "../../../lib/display-name.js";
+import { sqlTime } from "../../../lib/time/sql.js";
 
 /**
  * The pieces the three admin route groups share: who the owner is, what
@@ -220,6 +221,11 @@ async function claimCodeAttempt(userId: string): Promise<Claim> {
   // Raw SQL because this has to be one statement. Prisma cannot express
   // "increment, but only if the current value is under a limit".
   //
+  // Every moment goes in through `sqlTime`. A bare `${date}` here arrives
+  // as a `timestamptz` in the machine's own offset while the columns hold
+  // naive UTC, and the mismatch unlocked this lock on any server not set
+  // to UTC — see lib/time/sql.ts, which is where that is explained.
+  //
   // `starting` is the condition for a clean slate: no window yet, the window
   // has run out, or a lock has expired. That last one matters — a lock that
   // lifted while the count was still spent would leave the account refusing
@@ -230,7 +236,7 @@ async function claimCodeAttempt(userId: string): Promise<Claim> {
        SET "codeFailureCount" =
              CASE
                WHEN "codeFailureFirstAt" IS NULL
-                 OR "codeFailureFirstAt" <= ${windowStart}
+                 OR "codeFailureFirstAt" <= ${sqlTime(windowStart)}
                  OR "codeLockedUntil" IS NOT NULL
                THEN 1
                ELSE "codeFailureCount" + 1
@@ -238,19 +244,19 @@ async function claimCodeAttempt(userId: string): Promise<Claim> {
            "codeFailureFirstAt" =
              CASE
                WHEN "codeFailureFirstAt" IS NULL
-                 OR "codeFailureFirstAt" <= ${windowStart}
+                 OR "codeFailureFirstAt" <= ${sqlTime(windowStart)}
                  OR "codeLockedUntil" IS NOT NULL
-               THEN ${now}
+               THEN ${sqlTime(now)}
                ELSE "codeFailureFirstAt"
              END,
            -- Safe to clear unconditionally: the WHERE below only lets this
            -- statement run when the lock is absent or already past.
            "codeLockedUntil" = NULL
      WHERE "userId" = ${userId}
-       AND ("codeLockedUntil" IS NULL OR "codeLockedUntil" <= ${now})
+       AND ("codeLockedUntil" IS NULL OR "codeLockedUntil" <= ${sqlTime(now)})
        AND (
          "codeFailureFirstAt" IS NULL
-         OR "codeFailureFirstAt" <= ${windowStart}
+         OR "codeFailureFirstAt" <= ${sqlTime(windowStart)}
          OR "codeLockedUntil" IS NOT NULL
          OR "codeFailureCount" < ${ACCOUNT_CODE_ATTEMPTS}
        )

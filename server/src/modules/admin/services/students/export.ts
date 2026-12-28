@@ -15,6 +15,7 @@ import {
 } from "./rules.js";
 import { allFlaggedIds, filterWhere, lastActive, lastSeenFor, searchWhere } from "./filters.js";
 import { displayName } from "../../../../lib/display-name.js";
+import { sqlTime } from "../../../../lib/time/sql.js";
 
 /** Rows per batch while writing a CSV, so a big export is never all in memory. */
 const EXPORT_BATCH = 500;
@@ -199,10 +200,10 @@ async function distinctDevicesFor(ids: string[]): Promise<Map<string, number>> {
     SELECT seen."userId", COUNT(DISTINCT seen."deviceId")::int AS "devices"
     FROM (
       SELECT "userId", "deviceId" FROM "Session"
-      WHERE ${DEVICE_WINDOW.sessionColumn} >= ${from} AND "userId" IN (${Prisma.join(ids)})
+      WHERE ${DEVICE_WINDOW.sessionColumn} >= ${sqlTime(from)} AND "userId" IN (${Prisma.join(ids)})
       UNION ALL
       SELECT "userId", "deviceId" FROM "DeviceAttempt"
-      WHERE ${DEVICE_WINDOW.attemptColumn} >= ${from} AND "userId" IN (${Prisma.join(ids)})
+      WHERE ${DEVICE_WINDOW.attemptColumn} >= ${sqlTime(from)} AND "userId" IN (${Prisma.join(ids)})
     ) AS seen
     GROUP BY seen."userId"
   `;

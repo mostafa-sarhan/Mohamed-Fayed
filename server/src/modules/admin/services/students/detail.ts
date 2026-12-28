@@ -20,6 +20,7 @@ import {
 } from "./rules.js";
 import { flaggedAmong, lastActive, lastSeenFor } from "./filters.js";
 import { displayName } from "../../../../lib/display-name.js";
+import { sqlTime } from "../../../../lib/time/sql.js";
 
 /** The most device-activity rows one student's page shows. */
 const ACTIVITY_ROWS = 20;
@@ -280,10 +281,10 @@ async function deviceStats(id: string): Promise<{ distinctDevices: number; refus
       SELECT COUNT(DISTINCT seen."deviceId")::int AS "devices"
       FROM (
         SELECT "deviceId" FROM "Session"
-        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.sessionColumn} >= ${from}
+        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.sessionColumn} >= ${sqlTime(from)}
         UNION ALL
         SELECT "deviceId" FROM "DeviceAttempt"
-        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.attemptColumn} >= ${from}
+        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.attemptColumn} >= ${sqlTime(from)}
       ) AS seen
     `,
     prisma.deviceAttempt.count({
