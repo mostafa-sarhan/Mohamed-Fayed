@@ -16,6 +16,10 @@ umask 027
 NODE_ENV="production"
 PORT="4000"
 DATABASE_URL="postgresql://fayed:$(cat /etc/fayed/db-password)@127.0.0.1:5432/fayed?schema=public"
+# The role that owns the tables, used by \`prisma migrate deploy\` during a
+# release and by nothing that runs afterwards. The site itself connects with
+# DATABASE_URL above, which can only read and write rows: see db-roles.sh.
+MIGRATE_DATABASE_URL="postgresql://fayed_owner:$(cat /etc/fayed/db-owner-password)@127.0.0.1:5432/fayed?schema=public"
 CLIENT_ORIGIN="https://$domain"
 JWT_SECRET="$(openssl rand -base64 48 | tr -d '\n')"
 TRUST_PROXY="1"

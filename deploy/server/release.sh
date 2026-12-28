@@ -25,7 +25,32 @@ rm -rf node_modules
 say "Database"
 systemctl start fayed-backup
 cd "$new/server"
-as_site npm run --silent db:deploy
+# As the role that owns the tables, not as the site's. Prisma's own dotenv
+# does not overwrite a variable that is already set, so this wins over the
+# DATABASE_URL in /etc/fayed/env for the few seconds the migration takes;
+# the service that starts afterwards reads that file and connects as the
+# site, which cannot create, drop or alter anything. See db-roles.sh.
+if ! grep -q '^MIGRATE_DATABASE_URL=' /etc/fayed/env; then
+  echo "STOPPED: /etc/fayed/env has no MIGRATE_DATABASE_URL. Run deploy/server/db-roles.sh first." >&2
+  exit 1
+fi
+# The child reads the password out of the settings file itself rather than
+# being handed it on a command line: anything in argv shows in `ps` to every
+# user on the machine, while a variable set this way lives only in that
+# process's own environment, which only its owner and root can read.
+as_site bash -c 'set -euo pipefail
+  line=$(grep -m1 "^MIGRATE_DATABASE_URL=" /etc/fayed/env)
+  url=${line#MIGRATE_DATABASE_URL=}
+  url=${url#\"}
+  export DATABASE_URL=${url%\"}
+  exec npm run --silent db:deploy'
+
+# Any table the migration just created is granted to the site by the default
+# privileges set in db-roles.sql — except this one, which the site must not
+# reach: rows deleted from it make the next release run a migration twice.
+# See db-roles.sql for the longer version.
+runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 --no-psqlrc -d fayed \
+  -c 'revoke insert, update, delete, truncate on table public."_prisma_migrations" from fayed'
 
 say "Starting"
 install -m 644 "$new/deploy/server/fayed.service" /etc/systemd/system/fayed.service

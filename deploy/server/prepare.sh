@@ -39,6 +39,25 @@ install -d -m 755 /srv/fayed /srv/fayed/releases
 
 say "Database"
 systemctl enable --now postgresql >/dev/null 2>&1
+
+# Nothing outside this machine may reach Postgres. Debian's default is already
+# localhost, so this is mostly a guard against a future edit: a drop-in file
+# rather than a change to postgresql.conf, so a package upgrade cannot quietly
+# put it back, and the check below asks the running server rather than the
+# file, because a conf that was never reloaded proves nothing.
+for dir in /etc/postgresql/*/main/conf.d; do
+  if [ -d "$dir" ]; then
+    printf "listen_addresses = 'localhost'\n" >"$dir/10-localhost-only.conf"
+  fi
+done
+systemctl reload-or-restart postgresql >/dev/null 2>&1
+exposed="$(ss -Hltn 'sport = :5432' | awk '{ print $4 }' | grep -Ev '^(127\.0\.0\.1|\[::1\]):' || true)"
+if [ -n "$exposed" ]; then
+  printf '\nSTOPPED: Postgres is answering somewhere other than this machine:\n%s\n' "$exposed" >&2
+  exit 1
+fi
+printf '    Postgres answers on this machine only.\n'
+
 if [ ! -s /etc/fayed/db-password ]; then
   (umask 077 && openssl rand -hex 24 >/etc/fayed/db-password)
 fi
@@ -48,6 +67,10 @@ runuser -u postgres -- psql -qtc "select 1 from pg_roles where rolname = 'fayed'
 printf "alter role fayed password '%s';" "$(cat /etc/fayed/db-password)" | runuser -u postgres -- psql -q
 runuser -u postgres -- psql -qtc "select 1 from pg_database where datname = 'fayed'" | grep -q 1 ||
   runuser -u postgres -- createdb -O fayed fayed
+
+# Two roles, not one: the site cannot change the shape of its own database.
+# See db-roles.sh for what each may do and why.
+bash "$here/db-roles.sh" fayed fayed
 
 say "Services"
 install -m 644 "$here/fayed.service" "$here/fayed-backup.service" "$here/fayed-backup.timer" /etc/systemd/system/
