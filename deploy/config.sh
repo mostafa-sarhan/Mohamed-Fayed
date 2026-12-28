@@ -54,6 +54,65 @@ check_nothing_in_flight() {
        An upload nobody has fed for an hour does not count and will not show here."
 }
 
+# The six numbers that say Mohamed's work is still there, one `name|number`
+# per line. Read before a deploy and again after it.
+take_counts() {
+  local here
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  "${SSH[@]}" "$SERVER" "cd /tmp && runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 --no-psqlrc -d fayed -f -"     <"$here/server/counts.sql"
+}
+
+# Prints the two sets side by side, and says loudly if anything fell.
+#
+# A rise is not remarked on: somebody can sign up while a release builds. A
+# fall is, every time, because there is no ordinary reason for one and the
+# whole point of counting is the morning when there is.
+#
+# Returns 1 if a number went down, so the caller decides what that means.
+# This one does not call `stop` itself: by the time it runs the new version
+# is already live, and quitting silently would leave the loudest thing it
+# has to say unsaid.
+compare_counts() {
+  local before="$1" after="$2" fell=0 name was now
+  printf '\n'
+  printf '    %-18s %8s %8s\n' "" "before" "after"
+  while IFS='|' read -r name was; do
+    [ -n "$name" ] || continue
+    now="$(printf '%s\n' "$after" | awk -F'|' -v n="$name" '$1 == n { print $2 }')"
+    if [ -n "$now" ] && [ "$now" -lt "$was" ] 2>/dev/null; then
+      printf '    %-18s %8s %8s   <-- FELL by %s\n' "$name" "$was" "$now" "$((was - now))"
+      fell=1
+    else
+      printf '    %-18s %8s %8s\n' "$name" "$was" "${now:-?}"
+    fi
+  done <<<"$before"
+
+  if [ "$fell" -eq 1 ]; then
+    printf '\n'
+    # Padded by printf rather than by hand, because a box drawn by counting
+    # spaces is a box with one crooked line in it.
+    local edge="  ####################################################################"
+    printf '%s\n' "$edge"
+    local line
+    for line in \
+      "SOMETHING WENT MISSING." \
+      "" \
+      "A number above went down. A deploy does not remove anything," \
+      "so this should not be possible and must not be waved through." \
+      "" \
+      "The site is running the new version. The backup taken minutes" \
+      "ago is the newest file in /var/backups/fayed. Do not deploy" \
+      "again until somebody has looked."
+    do
+      printf '  #  %-64s#\n' "$line"
+    done
+    printf '%s\n' "$edge"
+    printf '\n'
+    return 1
+  fi
+  return 0
+}
+
 # Sends the committed code. What is not committed never reaches the server.
 send_code() {
   cd "$ROOT"
