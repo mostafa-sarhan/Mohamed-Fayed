@@ -25,25 +25,43 @@ rm -rf node_modules
 say "Database"
 systemctl start fayed-backup
 cd "$new/server"
-# As the role that owns the tables, not as the site's. Prisma's own dotenv
-# does not overwrite a variable that is already set, so this wins over the
-# DATABASE_URL in /etc/fayed/env for the few seconds the migration takes;
-# the service that starts afterwards reads that file and connects as the
-# site, which cannot create, drop or alter anything. See db-roles.sh.
-if ! grep -q '^MIGRATE_DATABASE_URL=' /etc/fayed/env; then
-  echo "STOPPED: /etc/fayed/env has no MIGRATE_DATABASE_URL. Run deploy/server/db-roles.sh first." >&2
+
+# The migration runs as the role that owns the tables, not as the site's.
+#
+# This script runs as root, and root is the only account that can read the
+# owner's password. So the address is built here and handed to the migration
+# through the environment. It is never written to a file the site reads, and
+# never put on a command line: anything in argv is visible in `ps` to every
+# account on the machine, while an exported variable is readable only by the
+# process's own owner and root.
+#
+# Prisma's own dotenv does not overwrite a variable that is already set, so
+# this DATABASE_URL wins over the one in /etc/fayed/env for the few seconds
+# the migration takes. The service that starts afterwards reads that file and
+# connects as the site, which cannot create, drop or alter anything.
+if [ ! -s /etc/fayed/db-owner-password ]; then
+  echo "STOPPED: /etc/fayed/db-owner-password is missing. Run deploy/server/db-roles.sh first." >&2
   exit 1
 fi
-# The child reads the password out of the settings file itself rather than
-# being handed it on a command line: anything in argv shows in `ps` to every
-# user on the machine, while a variable set this way lives only in that
-# process's own environment, which only its owner and root can read.
-as_site bash -c 'set -euo pipefail
-  line=$(grep -m1 "^MIGRATE_DATABASE_URL=" /etc/fayed/env)
-  url=${line#MIGRATE_DATABASE_URL=}
-  url=${url#\"}
-  export DATABASE_URL=${url%\"}
-  exec npm run --silent db:deploy'
+
+# Handed over on standard input, not in the arguments.
+#
+# `env DATABASE_URL=... npm` would work and would also put the password in
+# `ps` for every account on the machine for as long as the migration runs.
+# A pipe is read by this process and no other, and the variable exists only
+# inside the shell that exports it.
+#
+# Still run as the site's own account: everything in the release directory
+# belongs to `fayed`, and npm writing a cache or a lockfile as root would
+# leave files there the site cannot touch afterwards. The rights the
+# migration needs come from the role in the address, not from the account
+# running npm.
+as_site bash -c '
+  set -euo pipefail
+  IFS= read -r DATABASE_URL
+  export DATABASE_URL
+  exec npm run --silent db:deploy
+' <<<"postgresql://fayed_owner:$(cat /etc/fayed/db-owner-password)@127.0.0.1:5432/fayed?schema=public"
 
 # Any table the migration just created is granted to the site by the default
 # privileges set in db-roles.sql — except this one, which the site must not

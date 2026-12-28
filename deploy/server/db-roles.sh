@@ -23,8 +23,16 @@ say "The role that owns the tables"
 if [ ! -s /etc/fayed/db-owner-password ]; then
   (umask 077 && openssl rand -hex 24 >/etc/fayed/db-owner-password)
 fi
-chown root:fayed /etc/fayed/db-owner-password
-chmod 640 /etc/fayed/db-owner-password
+# root:root 600. The site must not be able to read this.
+#
+# It was root:fayed 640, which let the site's own account read the password
+# of the role that owns its tables — and that role can drop every table in
+# the database. The whole point of the split is that a mistake in the site
+# cannot reach those rights; leaving the password where the site can read it
+# hands them straight back. Only root opens this file, and only root runs
+# the migration that needs it.
+chown root:root /etc/fayed/db-owner-password
+chmod 600 /etc/fayed/db-owner-password
 
 # No superuser, no new roles, no new databases: all it has is this one
 # database, and that is the whole point of it.
@@ -39,7 +47,20 @@ fi
 printf "alter role \"%s\" password '%s';" "$owner" "$(cat /etc/fayed/db-owner-password)" | sql
 
 say "Ownership and rights"
-sql -d "$db" -v app="$app" -v owner="$owner" -v db="$db" -f "$here/db-roles.sql"
+# `-1`: the whole file in one transaction, all of it or none of it.
+#
+# Without it psql runs the statements one at a time, and this file takes the
+# rights away before it gives them back — `revoke all on schema public from
+# fayed` is near the top and the grants are near the bottom. A failure in
+# between leaves the site's role with no rights at all on its own database,
+# which is the site down, with no error anywhere that says why. Reproduced on
+# a scratch copy by breaking one statement in the middle: without `-1` the
+# site could not read its lessons afterwards; with it, the script fails the
+# same way and the site keeps working.
+#
+# Every statement in the file is transactional. ALTER DATABASE ... OWNER TO
+# is; it is CREATE and DROP DATABASE that are not, and neither is here.
+sql -1 -d "$db" -v app="$app" -v owner="$owner" -v db="$db" -f "$here/db-roles.sql"
 
 say "Checking"
 # Asked of Postgres, not of the grants above: a grant that silently did not
@@ -65,24 +86,30 @@ if grep -q '^NO' <<<"$result"; then
   exit 1
 fi
 
-# The settings file on a server set up before this split has no address for
-# the owner role, and write-env.sh will not touch that file again once the
-# site has run. So it is put there here: a release that cannot find it would
-# try to migrate as the site's role, which can no longer create a table.
+# The owner's address is not written down anywhere the site can read.
+#
+# It used to be a MIGRATE_DATABASE_URL line in /etc/fayed/env, which the site
+# reads at every start — so the password of the role that owns the tables sat
+# in a file the site had open. `release.sh` builds that address itself now,
+# as root, out of the password file, and hands it to the migration through
+# the environment. So any such line left by an earlier version is taken out
+# here, and this is the only place that has to remember it existed.
 env=/etc/fayed/env
-if [ -f "$env" ]; then
-  url="postgresql://$owner:$(cat /etc/fayed/db-owner-password)@127.0.0.1:5432/$db?schema=public"
+if [ -f "$env" ] && grep -q '^MIGRATE_DATABASE_URL=' "$env"; then
   tmp="$(mktemp)"
-  # Rewritten rather than appended to, so running this again after the
-  # password has been rolled leaves one line and not two.
-  { grep -v '^MIGRATE_DATABASE_URL=' "$env" || true
-    printf 'MIGRATE_DATABASE_URL="%s"\n' "$url"
-  } >"$tmp"
+  grep -v '^MIGRATE_DATABASE_URL=' "$env" >"$tmp"
   chown root:fayed "$tmp"
   chmod 640 "$tmp"
   mv -f "$tmp" "$env"
-  printf '\n    MIGRATE_DATABASE_URL written to %s\n' "$env"
+  printf '\n    MIGRATE_DATABASE_URL taken out of %s: it held the owner password.\n' "$env"
 fi
+
+# And the one check that says the split is real: the site cannot read it.
+if runuser -u fayed -s /bin/sh -c 'cat /etc/fayed/db-owner-password' >/dev/null 2>&1; then
+  echo "STOPPED: the site's own account can read /etc/fayed/db-owner-password." >&2
+  exit 1
+fi
+printf '    ok   the site cannot read the owner password\n'
 
 echo
 echo "The site connects as $app and can only read and write rows."

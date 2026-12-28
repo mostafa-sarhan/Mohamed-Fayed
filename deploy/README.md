@@ -35,8 +35,16 @@ The site connects to Postgres as `fayed`, which may only `SELECT`, `INSERT`,
 `UPDATE` and `DELETE` rows. It cannot create, drop, alter or empty a table,
 and it owns nothing. The tables belong to `fayed_owner`, which exists so that
 `prisma migrate deploy` has something to run as during a release and is used
-for nothing else. Both passwords are in `/etc/fayed`, and both addresses are
-in `/etc/fayed/env` as `DATABASE_URL` and `MIGRATE_DATABASE_URL`.
+for nothing else.
+
+The site's own address is in `/etc/fayed/env` as `DATABASE_URL`, and its
+password in `/etc/fayed/db-password`, both readable by the site. The owner's
+password is in `/etc/fayed/db-owner-password`, `root:root` mode `600`: the
+site cannot read it, and `db-roles.sh` stops if it can. There is no owner
+address written down anywhere — `release.sh` runs as root, builds one from
+that file for the length of the migration, and hands it to Prisma over a
+pipe rather than on a command line, where `ps` would show it to every account
+on the machine.
 
 The point is that the API is the one thing on this machine the internet can
 reach. A mistake in it reaches the database with the rights of its role, and
