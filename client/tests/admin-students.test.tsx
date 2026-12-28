@@ -77,6 +77,9 @@ const DETAIL = {
   ],
   deviceLimit: 2,
   cooldownUntil: null,
+  removalsUsed: 0,
+  removalsAllowed: 3,
+  keyRush: null,
   activity: [],
   stats: { distinctDevices: 1, refusedAttempts: 0, days: 30 },
   course: null,
@@ -811,5 +814,90 @@ describe("devices", () => {
       expect(screen.getByRole("status")).toHaveTextContent("Sara Ali's devices were reset."),
     );
     expect(calls.some((call) => call.url.endsWith("/devices/reset"))).toBe(true);
+  });
+});
+
+/**
+ * The note about an account collecting the course's film keys.
+ *
+ * A note, and that is the whole feature. These tests are mostly about what
+ * the page must *not* do with it: no button, no action, nothing that blocks,
+ * and nothing at all on a student who was simply watching.
+ */
+describe("the film-keys note", () => {
+  const RUSHED: StudentDetail = {
+    ...enrolled,
+    keyRush: {
+      lessons: 38,
+      ofTotal: 42,
+      from: "2026-12-23T09:00:00.000Z",
+      to: "2026-12-23T09:04:00.000Z",
+    },
+  };
+
+  /**
+   * An API a version behind sends no `keyRush` at all.
+   *
+   * `undefined` read as "there is a note" put a crash on the owner's student
+   * page during a deployment where the client went up first.
+   */
+  it("says nothing when the server did not send the field", async () => {
+    const older = { ...enrolled } as StudentDetail;
+    delete older.keyRush;
+    serve(student(older));
+    renderAdmin("/admin/students/stu_1");
+
+    await onStudent();
+    expect(screen.queryByText(/Film keys/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing for a student who was watching normally", async () => {
+    serve(student(enrolled));
+    renderAdmin("/admin/students/stu_1");
+    await onStudent();
+
+    expect(screen.queryByText(/Film keys/)).not.toBeInTheDocument();
+  });
+
+  it("says what was counted when an account swept the course", async () => {
+    serve(student(RUSHED));
+    renderAdmin("/admin/students/stu_1");
+    await onStudent();
+
+    const note = await screen.findByText(/Film keys/);
+    const block = note.closest("div")!;
+    expect(block).toHaveTextContent("38 lessons of 42 lessons");
+    expect(block).toHaveTextContent("asked for in a few minutes");
+    // It says what was not done, so the owner is not left wondering.
+    expect(block).toHaveTextContent("Nothing has been blocked");
+  });
+
+  /**
+   * It reads as a measurement, not a verdict.
+   *
+   * The owner is the one who knows whether a student has a bad connection or
+   * a second laptop; the page's job is the figure, not the accusation.
+   */
+  it("offers nothing to press and accuses nobody", async () => {
+    serve(student(RUSHED));
+    renderAdmin("/admin/students/stu_1");
+    await onStudent();
+
+    const block = (await screen.findByText(/Film keys/)).closest("div")!;
+    expect(within(block).queryByRole("button")).not.toBeInTheDocument();
+    expect(within(block).queryByRole("link")).not.toBeInTheDocument();
+    expect(block.textContent ?? "").not.toMatch(/stealing|thief|piracy|fraud/i);
+  });
+
+  /** And it is nowhere near the buttons that take access away. */
+  it("leaves the access buttons exactly as they were", async () => {
+    serve(student(RUSHED));
+    renderAdmin("/admin/students/stu_1");
+    await onStudent();
+
+    // The same two as on any enrolled student: nothing new appears because
+    // of the note, and nothing is pre-selected.
+    expect(screen.getByRole("button", { name: "Suspend" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Remove access" })).toBeEnabled();
   });
 });

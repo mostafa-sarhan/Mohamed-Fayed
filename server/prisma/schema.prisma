@@ -162,6 +162,7 @@ model User {
   sessions           Session[]
   deviceAttempts     DeviceAttempt[]
   deviceRemovals     DeviceRemoval[]
+  keyRequests        VideoKeyRequest[]
   emailTokens        EmailToken[]
   progress           LessonProgress[]
   uploadedAssets     Asset[]
@@ -522,6 +523,7 @@ model Lesson {
   videoUpload VideoUpload?
   attachments LessonAttachment[]
   progress    LessonProgress[]
+  keyRequests VideoKeyRequest[]
 
   @@index([moduleId, position])
 }
@@ -587,6 +589,46 @@ model LessonAttachment {
 
   @@index([lessonId, position])
   @@index([assetId])
+}
+
+/// One request for one lesson's film key, and when it was made.
+///
+/// Why this exists: a player asks for a key for each lesson it is about to
+/// play, one at a time, as the student moves through the course. An account
+/// asking for most of the course's keys inside a few minutes is not watching
+/// it — nobody watches forty lessons in five minutes — it is something
+/// collecting the keys to decrypt the films offline. That is worth the owner
+/// knowing about.
+///
+/// It is a note and nothing else. Nothing here blocks a request, ends a
+/// session or changes what anybody may watch, because the pattern has honest
+/// causes too: a flaky connection retrying, a tab reopened, somebody skimming
+/// to find where they left off. Being wrong about a paying student costs far
+/// more than the owner reading one quiet line on a page.
+///
+/// **The key itself is never here.** Only which lesson was asked for, by
+/// whom, and when. A table of keys would be a second copy of the very thing
+/// this is meant to protect, in a database that is backed up nightly and
+/// restored onto other machines.
+///
+/// Deleted after 90 days by the sweep in lib/video/key-requests.ts: long
+/// enough to look into something a student mentions weeks later, and not a
+/// permanent record of what everybody watched and when.
+///
+/// A pure log row, so no updatedAt: nothing here is ever edited.
+model VideoKeyRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  lessonId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  // One student's recent requests, which is the only question asked of it,
+  // and the sweep's own pass over everybody.
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 /// How far a student has watched a lesson. Derived data: it follows the user

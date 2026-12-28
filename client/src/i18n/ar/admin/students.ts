@@ -94,6 +94,32 @@ export const students = {
         `مش هيقدر يغيّر أجهزة تاني قبل ${day}. تخريج كل أجهزته بيلغي الانتظار ده.`,
     },
 
+    keyRush: {
+      title: "مفاتيح الفيديوهات",
+      body: (lessons: string, total: string, when: string) =>
+        `طلب ${lessons} من ${total} في دقايق، ${when}. ` +
+        "اللي بيتفرج بياخد واحد ورا التاني، فده ممكن يكون حد بيحفظ الفيديوهات. " +
+        "ماتمنعش حاجة.",
+      lessons: (n: number) =>
+        count(n, {
+          zero: "٠ دروس",
+          one: "درس واحد",
+          two: "درسين",
+          few: "{n} دروس",
+          many: "{n} درس",
+          other: "{n} درس",
+        }),
+      total: (n: number) =>
+        count(n, {
+          zero: "٠ دروس",
+          one: "درس واحد",
+          two: "درسين",
+          few: "{n} دروس",
+          many: "{n} درس",
+          other: "{n} درس",
+        }),
+    },
+
     activity: {
       title: (days: string) => `نشاط الأجهزة · آخر ${days}`,
       flagged: (devices: string, refused: string, days: string) =>

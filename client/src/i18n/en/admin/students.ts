@@ -100,6 +100,23 @@ export const students = {
         `They cannot swap devices again until ${day}. Resetting their devices clears this.`,
     },
 
+    /**
+     * The note about one account collecting the course's film keys.
+     *
+     * Written as a measurement and not as an accusation: it says what was
+     * counted and leaves the owner to decide, because the same pattern has
+     * honest causes and the student on the other end of it has paid.
+     */
+    keyRush: {
+      title: "Film keys",
+      body: (lessons: string, total: string, when: string) =>
+        `${lessons} of ${total} asked for in a few minutes, ${when}. ` +
+        "Watching asks for one at a time, so this may be someone saving the films. " +
+        "Nothing has been blocked.",
+      lessons: (n: number) => count(n, { one: "{n} lesson", other: "{n} lessons" }),
+      total: (n: number) => count(n, { one: "{n} lesson", other: "{n} lessons" }),
+    },
+
     activity: {
       title: (days: string) => `Device activity \u00b7 last ${days}`,
       /*

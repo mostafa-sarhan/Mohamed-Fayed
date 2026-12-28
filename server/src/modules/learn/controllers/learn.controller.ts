@@ -1,6 +1,8 @@
 import { pipeline } from "node:stream/promises";
 import type { RequestHandler } from "express";
+import { afterResponse } from "../../../lib/after-response.js";
 import { storage } from "../../../lib/storage/storage.js";
+import { recordKeyRequest } from "../../../lib/video/key-requests.js";
 import { contentDisposition } from "../../../lib/storage/upload.js";
 import { serveKey, serveMember, servePoster, wildcardName } from "../../../lib/video/serve.js";
 import { getAuth } from "../../../types/request-auth.js";
@@ -74,8 +76,23 @@ export const poster: RequestHandler = async (req, res) => {
  */
 export const videoKey: RequestHandler = async (req, res) => {
   const { lessonId } = req.params as unknown as LessonIdParams;
-  const film = await studentFilm(getAuth(req).userId, lessonId);
+  const { userId } = getAuth(req);
+  const film = await studentFilm(userId, lessonId);
   serveKey(res, film.key);
+
+  /*
+   * Which lesson, and when. Never the key.
+   *
+   * One account asking for most of the course's keys within a few minutes is
+   * not watching it, and the owner is shown a quiet note about it on that
+   * student's page. Nothing here refuses anything: see lib/video/key-requests.ts.
+   *
+   * After the answer and never waited for, because the film is what the
+   * student asked for and a log row must not sit in front of it. Recorded
+   * only once the key has gone out, so a refused request leaves no trace of a
+   * lesson nobody was given.
+   */
+  afterResponse("key-request", () => recordKeyRequest(userId, lessonId));
 };
 
 /* -- a lesson's files ------------------------------------------------------ */

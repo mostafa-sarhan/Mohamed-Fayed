@@ -39,6 +39,15 @@ function outcomeName(
 export function StudentActivityCard({ student }: { student: StudentDetail }) {
   const { t, locale } = useI18n();
   const words = t.admin.students.one.activity;
+  const keys = t.admin.students.one.keyRush;
+
+  /*
+   * `?? null` and not a plain `!== null`, because this field crosses a
+   * network from a server that may be a version behind: a deployment where
+   * the API has not caught up sends no `keyRush` at all, and `undefined`
+   * read as "there is a note" put a crash on the owner's student page.
+   */
+  const keyRush = student.keyRush ?? null;
 
   const { stats, activity, flagged } = student;
 
@@ -69,6 +78,42 @@ export function StudentActivityCard({ student }: { student: StudentDetail }) {
             words.refusedSignIns(stats.refusedAttempts),
           )}
         </p>
+      )}
+
+      {/*
+        One account that asked for most of the course's film keys inside a few
+        minutes. A note, in the calmer of the two warning colours, saying what
+        was counted and what was not done about it — the student is still
+        watching, still signed in, and has not been told. The owner is the one
+        who knows whether it matters.
+      */}
+      {keyRush !== null && (
+        <div className="mx-5 mb-4 flex gap-2.5 rounded-[12px] bg-chip px-3.5 py-3 text-[13px] leading-[1.5] text-muted">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+            className="mt-px flex-none"
+          >
+            <path
+              d="M12.5 8.5a3.5 3.5 0 1 0-3.4-4.4L3.5 9.7v2.8h2.8l.9-.9v-1.5h1.5l.9-.9a3.5 3.5 0 0 0 2.9-.7Z"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <circle cx="13.2" cy="5.2" r=".9" fill="currentColor" />
+          </svg>
+          <span>
+            <b className="font-semibold text-ink">{keys.title}</b>{" "}
+            {keys.body(
+              keys.lessons(keyRush.lessons),
+              keys.total(keyRush.ofTotal),
+              formatMoment(keyRush.to, locale, t.admin.time),
+            )}
+          </span>
+        </div>
       )}
 
       {activity.length > 0 && (

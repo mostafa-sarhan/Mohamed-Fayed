@@ -8,6 +8,7 @@ import {
   VIDEO_REQUEST_TIMEOUT_MS,
 } from "./config/timeouts.js";
 import { prepareStorage, sweepTempFiles } from "./lib/storage/storage.js";
+import { sweepKeyRequests } from "./lib/video/key-requests.js";
 import { sweepVideoKeys, sweepVideoWork } from "./lib/video/video-storage.js";
 import { checkVideoTools, reportVideoTools } from "./lib/video/video-tools.js";
 import { sweepExpiredUploads } from "./modules/admin/services/video/index.js";
@@ -78,6 +79,29 @@ startVideoWorker();
 void sweepPendingPayments().catch((failure: unknown) => {
   console.error("Could not sweep pending payments:", failure);
 });
+
+/*
+ * Forgetting old key requests: once at start, then daily.
+ *
+ * These rows exist so the owner can be told when one account collected the
+ * course's film keys in a few minutes. Ninety days is long enough to look
+ * into something a student mentions weeks later, and short enough that this
+ * is not a permanent record of what everybody watched and when. Daily
+ * because nothing about it is urgent — a row a day late is a row.
+ */
+void sweepKeyRequests().catch((failure: unknown) => {
+  console.error("Could not forget old video key requests:", failure);
+});
+
+const keyRequestSweep = setInterval(
+  () => {
+    void sweepKeyRequests().catch((failure: unknown) => {
+      console.error("Could not forget old video key requests:", failure);
+    });
+  },
+  24 * 60 * 60 * 1000,
+);
+keyRequestSweep.unref();
 
 const paymentSweep = setInterval(
   () => {
@@ -154,6 +178,7 @@ async function finishShutdown(): Promise<void> {
   // Before anything is closed, so no sweep starts against a database that is
   // about to be let go of.
   clearInterval(paymentSweep);
+  clearInterval(keyRequestSweep);
 
   await Promise.all([
     stopVideoWorker(),

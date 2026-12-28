@@ -9,6 +9,7 @@ import {
 } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
 import { currentOffer } from "../../../offer/services/offer.service.js";
+import { type KeyRush, keyRushFor } from "../../../../lib/video/key-requests.js";
 import {
   cooldownEndsAt,
   DEVICE_LIMIT,
@@ -90,6 +91,17 @@ export type StudentDetail = {
       he is not there yet. */
   removalsUsed: number;
   removalsAllowed: number;
+  /**
+   * This account asked for most of the course's film keys in a few minutes.
+   *
+   * Null almost always, and a note when it is not. The page says what was
+   * counted and leaves the judgement to the owner — it does not accuse
+   * anybody, and nothing anywhere acts on it: the student keeps watching,
+   * keeps his session, and is never told. The honest causes are real (a
+   * flaky connection, a reopened tab, skimming for a place) and being wrong
+   * about somebody who paid costs more than a line the owner can ignore.
+   */
+  keyRush: KeyRush | null;
   activity: {
     id: string;
     label: string;
@@ -232,13 +244,16 @@ export async function getStudent(id: string): Promise<StudentDetail> {
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, ACTIVITY_ROWS);
 
-  const [stats, lastSeen, removals] = await Promise.all([
+  const [stats, lastSeen, removals, keyRush] = await Promise.all([
     deviceStats(id),
     lastSeenFor([id]),
     // The allowance is three removals in seven days, counted from rows: the
     // student's old `lastDeviceRemovalAt` says when the last one was, not how
     // many there have been, so it cannot answer "is he waiting".
     removalsInWindow(prisma, id),
+    // A quiet note, and only that: nothing on this page or behind it refuses
+    // anybody because of it. See lib/video/key-requests.ts.
+    keyRushFor(prisma, id),
   ]);
   const payment = enrolment?.payment ?? null;
 
@@ -287,6 +302,7 @@ export async function getStudent(id: string): Promise<StudentDetail> {
     cooldownUntil: cooldownEndsAt(removals),
     removalsUsed: removals.length,
     removalsAllowed: DEVICE_REMOVALS_PER_WINDOW,
+    keyRush,
     activity,
     stats: { ...stats, days: ACTIVITY_DAYS },
     course,
