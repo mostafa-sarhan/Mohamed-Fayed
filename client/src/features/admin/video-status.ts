@@ -1,4 +1,8 @@
 import type { VideoStatus } from "./course.api";
+import type { AdminDictionary } from "../../i18n/types";
+
+/** The wording, in whichever language the page is being read in. */
+type VideoWords = AdminDictionary["admin"]["course"]["video"];
 
 /**
  * How a lesson's video is described, in one place.
@@ -7,28 +11,28 @@ import type { VideoStatus } from "./course.api";
  * is also what keeps "No video" from drifting into "None" on the page the
  * owner looks at second.
  */
-export function describeVideo(status: VideoStatus | null): {
-  tone: "ok" | "warn" | "danger" | "muted";
-  label: string;
-} {
+export function describeVideo(
+  status: VideoStatus | null,
+  words: VideoWords,
+): { tone: "ok" | "warn" | "danger" | "muted"; label: string } {
   switch (status) {
     case "READY":
-      return { tone: "ok", label: "Ready" };
+      return { tone: "ok", label: words.ready };
     case "PROCESSING":
-      return { tone: "warn", label: "Processing" };
+      return { tone: "warn", label: words.processing };
     case "UPLOADING":
-      return { tone: "warn", label: "Uploading" };
+      return { tone: "warn", label: words.uploading };
     case "FAILED":
-      return { tone: "danger", label: "Video failed" };
+      return { tone: "danger", label: words.failed };
     default:
-      return { tone: "muted", label: "No video" };
+      return { tone: "muted", label: words.none };
   }
 }
 
 /**
  * "12:04", and "1:15:04" rather than "75:04".
  *
- * The hours matter here: a masterclass lesson is routinely over an hour, and
+ * The hours matter here: a lesson here is routinely over an hour, and
  * "75:04" is a number the reader has to do arithmetic on before it means
  * anything. Minutes are padded only when there is an hour in front of them,
  * which is how every video player writes it.

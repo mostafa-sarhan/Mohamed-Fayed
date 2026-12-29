@@ -73,6 +73,31 @@ export type StudentDetail = {
   devices: StudentDevice[];
   deviceLimit: number;
   cooldownUntil: string | null;
+  /**
+   * How many of the window's device removals are spent, and of how many.
+   *
+   * Optional for the same reason as `keyRush`: an API a version behind does
+   * not send them, and the page has to survive that rather than break.
+   */
+  removalsUsed?: number;
+  removalsAllowed?: number;
+  /**
+   * This account asked for most of the course's film keys within a few
+   * minutes, which is not what watching looks like.
+   *
+   * Null almost always. A note for the owner and nothing more: the student
+   * is never blocked, never signed out and never told, because the honest
+   * causes are real — a flaky connection retrying, a reopened tab, somebody
+   * skimming for their place.
+   */
+  keyRush?: {
+    /** Distinct lessons whose keys were asked for inside the window. */
+    lessons: number;
+    /** Published lessons in the course at the time. */
+    ofTotal: number;
+    from: string;
+    to: string;
+  } | null;
   activity: { id: string; label: string; at: string; outcome: ActivityOutcome }[];
   stats: { distinctDevices: number; refusedAttempts: number; days: number };
   /** The asking price, to start the grant dialog from. Null before a course. */

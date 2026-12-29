@@ -1,22 +1,17 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { OFFER } from "../../config/site";
+import { useOfferFigures } from "../../features/offer/useOffer";
+import { isLearner, joinCourse } from "../../features/auth/destinations";
 import { useAuth } from "../../features/auth/useAuth";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
+import { pagePath } from "../../routes/paths";
 import { useLinks } from "../../routes/use-links";
-import { ENROL_SECTION } from "../../routes/sections";
 import { AccountMenu } from "./AccountMenu";
 import { CurriculumMenu } from "./CurriculumMenu";
 import { LanguageButton } from "./LanguageButton";
 import { LaunchStrip } from "./LaunchStrip";
-import {
-  ArrowIcon,
-  ChevronIcon,
-  CloseIcon,
-  MenuIcon,
-  PersonIcon,
-} from "./nav-icons";
+import { ArrowIcon, ChevronIcon, CloseIcon, MenuIcon, PersonIcon } from "./nav-icons";
 import { NAV_ITEMS } from "./nav-items";
 import { SiteThemeToggle } from "./SiteThemeToggle";
 import { useActiveSection } from "./use-active-section";
@@ -28,7 +23,15 @@ const PILL =
 const OUTLINE = `${PILL} border border-field hover:bg-chip`;
 const FILLED = `${PILL} bg-accent text-on-accent hover:bg-accent-2`;
 
-/** The enrol button: filled, with the arrow that turns around in Arabic. */
+/**
+ * The enrol button: filled, with the arrow that turns around in Arabic.
+ *
+ * It is one control with two jobs, because to the person pressing it there is
+ * only ever one: "take me to the course". For somebody who has not bought it
+ * that means the join page; for a student it means the lessons, and it says
+ * "Continue learning" instead. Where it goes is `joinCourse`'s decision, the
+ * same one every other button on the site asks.
+ */
 function EnrolButton({
   onClick,
   className = "",
@@ -36,16 +39,19 @@ function EnrolButton({
   onClick?: () => void;
   className?: string;
 }) {
-  const { t } = useI18n();
-  const { section } = useLinks();
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
+
+  const learner = isLearner(user);
+  const target = joinCourse({ user, lang });
 
   return (
     <Link
-      to={section(ENROL_SECTION)}
+      to={target}
       onClick={onClick}
       className={`${FILLED} group gap-2 rounded-xl pe-[5px] ps-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,.18),0_10px_20px_-12px_var(--accent)] xl:gap-3.5 xl:ps-5 ${className}`}
     >
-      <span>{t.nav.enrol}</span>
+      <span>{learner ? t.nav.continueLearning : t.nav.enrol}</span>
       <span className="grid h-8 w-8 place-items-center rounded-[9px] bg-accent-soft transition-transform duration-300 ease-out group-hover:translate-x-[3px] rtl:group-hover:-translate-x-[3px]">
         <ArrowIcon />
       </span>
@@ -55,7 +61,8 @@ function EnrolButton({
 
 export function Navbar() {
   const { t, locale } = useI18n();
-  const { to, section } = useLinks();
+  const figures = useOfferFigures();
+  const { lang, to, section } = useLinks();
   const location = useLocation();
   const navigate = useNavigate();
   const { status, user, signOut } = useAuth();
@@ -126,6 +133,26 @@ export function Navbar() {
 
   const signedIn = status === "authenticated" && user !== null;
 
+  /*
+   * A student who has the course is not sold it again.
+   *
+   * The green strip and the phone buy bar are both a price and a count of
+   * seats, which is an answer to a question they have already answered. Worse
+   * than redundant: the bottom bar covers the last 80px of every page, so a
+   * student reading a lesson list would be giving up a strip of screen to an
+   * offer that no longer applies to them.
+   */
+  const selling = !isLearner(user);
+
+  /*
+   * Nor on the join page, where the price and the button are already on the
+   * screen and the bar would lie on top of them.
+   */
+  const joining = location.pathname === pagePath(lang, "join");
+  const phoneBar = selling && !joining;
+  /** The server has answered, and the owner has set no price. */
+  const unpriced = figures.known && figures.price === null;
+
   const onSignOut = useCallback(() => {
     setAccountOpen(false);
     setSheetOpen(false);
@@ -153,10 +180,10 @@ export function Navbar() {
       >
         {/* ---- Desktop (≥ 900px) ---------------------------------------- */}
         <div className="hidden nav:block">
-          <LaunchStrip />
+          {selling ? <LaunchStrip /> : null}
 
           <div className="relative border-b border-line bg-surface">
-            <div className="relative mx-auto flex h-20 max-w-[1440px] items-center justify-between gap-2 px-4 xl:gap-6 xl:px-20">
+            <div className="relative flex h-20 items-center justify-between gap-2 px-4 xl:gap-6 xl:px-[clamp(16px,5.55vw,96px)]">
               <Link
                 to={to("home")}
                 className="inline-flex shrink-0 items-center whitespace-nowrap text-lg font-semibold tracking-[-0.02em] xl:text-2xl rtl:tracking-normal"
@@ -293,7 +320,8 @@ export function Navbar() {
                   {NAV_ITEMS.map((item) => (
                     <Link
                       key={item.section}
-                      to={section(item.section)}
+                      /* The menu a computer opens is a page on a phone. */
+                      to={item.hasMenu ? to("content") : section(item.section)}
                       onClick={closeSheet}
                       className="flex min-h-[54px] items-center justify-between border-b border-line px-1.5 text-[17px] font-medium"
                     >
@@ -353,27 +381,60 @@ export function Navbar() {
 
         {/* The offer, where a thumb already is. The desktop strip carries it
             above the bar; on a phone the design puts it down here with the
-            button it belongs to. */}
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]">
-          <div className="min-w-0 flex-1">
-            <b className="block text-[17px] font-semibold leading-[1.35] xs:text-[19px]">
-              {t.nav.money(formatNumber(OFFER.price, locale))}
-            </b>
-            <small className="block truncate text-[12px] text-muted xs:text-[13px]">
-              <del className="opacity-75">
-                {formatNumber(OFFER.oldPrice, locale)}
-              </del>{" "}
-              {t.nav.offer.tail(formatNumber(OFFER.seats, locale))}
-            </small>
+            button it belongs to. Gone entirely for a student who has the
+            course — see `selling` above. */}
+        {phoneBar ? (
+          <div
+            // The footer measures this to end its credit strip exactly where
+            // the bar begins: see use-bar-height.ts.
+            data-buy-bar=""
+            className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-4 border-t border-line bg-surface px-4 pb-[max(18px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-14px_30px_-22px_var(--shadow)]"
+          >
+            {/* With no price set there is nothing to say on this side, so the
+                button takes the whole bar instead of standing by a hole. */}
+            {unpriced ? null : (
+            <div className="min-w-0 flex-1">
+              {/*
+                Non-breaking spaces while the price is on its way, so the bar
+                is the same height before and after — it is fixed to the
+                bottom of a phone screen with a thumb on it, and a bar that
+                grew by a line would move the button out from under that
+                thumb.
+              */}
+              <b className="block text-[17px] font-semibold leading-[1.35] xs:text-[19px]">
+                {figures.price === null
+                  ? "\u00A0"
+                  : t.nav.money(formatNumber(figures.price, locale))}
+              </b>
+              <small className="block truncate text-[12px] text-muted xs:text-[13px]">
+                {figures.offerIsRunning && figures.oldPrice !== null ? (
+                  <>
+                    <del className="opacity-75">{formatNumber(figures.oldPrice, locale)}</del>{" "}
+                    {t.nav.offer.tail(formatNumber(figures.seats ?? 0, locale))}
+                  </>
+                ) : (
+                  "\u00A0"
+                )}
+              </small>
+            </div>
+            )}
+            <EnrolButton
+              className={`h-[50px] rounded-xl ${unpriced ? "flex-1 justify-between" : "flex-none"}  pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base`}
+            />
           </div>
-          <EnrolButton className="h-[50px] flex-none rounded-xl pe-1.5 ps-3.5 text-[15px] xs:pe-2 xs:ps-[22px] xs:text-base" />
-        </div>
+        ) : null}
       </div>
     </>
   );
 }
 
-/** The account rows, inside the phone sheet rather than in a popup. */
+/**
+ * The account rows, inside the phone sheet rather than in a popup.
+ *
+ * The same four as the popup on a computer, and for the same reason: the
+ * account page they used to sit above is gone, so these are not a summary of
+ * somewhere else to go — they are the whole of it.
+ */
 function AccountSheetItems({
   email,
   onSignOut,
@@ -384,7 +445,7 @@ function AccountSheetItems({
   onChoose: () => void;
 }) {
   const { t } = useI18n();
-  const { to, other, switchTo } = useLinks();
+  const { other, switchTo } = useLinks();
   const row =
     "flex min-h-11 w-full items-center gap-3 rounded-[10px] border-0 bg-transparent px-1.5 text-start text-[15px] font-medium";
 
@@ -396,11 +457,6 @@ function AccountSheetItems({
           {email}
         </bdi>
       </p>
-
-      <Link to={to("account")} onClick={onChoose} className={row}>
-        <PersonIcon />
-        <span>{t.nav.account.details}</span>
-      </Link>
 
       <Link to={switchTo(other)} onClick={onChoose} className={row}>
         <span className="flex-1">{t.common.languageRowLabel}</span>

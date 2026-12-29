@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  changeEmailLimiter,
   emailSendEmailLimiter,
   emailSendIpLimiter,
   passwordResetIpLimiter,
@@ -10,6 +11,7 @@ import { requireAuth } from "../../../middlewares/require-auth.js";
 import { validate } from "../../../middlewares/validate.js";
 import * as emailController from "../controllers/email.controller.js";
 import {
+  changeEmailSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   verifyEmailSchema,
@@ -49,6 +51,24 @@ emailRoutes.post(
   identifyAuthUser,
   resendVerificationLimiter,
   emailController.resendVerification,
+);
+
+/**
+ * Correcting an address that was typed wrong, while it is still unconfirmed.
+ *
+ * Counted three ways, because it does three things: per user, for the
+ * password it checks; per address, for the letter it sends there; and per IP
+ * in front of both.
+ */
+emailRoutes.post(
+  "/change-email",
+  emailSendIpLimiter,
+  requireAuth,
+  identifyAuthUser,
+  changeEmailLimiter,
+  emailSendEmailLimiter,
+  validate({ body: changeEmailSchema }),
+  emailController.changeEmail,
 );
 
 // Per IP first because it is free, then per address — the one that stops

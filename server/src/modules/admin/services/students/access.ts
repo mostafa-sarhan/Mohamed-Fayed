@@ -148,6 +148,29 @@ export async function grantAccess(
       paymentId = payment.id;
     }
 
+    /*
+     * Any transfer this student was still waiting on is closed.
+     *
+     * The owner giving access by hand *is* the decision — whether he found
+     * the money or decided to let them in anyway. Leaving the old request
+     * PENDING would keep a launch place and a coupon use held against
+     * somebody who already has the course, and would leave a row in the
+     * review queue asking a question that has just been answered.
+     *
+     * CANCELLED rather than FAILED: nothing went wrong and the student is
+     * not told anything. The row stays, because the order number is what
+     * they would both quote if it ever came up.
+     */
+    await tx.payment.updateMany({
+      where: {
+        userId: id,
+        status: PaymentStatus.PENDING,
+        // Not the payment this grant is creating, which is already PAID.
+        ...(paymentId === null ? {} : { id: { not: paymentId } }),
+      },
+      data: { status: PaymentStatus.CANCELLED, holdsUntil: null },
+    });
+
     const source =
       input.method === "INSTAPAY" ? EnrollmentSource.INSTAPAY : EnrollmentSource.MANUAL;
 

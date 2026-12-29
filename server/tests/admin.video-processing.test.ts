@@ -10,7 +10,7 @@
  * passing a suite that did not run the thing it is named after is worse than
  * failing: it is a green tick that means nothing.
  */
-import { randomBytes } from "node:crypto";
+import { createDecipheriv, randomBytes } from "node:crypto";
 import { mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,13 +20,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { app } from "../src/app.js";
 import { env } from "../src/config/env.js";
 import { prisma } from "../src/config/prisma.js";
-import { open as unseal } from "../src/lib/secret-box.js";
+import { openVideoKey, VIDEO_SEAL_VERSION } from "../src/lib/video-key.js";
 import { prepareStorage } from "../src/lib/storage/storage.js";
 import { videoStorage } from "../src/lib/video/video-storage.js";
 import { checkVideoTools, runTool } from "../src/lib/video/video-tools.js";
 import { resetRateLimits } from "../src/middlewares/rate-limit.js";
 import { claimNextJob, HEARTBEAT_STALE_MS, requeueAbandoned } from "../src/modules/video/queue.js";
-import { transcode } from "../src/modules/video/transcode.js";
+import { RENDITIONS, transcode, weightsFor } from "../src/modules/video/transcode.js";
 import {
   adminCookies,
   clearFakeMailer,
@@ -127,6 +127,14 @@ type ClipOptions = {
   rotate?: number;
   /** Variable frame rate, as a screen recording has. */
   vfr?: boolean;
+  /**
+   * How many sound tracks. Two is a real recording, not a curiosity: OBS
+   * writes the microphone and the desktop as separate tracks, and so does a
+   * camera with an external mic plugged in.
+   */
+  audioTracks?: number;
+  /** `30000/1001`, the frame rate a camera actually writes. */
+  rate?: string;
 };
 
 /** Builds a tiny real video with ffmpeg and returns its path. */
@@ -138,23 +146,36 @@ async function clip(options: ClipOptions): Promise<string> {
     audio = true,
     rotate = 0,
     vfr = false,
+    audioTracks = 1,
+    rate,
   } = options;
   const path = join(fixtures, name);
+
+  const tracks = audio ? audioTracks : 0;
 
   const args = [
     "-y",
     "-f",
     "lavfi",
     "-i",
-    `testsrc=size=${size}:rate=${vfr ? "15" : "25"}:duration=${String(seconds)}`,
+    `testsrc=size=${size}:rate=${rate ?? (vfr ? "15" : "25")}:duration=${String(seconds)}`,
   ];
 
-  if (audio) {
-    args.push("-f", "lavfi", "-i", `sine=frequency=440:duration=${String(seconds)}`);
+  for (let track = 0; track < tracks; track += 1) {
+    const frequency = 440 + track * 220;
+    args.push("-f", "lavfi", "-i", `sine=frequency=${String(frequency)}:duration=${String(seconds)}`);
+  }
+
+  // Mapped explicitly once there is more than one: ffmpeg's default picks a
+  // single best audio stream, which would quietly drop the second track and
+  // leave the fixture unable to prove anything.
+  if (tracks > 1) {
+    args.push("-map", "0:v:0");
+    for (let track = 0; track < tracks; track += 1) args.push("-map", `${String(track + 1)}:a:0`);
   }
 
   args.push("-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast");
-  if (audio) args.push("-c:a", "aac", "-shortest");
+  if (tracks > 0) args.push("-c:a", "aac", "-shortest");
   args.push(path);
 
   const run = await runTool(env.FFMPEG_PATH, args, { timeoutMs: 120_000 });
@@ -330,10 +351,12 @@ describe.runIf(haveTools)("a video, end to end", () => {
     expect(published.filter((name) => String(name).endsWith(".key"))).toEqual([]);
     expect(published.filter((name) => String(name).includes("key_info"))).toEqual([]);
 
-    // The key is in the database, sealed — not in the clear.
+    /* The key is in the database, sealed — not in the clear, and sealed
+       with VIDEO_ENC_KEY rather than with the owner's TOTP key, which is
+       what the `vk1` marker says. See lib/video-key.ts. */
     expect(asset.videoKeySealed).not.toBeNull();
-    expect(asset.videoKeySealed?.startsWith("v1.")).toBe(true);
-    expect(Buffer.from(unseal(asset.videoKeySealed!), "base64")).toHaveLength(16);
+    expect(asset.videoKeySealed?.startsWith(`${VIDEO_SEAL_VERSION}.`)).toBe(true);
+    expect(Buffer.from(openVideoKey(asset.videoKeySealed!), "base64")).toHaveLength(16);
   });
 
   it("serves the playlist, the segments and the key to the owner", async () => {
@@ -473,6 +496,276 @@ describe.runIf(haveTools)("sources that are not a plain landscape clip", () => {
     // Aligned keyframes mean the same number of segments in each rendition:
     // a player can switch between them at any boundary.
     expect(new Set(counts).size).toBe(1);
+  });
+});
+
+/* -- what one encoding pass got wrong, kept wrong-proof ------------------- */
+
+/**
+ * Reads a published segment back as a video.
+ *
+ * Everything the owner is promised about a rendition — that it has sound,
+ * that it is the size it says, that its pictures are its own and not the
+ * next rung's — is a fact about the bytes on disk, and those bytes are
+ * encrypted. Asserting on the playlist instead would pass just as happily
+ * with three identical renditions in it, which is exactly the bug these
+ * tests exist for.
+ *
+ * So: the key out of the database, the IV out of the rendition playlist
+ * (where it is public by design), AES-128-CBC, and ffprobe on the result.
+ */
+async function probeRendition(
+  storageKey: string,
+  sealed: string,
+  rendition: string,
+): Promise<{ codec_type?: string; width?: number; height?: number; channels?: number }[]> {
+  const dir = join(env.STORAGE_DIR, storageKey, rendition);
+  const playlist = await readFile(join(dir, "index.m3u8"), "utf8");
+
+  const iv = /IV=0x([0-9a-fA-F]{32})/.exec(playlist)?.[1];
+  if (iv === undefined) throw new Error(`no IV in the ${rendition} playlist`);
+
+  const segments = (await readdir(dir)).filter((name) => name.endsWith(".ts")).sort();
+  expect(segments.length).toBeGreaterThan(0);
+
+  const key = Buffer.from(openVideoKey(sealed), "base64");
+  const decipher = createDecipheriv("aes-128-cbc", key, Buffer.from(iv, "hex"));
+  const plain = Buffer.concat([
+    decipher.update(await readFile(join(dir, segments[0]!))),
+    decipher.final(),
+  ]);
+
+  const out = join(fixtures, `decrypted-${rendition}-${randomBytes(4).toString("hex")}.ts`);
+  await writeFile(out, plain);
+
+  const probe = await runTool(env.FFPROBE_PATH, [
+    "-v", "error", "-print_format", "json", "-show_streams", out,
+  ]);
+  if (probe.code !== 0) throw new Error(`ffprobe refused ${rendition}: ${probe.stderr.slice(-400)}`);
+
+  return (JSON.parse(probe.stdout) as { streams?: Record<string, never>[] }).streams ?? [];
+}
+
+/** How many bytes each rendition's segments add up to. */
+async function bytesPerRendition(storageKey: string, names: string[]): Promise<Map<string, number>> {
+  const sizes = new Map<string, number>();
+  for (const name of names) {
+    const dir = join(env.STORAGE_DIR, storageKey, name);
+    const files = (await readdir(dir)).filter((file) => file.endsWith(".ts"));
+    let total = 0;
+    for (const file of files) total += (await readFile(join(dir, file))).length;
+    sizes.set(name, total);
+  }
+  return sizes;
+}
+
+describe.runIf(haveTools)("every rendition is its own rendition", () => {
+  /**
+   * The sound is in all of them, once.
+   *
+   * A ladder whose 480p rung is silent is a lesson that goes quiet the
+   * moment a student's train enters a tunnel, and nothing about the
+   * playlists would show it: `#EXT-X-STREAM-INF` says what the encoder was
+   * asked for, not what it produced.
+   */
+  it("gives every rendition one sound track and one picture", async () => {
+    await uploadThrough(await clip({ name: "sound.mp4", size: "1280x720", seconds: 4 }));
+    await runTheQueue();
+
+    const asset = await prisma.asset.findFirstOrThrow({ where: { status: AssetStatus.READY } });
+    expect(asset.variants.length).toBeGreaterThan(1);
+
+    for (const rendition of asset.variants) {
+      const streams = await probeRendition(asset.storageKey, asset.videoKeySealed!, rendition);
+      expect(streams.filter((s) => s.codec_type === "audio"), `audio in ${rendition}`).toHaveLength(1);
+      expect(streams.filter((s) => s.codec_type === "video"), `video in ${rendition}`).toHaveLength(1);
+      expect(streams.find((s) => s.codec_type === "audio")?.channels).toBe(2);
+    }
+  });
+
+  /**
+   * Each rung is really a different rung.
+   *
+   * The failure this guards against is specific and silent: write
+   * `-maxrate` once per rendition on a single ffmpeg command and the last
+   * one wins for all three, so 1080p is encoded at the 480p ceiling while
+   * the master playlist goes on advertising 6000k. Every file is present,
+   * every playlist parses, every test that counts segments passes, and the
+   * owner's 1080p is a quarter of the bitrate it should be.
+   *
+   * Sizes are the only honest check. `testsrc` has enough motion to press
+   * each rendition against its own ceiling, so with the ceilings separate
+   * the three sizes separate too, and with them collapsed they do not.
+   */
+  it("keeps each rendition inside its own ceiling, not the smallest one's", async () => {
+    await uploadThrough(await clip({ name: "ceiling.mp4", size: "1920x1080", seconds: 8 }));
+    await runTheQueue();
+
+    const asset = await prisma.asset.findFirstOrThrow({ where: { status: AssetStatus.READY } });
+    expect(asset.variants).toEqual(["1080p", "720p", "480p"]);
+
+    const sizes = await bytesPerRendition(asset.storageKey, asset.variants);
+    const at = (name: string) => sizes.get(name)!;
+
+    expect(at("1080p")).toBeGreaterThan(at("720p") * 1.3);
+    expect(at("720p")).toBeGreaterThan(at("480p") * 1.3);
+
+    // And the sizes match what the pictures claim to be.
+    const streams = await probeRendition(asset.storageKey, asset.videoKeySealed!, "1080p");
+    expect(streams.find((s) => s.codec_type === "video")?.height).toBe(1080);
+  });
+
+  /**
+   * A recording with the microphone and the desktop on separate tracks.
+   *
+   * Mapping every audio stream into every rendition is the obvious thing to
+   * write and it does not fail quietly: ffmpeg cannot match six audio
+   * streams to three named variants and refuses the whole encode, so the
+   * lesson fails, is retried twice more, and is given up on — for having
+   * been recorded with two microphones.
+   */
+  it("encodes a recording that has two sound tracks", async () => {
+    await uploadThrough(await clip({ name: "twomics.mp4", size: "640x480", audioTracks: 2 }));
+    await runTheQueue();
+
+    const asset = await prisma.asset.findFirstOrThrow({ where: { status: AssetStatus.READY } });
+    expect(asset.status).toBe(AssetStatus.READY);
+
+    // One track in the output, whatever the source had: a player offered two
+    // would have to guess, and HLS gives it no way to let the student pick.
+    const streams = await probeRendition(asset.storageKey, asset.videoKeySealed!, "480p");
+    expect(streams.filter((s) => s.codec_type === "audio")).toHaveLength(1);
+  });
+
+  /** A film shot upright, which is most of what a phone produces. */
+  it("encodes a film shot upright", async () => {
+    await uploadThrough(await clip({ name: "upright.mp4", size: "720x1280", seconds: 4 }));
+    await runTheQueue();
+
+    const asset = await prisma.asset.findFirstOrThrow({ where: { status: AssetStatus.READY } });
+    expect(asset.width!).toBeLessThan(asset.height!);
+    expect(asset.variants).toEqual(["1080p", "720p", "480p"]);
+
+    // The rung is named for its height, so upright 1080p is 1080 tall and
+    // narrow — not 1080 wide, which would be an upscale of a 720-wide source.
+    const streams = await probeRendition(asset.storageKey, asset.videoKeySealed!, "1080p");
+    const video = streams.find((s) => s.codec_type === "video");
+    expect(video?.height).toBe(1080);
+    expect(video?.width).toBeLessThan(1080);
+  });
+
+  /**
+   * 30000/1001, which is what a camera writes when it says 30.
+   *
+   * The keyframes are forced by time and the GOP is set in frames, so the
+   * two have to agree about what a second is. They disagree by a thousandth
+   * here, which is enough to drift a frame every thirty-odd seconds and pull
+   * the renditions out of alignment if the rounding is wrong anywhere.
+   */
+  it("lines the renditions up at an awkward frame rate", async () => {
+    await uploadThrough(
+      await clip({ name: "ntsc.mp4", size: "1280x720", seconds: 14, rate: "30000/1001" }),
+    );
+    await runTheQueue();
+
+    const asset = await prisma.asset.findFirstOrThrow({ where: { status: AssetStatus.READY } });
+    expect(asset.variants.length).toBeGreaterThan(1);
+
+    const counts = await Promise.all(
+      asset.variants.map(async (name) => {
+        const files = await readdir(join(env.STORAGE_DIR, asset.storageKey, name));
+        return files.filter((file) => file.endsWith(".ts")).length;
+      }),
+    );
+    expect(new Set(counts).size).toBe(1);
+  });
+
+  /** Shorter than one segment: one segment, and a playlist that ends. */
+  it("encodes a film shorter than a single segment", async () => {
+    await uploadThrough(await clip({ name: "blink.mp4", size: "640x480", seconds: 2 }));
+    await runTheQueue();
+
+    const asset = await prisma.asset.findFirstOrThrow({ where: { status: AssetStatus.READY } });
+    expect(asset.durationSec).toBe(2);
+
+    const dir = join(env.STORAGE_DIR, asset.storageKey, "480p");
+    const segments = (await readdir(dir)).filter((file) => file.endsWith(".ts"));
+    expect(segments).toHaveLength(1);
+    expect(await readFile(join(dir, "index.m3u8"), "utf8")).toContain("#EXT-X-ENDLIST");
+  });
+});
+
+describe.runIf(haveTools)("progress and errors do not share a pipe", () => {
+  /**
+   * What ffmpeg says when it fails has to survive to the log.
+   *
+   * `-progress pipe:2` puts a twelve-line block on stderr every second —
+   * about 700 bytes per second of film, so two and a half megabytes over an
+   * hour — through the same pipe whose last 64 KiB is all that is kept. The
+   * sentence ffmpeg stopped on is then long gone, and what reaches the owner
+   * and the log is a wall of `frame=` and `out_time_ms=`: an error report
+   * that says everything except what went wrong.
+   */
+  it("keeps the progress out of what a failure reports", async () => {
+    const source = await clip({ name: "pipes.mp4", seconds: 4 });
+    const nowhere = join(fixtures, "no-such-directory", "out.mp4");
+
+    const seen: string[] = [];
+    const run = await runTool(
+      env.FFMPEG_PATH,
+      ["-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1",
+        "-i", source, "-c:v", "libx264", "-preset", "ultrafast", "-an", "-y", nowhere],
+      { timeoutMs: 120_000, onStdout: (chunk) => seen.push(chunk) },
+    );
+
+    expect(run.code).not.toBe(0);
+
+    // ffmpeg's own words, and only its own words.
+    expect(run.stderr).toMatch(/No such file or directory/i);
+    expect(run.stderr).not.toContain("out_time");
+    expect(run.stderr).not.toContain("frame=");
+  });
+
+  /** And the progress still arrives, on the pipe it was moved to. */
+  it("still reports progress, on stdout", async () => {
+    const source = await clip({ name: "pipes-ok.mp4", seconds: 4 });
+    const out = join(fixtures, "pipes-ok-out.mp4");
+
+    const seen: string[] = [];
+    const run = await runTool(
+      env.FFMPEG_PATH,
+      ["-nostdin", "-hide_banner", "-loglevel", "error", "-progress", "pipe:1",
+        "-i", source, "-c:v", "libx264", "-preset", "ultrafast", "-an", "-y", out],
+      { timeoutMs: 120_000, onStdout: (chunk) => seen.push(chunk) },
+    );
+
+    expect(run.code).toBe(0);
+    expect(seen.join("")).toContain("out_time_ms=");
+  });
+});
+
+describe("the progress bar's arithmetic", () => {
+  /**
+   * The bar is weighted, because the renditions are not the same size of job.
+   *
+   * An equal third each is the comfortable version and it is a lie: 1080p is
+   * over half the work. The owner sees the bar sit under a third for most of
+   * an hour and then sprint, learns it means nothing, and stops looking —
+   * which is the one outcome worse than no bar at all.
+   */
+  it("gives 1080p more of the bar than 480p", () => {
+    const [big, middle, small] = weightsFor(RENDITIONS);
+    const total = big! + middle! + small!;
+
+    // The ten published videos on the live server encode in 1089s, 565s and
+    // 307s. That is 55%, 29% and 16% of the work, and this is within a point.
+    expect(big! / total).toBeCloseTo(0.55, 2);
+    expect(middle! / total).toBeCloseTo(0.29, 2);
+    expect(small! / total).toBeCloseTo(0.16, 2);
+  });
+
+  it("gives a short source's single rendition the whole bar", () => {
+    expect(weightsFor([RENDITIONS[2]!])).toHaveLength(1);
   });
 });
 

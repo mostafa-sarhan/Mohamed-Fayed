@@ -65,6 +65,17 @@ enum SessionKind {
   ADMIN
 }
 
+/// Which output a queued encode produces. See `VideoJob.kind`.
+enum VideoJobKind {
+  LESSON
+  /// A film in the showcase strip: silent, because seven of them play at
+  /// once on the front page.
+  HOME_FILM
+  /// The opening trailer, which keeps its sound: it is one film, played
+  /// deliberately, by somebody who pressed a button to hear it.
+  HOME_TRAILER
+}
+
 enum AssetKind {
   VIDEO
   FILE
@@ -118,7 +129,13 @@ enum SocialPlatform {
 model User {
   id                  String     @id @default(cuid())
   email               String     @unique
-  name                String
+  /// Optional. Signing up takes an email and a password and nothing else —
+  /// a name asked for at the door is a field between somebody and the thing
+  /// they came for, and the site never shows a student's name back to them
+  /// anyway. Google fills this in when an account arrives that way, and the
+  /// owner's own account has one. Everywhere a name is printed falls back to
+  /// the email, and an email greeting simply drops it.
+  name                String?
   avatarUrl           String?
   /// Null for an account that only ever signed in with Google.
   passwordHash        String?
@@ -144,11 +161,14 @@ model User {
   knownAdminDevices  AdminKnownDevice[]
   sessions           Session[]
   deviceAttempts     DeviceAttempt[]
+  deviceRemovals     DeviceRemoval[]
+  keyRequests        VideoKeyRequest[]
   emailTokens        EmailToken[]
   progress           LessonProgress[]
   uploadedAssets     Asset[]
   payments           Payment[]              @relation("PaymentPayer")
   recordedPayments   Payment[]              @relation("PaymentRecorder")
+  couponsCreated     Coupon[]               @relation("CouponAuthor")
   enrollments        Enrollment[]           @relation("EnrollmentStudent")
   grantedEnrollments Enrollment[]           @relation("EnrollmentGranter")
   auditEntries       AuditLog[]
@@ -358,6 +378,40 @@ model DeviceAttempt {
   @@index([createdAt])
 }
 
+/// One device signed out to make room for another, with when it happened.
+///
+/// The allowance it meters is three removals in any seven days. That cannot
+/// be answered by a single `User.lastDeviceRemovalAt` — one timestamp can say
+/// "the last one was on Tuesday" but not "how many since Tuesday", and a
+/// rolling window needs the count. So the timestamps are kept, one row each,
+/// and the question is asked of them.
+///
+/// `User.lastDeviceRemovalAt` is still written beside these rows. It is what
+/// the owner's student page shows as "last changed a device", and nothing is
+/// gained by taking a column away from a live database to replace it with a
+/// query over this one.
+///
+/// A pure log row, so no updatedAt: nothing here is ever edited.
+model DeviceRemoval {
+  id        String   @id @default(cuid())
+  userId    String
+  /// The session that was signed out. Not a relation: the session row may be
+  /// deleted by a later sweep, and losing the count with it would hand back
+  /// allowance that was already spent.
+  sessionId String
+  /// Which door it came through: "device_list" when the student picked a
+  /// device from the list, "challenge" when a refused sign-in traded one for
+  /// a slot. The two spend the same allowance and are worth telling apart
+  /// when reading the history back.
+  via       String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // The only question ever asked of it: this user's removals since a date.
+  @@index([userId, createdAt])
+}
+
 model EmailToken {
   id        String            @id @default(cuid())
   userId    String
@@ -380,19 +434,43 @@ model EmailToken {
 
 /// A course. The platform is built around one, but nothing here assumes that.
 model Course {
-  id               String   @id @default(cuid())
-  slug             String   @unique
+  id               String  @id @default(cuid())
+  slug             String  @unique
   title            String
+  /// The same name in Arabic. Null means "use `title`", which is what every
+  /// course did before this existed. Read by the card checkout so the
+  /// provider's page names the course in the language the student is buying
+  /// in; the owner writes it, nothing backfills it.
+  titleAr          String?
   subtitle         String?
   description      String?
-  /// Piastres. 0 means the price is not set yet, not that it is free.
+  /// The full price, in piastres. 0 means the price is not set yet, not that
+  /// it is free. Every amount in this model is piastres and a whole number:
+  /// money in a floating-point type is how 4000.00 becomes 3999.9999994.
   priceCents       Int
-  currency         String   @default("EGP")
-  isPublished      Boolean  @default(false)
+  currency         String  @default("EGP")
+  isPublished      Boolean @default(false)
   /// Lets the owner close enrolment without unpublishing the course.
-  isEnrollmentOpen Boolean  @default(true)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  isEnrollmentOpen Boolean @default(true)
+
+  /// The launch price, in piastres. Lower than `priceCents` and above zero,
+  /// which the service enforces — the database cannot, and a course with an
+  /// offer dearer than its full price would quietly charge more to the
+  /// people it was meant to reward.
+  offerPriceCents Int?
+  /// How many places the launch price covers. A place is taken by a
+  /// non-revoked enrolment with a paid payment behind it, made since the
+  /// offer started; a free grant takes none.
+  offerSeats      Int?
+  /// Whether the offer is being shown. Off is a pause, not an ending: the
+  /// price and the seat count stay, so turning it back on resumes.
+  offerIsOn       Boolean   @default(false)
+  /// When it started. Payments before this do not count against the seats —
+  /// without it, raising a second offer would find its places already gone.
+  offerStartedAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   modules     Module[]
   payments    Payment[]
@@ -445,6 +523,7 @@ model Lesson {
   videoUpload VideoUpload?
   attachments LessonAttachment[]
   progress    LessonProgress[]
+  keyRequests VideoKeyRequest[]
 
   @@index([moduleId, position])
 }
@@ -483,8 +562,10 @@ model Asset {
   videoJob          VideoJob?
   lessonAttachments LessonAttachment[]
   showcaseItems     ShowcaseItem[]
+  clientLogos       ClientLogo[]       @relation("ClientLogoAsset")
   heroOf            HomeContent?       @relation("HomeHeroMedia")
   mentorPhotoOf     HomeContent?       @relation("HomeMentorPhoto")
+  trailerPosterOf   HomeContent?       @relation("HomeTrailerPoster")
 
   // The media library: filter by kind and status, newest first.
   @@index([kind, status])
@@ -508,6 +589,46 @@ model LessonAttachment {
 
   @@index([lessonId, position])
   @@index([assetId])
+}
+
+/// One request for one lesson's film key, and when it was made.
+///
+/// Why this exists: a player asks for a key for each lesson it is about to
+/// play, one at a time, as the student moves through the course. An account
+/// asking for most of the course's keys inside a few minutes is not watching
+/// it — nobody watches forty lessons in five minutes — it is something
+/// collecting the keys to decrypt the films offline. That is worth the owner
+/// knowing about.
+///
+/// It is a note and nothing else. Nothing here blocks a request, ends a
+/// session or changes what anybody may watch, because the pattern has honest
+/// causes too: a flaky connection retrying, a tab reopened, somebody skimming
+/// to find where they left off. Being wrong about a paying student costs far
+/// more than the owner reading one quiet line on a page.
+///
+/// **The key itself is never here.** Only which lesson was asked for, by
+/// whom, and when. A table of keys would be a second copy of the very thing
+/// this is meant to protect, in a database that is backed up nightly and
+/// restored onto other machines.
+///
+/// Deleted after 90 days by the sweep in lib/video/key-requests.ts: long
+/// enough to look into something a student mentions weeks later, and not a
+/// permanent record of what everybody watched and when.
+///
+/// A pure log row, so no updatedAt: nothing here is ever edited.
+model VideoKeyRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  lessonId  String
+  createdAt DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  // One student's recent requests, which is the only question asked of it,
+  // and the sweep's own pass over everybody.
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 /// How far a student has watched a lesson. Derived data: it follows the user
@@ -535,40 +656,145 @@ model LessonProgress {
 
 /// An attempt to pay for a course, by card or InstaPay or recorded by hand.
 /// Rows are kept whatever the outcome: a payment is the audit trail for access.
+/// One webhook delivery we have already acted on.
+///
+/// XPay sends the same `event.id` on every retry and on a manual replay, and
+/// does not promise order. This table is what makes acting on one exactly
+/// once possible: the row is written **in the same transaction as the effect**,
+/// so either both happened or neither did. A second delivery finds the row,
+/// changes nothing, and is answered 200 — which is what stops it being
+/// retried for three days.
+model WebhookEvent {
+  /// The provider's own event id, e.g. "evt_test_...". The primary key, so
+  /// two deliveries racing meet the index rather than each other.
+  id         String   @id
+  provider   String
+  type       String
+  /// True for a live-mode event. Stored so a test event that reached a live
+  /// server, or the reverse, can be found afterwards.
+  livemode   Boolean
+  /// The payment it was about, when it named one we know.
+  paymentId  String?
+  receivedAt DateTime @default(now())
+
+  @@index([provider, receivedAt])
+}
+
 model Payment {
-  id           String          @id @default(cuid())
-  userId       String
-  courseId     String
-  provider     PaymentProvider
+  id             String          @id @default(cuid())
+  userId         String
+  courseId       String
+  provider       PaymentProvider
   /// The provider's own id for the transaction. Unique, so a replayed webhook
   /// cannot create a second payment.
-  providerRef  String?         @unique
+  providerRef    String?         @unique
+  /// Our own order number: short, readable, and ours.
+  ///
+  /// `providerRef` was what the dashboard showed, and it is the wrong thing
+  /// to show: an XPay session id is forty characters of noise, an InstaPay
+  /// reference is whatever the bank printed, and a payment that has not
+  /// reached a provider yet has none at all. This one exists from the moment
+  /// the row does, is four figures long, and is what a student and the owner
+  /// can both say out loud on WhatsApp. Search still finds either.
+  ///
+  /// Never reused: a sequence, so a cancelled attempt's number is spent.
+  orderNumber    Int             @unique @default(autoincrement())
   /// Piastres.
-  amountCents  Int
-  currency     String          @default("EGP")
-  status       PaymentStatus   @default(PENDING)
-  paidAt       DateTime?
+  amountCents    Int
+  currency       String          @default("EGP")
+  status         PaymentStatus   @default(PENDING)
+  paidAt         DateTime?
   /// Free text for a manual or InstaPay payment, e.g. the transfer reference.
-  note         String?
+  note           String?
+  /// The coupon used, if any. Kept so a coupon's uses can be counted from
+  /// the payments themselves rather than from a tally that can drift.
+  couponId       String?
+  /// What the price was before any discount, in piastres. Stored rather than
+  /// recomputed: the course's price changes, and a receipt has to keep
+  /// saying what was charged on the day.
+  listPriceCents Int?
+  /// What the coupon took off, in piastres.
+  discountCents  Int?
   /// The untouched provider webhook or callback, for dispute resolution.
-  rawPayload   Json?
+  rawPayload     Json?
+  /// The provider's checkout session, for a card attempt. Separate from
+  /// `providerRef`, which holds the charge once there is one: a session that
+  /// never became a payment still has to be findable, and expirable.
+  sessionId      String?         @unique
+  /// When this attempt stops holding a launch place and a coupon use.
+  ///
+  /// Only ever set on a PENDING payment. A hold is what makes it safe to
+  /// show somebody a price and then charge it: the place is theirs while
+  /// they are on the provider's page, and goes back when they wander off.
+  /// Null means this row holds nothing — every settled payment, and every
+  /// transfer past its 48 hours.
+  holdsUntil     DateTime?
+  /// Which language the student was reading when they paid.
+  ///
+  /// Kept on the payment rather than on the account, because it is a fact
+  /// about this purchase: the receipt has to be in the language the person
+  /// was actually using at the till, and a student who reads the Arabic site
+  /// today may well have read the English one last month. There is no
+  /// language column on User to fall back on, and inventing one would be
+  /// claiming to know something about the person that nobody ever asked them.
+  lang           String          @default("ar")
+  /// Something the owner should look at: a payment that arrived for the
+  /// wrong amount, a second payment from somebody already enrolled, money
+  /// from a suspended student. Never blocks anything; it is a flag on the
+  /// row so the dashboard can show it and nothing is quietly swallowed.
+  needsReview    String?
   /// The admin who recorded a manual or InstaPay payment; null for card.
-  recordedById String?
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  recordedById   String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   user       User        @relation("PaymentPayer", fields: [userId], references: [id], onDelete: Restrict)
   course     Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
   recordedBy User?       @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
   enrollment Enrollment?
+  coupon     Coupon?     @relation(fields: [couponId], references: [id], onDelete: Restrict)
 
   // The payments screen: by status and date, one student's history, the queue
   // of InstaPay transfers waiting on a course.
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  // The sweep that releases holds whose time is up.
+  @@index([status, holdsUntil])
   @@index([courseId, status])
   @@index([recordedById])
   @@index([paidAt])
+  @@index([couponId])
+}
+
+/// A discount code.
+///
+/// Never deleted. A coupon is part of the record of what a student was
+/// charged and why, and a deleted one turns every payment that used it into
+/// an unexplained amount. Switching it off is what "removing" one means.
+model Coupon {
+  id          String    @id @default(cuid())
+  /// Upper case, 3–20 letters and digits. Unique, and stored as it is
+  /// compared, so "launch10" and "LAUNCH10" cannot both exist.
+  code        String    @unique
+  /// A percentage, 1–99. Exactly one of this and `amountCents` is set.
+  percentOff  Int?
+  /// A flat amount off, in piastres.
+  amountCents Int?
+  /// How many times it may be used. Null means no limit. Uses are counted
+  /// from paid payments, so the count cannot drift from what was charged.
+  maxUses     Int?
+  /// The last day it works, kept as the instant that day ends in Cairo.
+  endsAt      DateTime?
+  isActive    Boolean   @default(true)
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  createdBy User      @relation("CouponAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  payments  Payment[]
+
+  @@index([isActive])
+  @@index([createdById])
 }
 
 /// Access to a course. One per student per course, revoked rather than deleted
@@ -613,7 +839,7 @@ model Enrollment {
 /// Settings for the site as a whole. A single row with the fixed id "site";
 /// the seed creates it and the app always reads and writes that one id.
 model SiteSettings {
-  id                   String   @id @default("site")
+  id                   String  @id @default("site")
   brandName            String
   whatsappNumber       String?
   supportEmail         String?
@@ -621,9 +847,33 @@ model SiteSettings {
   /// What a student is told to do after transferring on InstaPay.
   instapayInstructions String?
   /// Closes sign-ups without taking the site down.
-  isRegistrationOpen   Boolean  @default(true)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  isRegistrationOpen   Boolean @default(true)
+
+  /// How soon the owner usually answers, as one of a short list the
+  /// dashboard offers. Null means "do not show a time", which is the right
+  /// answer for anybody who cannot promise one.
+  replyTime       ReplyTime?
+  /// Whether the card option is offered. With both off the join buttons say
+  /// so rather than leading to a page with nothing on it.
+  isCardPaymentOn Boolean    @default(true)
+  isInstapayOn    Boolean    @default(true)
+
+  /// Where the business is, in each language. Both optional, and empty
+  /// means the row is simply not drawn — in the contact block and in the
+  /// footer alike. Free text rather than parts: an Egyptian address is not
+  /// a street-and-postcode shape, and asking for one would make the owner
+  /// fight the form.
+  addressEn String?
+  addressAr String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// How soon the owner usually replies, as the design's three choices.
+enum ReplyTime {
+  FEW_HOURS
+  WITHIN_24_HOURS
 }
 
 /// One row per social account shown in the footer, in `position` order.
@@ -640,38 +890,145 @@ model SocialLink {
 }
 
 /// The copy and media on the home page. A single row with the fixed id "home".
+/// The home page's copy and its pictures.
+///
+/// Two languages, side by side. The columns without a suffix are English,
+/// which is what they already held; the `Ar` ones are new. Paired columns
+/// rather than a translations table because there are exactly two languages
+/// and there will be exactly two: a table would buy flexibility nobody wants
+/// at the cost of a join on every read of the busiest public page.
+///
+/// Nothing here is required to be filled in at the database level. What makes
+/// a save valid — both languages complete, no empty box in either — is the
+/// service's job, because "complete" is a sentence about the pair and a
+/// column constraint cannot see its partner.
 model HomeContent {
-  id                 String   @id @default("home")
+  id                 String  @id @default("home")
   heroKicker         String
   heroTitle          String
   heroSubtitle       String?
   heroCtaLabel       String
   /// Unique because the row is a singleton, which makes this a 1-1 relation.
-  heroMediaAssetId   String?  @unique
+  heroMediaAssetId   String? @unique
   mentorName         String
   mentorRole         String?
   mentorBio          String?
-  mentorPhotoAssetId String?  @unique
+  mentorPhotoAssetId String? @unique
   footerDescription  String
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
 
-  heroMedia   Asset? @relation("HomeHeroMedia", fields: [heroMediaAssetId], references: [id], onDelete: SetNull)
-  mentorPhoto Asset? @relation("HomeMentorPhoto", fields: [mentorPhotoAssetId], references: [id], onDelete: SetNull)
+  /// The same words in Arabic.
+  heroKickerAr        String?
+  heroTitleAr         String?
+  heroSubtitleAr      String?
+  heroCtaLabelAr      String?
+  mentorNameAr        String?
+  mentorRoleAr        String?
+  mentorBioAr         String?
+  footerDescriptionAr String?
+
+  /// The still shown over the trailer before it plays, and while it loads.
+  /// Separate from `heroMediaAssetId`, which is the film itself: with no
+  /// film the play button is not drawn, and with no poster the opening
+  /// section would be a black rectangle until the first frame arrives.
+  trailerPosterAssetId String? @unique
+
+  /// The line above the strip of films.
+  galleryLead   String?
+  galleryLeadAr String?
+
+  /// The two "who it is for" panels.
+  ///
+  /// Two pairs of columns rather than a table, because the design has
+  /// exactly two panels side by side and always has: a table would let the
+  /// owner save three and leave the page to decide which two to draw. If a
+  /// third is ever wanted it becomes a table then, with a migration that
+  /// knows what the third one is for.
+  audienceOneHeading   String?
+  audienceOneBody      String?
+  audienceOneHeadingAr String?
+  audienceOneBodyAr    String?
+  audienceTwoHeading   String?
+  audienceTwoBody      String?
+  audienceTwoHeadingAr String?
+  audienceTwoBodyAr    String?
+
+  /// The two figures beside the mentor: "150+ brands", "320+ projects".
+  ///
+  /// The value is a number and the suffix is separate, so the page can
+  /// count up to it and so Arabic can carry its own label without the
+  /// figure being re-typed in a second script.
+  numberOneValue   Int?
+  numberOneSuffix  String?
+  numberOneLabel   String?
+  numberOneLabelAr String?
+  numberTwoValue   Int?
+  numberTwoSuffix  String?
+  numberTwoLabel   String?
+  numberTwoLabelAr String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  heroMedia     Asset? @relation("HomeHeroMedia", fields: [heroMediaAssetId], references: [id], onDelete: SetNull)
+  mentorPhoto   Asset? @relation("HomeMentorPhoto", fields: [mentorPhotoAssetId], references: [id], onDelete: SetNull)
+  trailerPoster Asset? @relation("HomeTrailerPoster", fields: [trailerPosterAssetId], references: [id], onDelete: SetNull)
 }
 
 /// A piece of work in the showcase strip.
 model ShowcaseItem {
-  id        String   @id @default(cuid())
+  id        String  @id @default(cuid())
   title     String
   caption   String?
-  assetId   String
+  /// The upload it is of. Empty only when `builtIn` names a file the site
+  /// ships with; the database refuses a row with both or with neither.
+  assetId   String?
+  builtIn   String?
+  position  Int
+  isVisible Boolean @default(true)
+
+  /// The same words in Arabic.
+  titleAr   String?
+  captionAr String?
+
+  /// Whether this film is one of the three that light up in the dark scene.
+  ///
+  /// Exactly three, enforced by the service rather than here: "exactly three"
+  /// is a fact about the set and no column can check it. A flag on the film
+  /// rather than three columns on `HomeContent`, so reordering the strip
+  /// cannot leave the scene pointing at films that have moved.
+  isInScene Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  asset Asset? @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@index([position])
+  @@index([assetId])
+  @@index([isInScene])
+}
+
+/// A client's mark in the moving strip beside the mentor.
+///
+/// Its own table rather than a `kind` on `ShowcaseItem`: a logo has no
+/// caption, is never in the dark scene, and is a still rather than a film.
+/// Sharing a table would mean every query about one carrying a filter about
+/// the other, and every new column being null for half the rows.
+model ClientLogo {
+  id        String   @id @default(cuid())
+  /// What the mark is of. Shown to screen readers, never drawn.
+  name      String
+  nameAr    String?
+  /// The upload it is of. Empty only when `builtIn` names a file the site
+  /// ships with; the database refuses a row with both or with neither.
+  assetId   String?
+  builtIn   String?
   position  Int
   isVisible Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  asset Asset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  asset Asset? @relation("ClientLogoAsset", fields: [assetId], references: [id], onDelete: Restrict)
 
   @@index([position])
   @@index([assetId])
@@ -679,13 +1036,16 @@ model ShowcaseItem {
 
 /// A question and answer in the FAQ accordion.
 model FaqItem {
-  id        String   @id @default(cuid())
-  question  String
-  answer    String
-  position  Int
-  isVisible Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  question   String
+  answer     String
+  /// The same question and answer in Arabic.
+  questionAr String?
+  answerAr   String?
+  position   Int
+  isVisible  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([position])
 }
@@ -774,9 +1134,25 @@ enum VideoJobStatus {
 /// meant to become a separate process later without anything above it
 /// changing.
 model VideoJob {
-  id       String @id @default(cuid())
-  assetId  String @unique
-  lessonId String
+  id      String @id @default(cuid())
+  assetId String @unique
+
+  /// Which kind of encode this is, and so which output the worker makes.
+  ///
+  /// LESSON: encrypted HLS in up to three renditions, behind the paywall.
+  /// HOME_FILM / HOME_TRAILER: one small MP4 and a still, for the front
+  /// page — silent for a showcase film, with sound for the trailer.
+  /// They share the queue — the claiming, the heartbeat, the retries, the
+  /// requeue of a worker that died — because none of that is about what is
+  /// being encoded. They share nothing else.
+  kind VideoJobKind @default(LESSON)
+
+  /// The lesson this belongs to. Null for a HOME_FILM, which has no lesson.
+  ///
+  /// Made nullable when the home page editor landed. Nothing was dropped or
+  /// renamed: a NOT NULL was relaxed, every existing row still has its
+  /// lesson, and `kind` is what says which rows are allowed to lack one.
+  lessonId String?
 
   status   VideoJobStatus @default(QUEUED)
   attempts Int            @default(0)

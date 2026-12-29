@@ -2,9 +2,11 @@ import type { Request, RequestHandler } from "express";
 import { requestOrigin } from "../../../lib/audit.js";
 import { clearAuthCookies, clearDeviceChallengeCookie } from "../../../lib/auth/cookies.js";
 import { identifyDevice } from "../../../lib/auth/device.js";
+import { mailLangFrom } from "../../../lib/mail/mail-language.js";
 import { getAuth } from "../../../types/request-auth.js";
 import type { AuthContext } from "../services/auth/index.js";
 import type {
+  ChangeEmailInput,
   ForgotPasswordInput,
   ResetPasswordInput,
   VerifyEmailInput,
@@ -20,13 +22,31 @@ export const verifyEmail: RequestHandler = async (req, res) => {
   res.json(await emailService.verifyEmail(token, contextFrom(req)));
 };
 
+/*
+ * The requests that lead to an email, and so the ones that read the
+ * language header. Nothing else about any of them changes: same body,
+ * same answer, same rate limits, same tokens — only the words the message is
+ * written in, and the language in the link it carries.
+ */
+
 export const resendVerification: RequestHandler = async (req, res) => {
-  res.json(await emailService.resendVerification(getAuth(req).userId));
+  res.json(await emailService.resendVerification(getAuth(req).userId, mailLangFrom(req)));
+};
+
+export const changeEmail: RequestHandler = async (req, res) => {
+  res.json(
+    await emailService.changeUnconfirmedEmail(
+      getAuth(req).userId,
+      req.body as ChangeEmailInput,
+      contextFrom(req),
+      mailLangFrom(req),
+    ),
+  );
 };
 
 export const forgotPassword: RequestHandler = async (req, res) => {
   const { email } = req.body as ForgotPasswordInput;
-  res.json(await emailService.forgotPassword(email));
+  res.json(await emailService.forgotPassword(email, mailLangFrom(req)));
 };
 
 /**

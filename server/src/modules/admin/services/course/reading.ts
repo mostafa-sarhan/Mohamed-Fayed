@@ -48,6 +48,8 @@ export type LessonSummary = {
 export type ModuleSummary = {
   id: string;
   title: string;
+  /** The sentence the course page shows under this module's name. */
+  description: string | null;
   position: number;
   lessons: LessonSummary[];
 };
@@ -55,6 +57,8 @@ export type ModuleSummary = {
 export type CourseOverview = {
   id: string;
   title: string;
+  /** The Arabic name, or null while the owner has not written one. */
+  titleAr: string | null;
   isPublished: boolean;
   moduleCount: number;
   lessonCount: number;
@@ -80,6 +84,7 @@ export async function getCourse(): Promise<CourseOverview> {
     select: {
       id: true,
       title: true,
+      description: true,
       position: true,
       lessons: {
         orderBy: { position: "asc" },
@@ -106,6 +111,7 @@ export async function getCourse(): Promise<CourseOverview> {
   const shaped: ModuleSummary[] = modules.map((module) => ({
     id: module.id,
     title: module.title,
+    description: module.description,
     position: module.position,
     lessons: module.lessons.map((lesson) => {
       const settled = lesson.videoAsset?.status ?? null;
@@ -149,6 +155,7 @@ export async function getCourse(): Promise<CourseOverview> {
   return {
     id: course.id,
     title: course.title,
+    titleAr: course.titleAr,
     isPublished: course.isPublished,
     moduleCount: shaped.length,
     lessonCount,
@@ -180,6 +187,8 @@ async function videosInFlight(
         lessonId: { in: lessonIds },
         status: { in: [VideoJobStatus.QUEUED, VideoJobStatus.RUNNING] },
       },
+      // Lesson jobs only: the queue also carries the home page's films,
+      // which have no lesson and belong to no card on this screen.
       select: { lessonId: true, progress: true },
     }),
   ]);
@@ -187,6 +196,7 @@ async function videosInFlight(
   const byLesson = new Map<string, { status: AssetStatus; percent: number | null }>();
 
   for (const job of jobs) {
+    if (job.lessonId === null) continue;
     byLesson.set(job.lessonId, { status: AssetStatus.PROCESSING, percent: job.progress });
   }
 

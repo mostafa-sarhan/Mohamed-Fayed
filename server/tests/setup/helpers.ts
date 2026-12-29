@@ -1,4 +1,13 @@
-import { AssetKind, AssetStatus, EmailTokenPurpose, Role, SessionKind, type User, UserStatus } from "@prisma/client";
+import {
+  AssetKind,
+  AssetStatus,
+  EmailTokenPurpose,
+  EnrollmentSource,
+  Role,
+  SessionKind,
+  type User,
+  UserStatus,
+} from "@prisma/client";
 import request from "supertest";
 import { app } from "../../src/app.js";
 import { replaceRecoveryCodes } from "../../src/lib/auth/recovery-codes.js";
@@ -48,7 +57,7 @@ export const VALID_PASSWORD = "correct horse battery staple";
 
 type UserOverrides = {
   email?: string;
-  name?: string;
+  name?: string | null;
   password?: string | null;
   role?: Role;
   status?: UserStatus;
@@ -65,7 +74,9 @@ export async function createUser(overrides: UserOverrides = {}): Promise<User> {
   return prisma.user.create({
     data: {
       email: overrides.email ?? `student-${Date.now()}-${Math.random()}@example.com`,
-      name: overrides.name ?? "Test Student",
+      // `name: null` is a real case now — it is what every email sign-up
+      // leaves behind — so it is passed through rather than defaulted away.
+      name: overrides.name === undefined ? "Test Student" : overrides.name,
       ...(password === null ? {} : { passwordHash: await hashPassword(password) }),
       ...(overrides.role === undefined ? {} : { role: overrides.role }),
       status: overrides.status ?? UserStatus.ACTIVE,
@@ -165,11 +176,14 @@ export type ApiErrorBody = {
 
 export type PublicUserBody = {
   id: string;
-  name: string;
+  /** Null for everyone who signed up with an email and a password. */
+  name: string | null;
   email: string;
   avatarUrl: string | null;
   role: string;
   emailVerified: boolean;
+  /** A live enrolment behind the account: see `lib/enrolment.ts`. */
+  isEnrolled: boolean;
 };
 
 export function errorOf(res: Response): ApiErrorBody["error"] {
@@ -319,6 +333,35 @@ export async function settleEmail(): Promise<void> {
   await afterResponseIdle();
 }
 
+/**
+ * Waits until something is true, or gives up and says what it was waiting for.
+ *
+ * For the work a controller does *after* `res.json` without going through
+ * `afterResponse` — deleting the bytes a deleted lesson's files used to be,
+ * for one — which supertest cannot wait for, because the response it resolves
+ * on is the thing that happened first.
+ *
+ * A fixed sleep is the wrong tool for that and is wrong in both directions:
+ * short enough to be quick is short enough to fail on a loaded machine, and
+ * long enough to be safe adds that long to every run. This returns the moment
+ * the condition holds and fails with a sentence rather than an assertion on a
+ * value that was simply read too early.
+ */
+export async function waitFor(
+  what: string,
+  condition: () => Promise<boolean> | boolean,
+  timeoutMs = 10_000,
+): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    if (await condition()) return;
+    if (Date.now() > until) {
+      throw new Error(`waited ${String(timeoutMs)}ms for ${what}, and it never happened`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 /** How many unused tokens of one purpose an account has. */
 export function liveTokenCount(userId: string, purpose: EmailTokenPurpose) {
   return prisma.emailToken.count({ where: { userId, purpose, usedAt: null } });
@@ -450,6 +493,23 @@ export async function adminCookies(owner: OwnerAccount): Promise<string> {
   return jarHeader(jar);
 }
 
+/* -- enrolment ------------------------------------------------------------ */
+
+/** Gives a student live access to a course, as a hand-written grant would. */
+export async function enrol(userId: string, courseId: string) {
+  return prisma.enrollment.create({
+    data: { userId, courseId, source: EnrollmentSource.MANUAL },
+  });
+}
+
+/** Takes it away again, the way the dashboard does: revoked, never deleted. */
+export async function revokeEnrolment(id: string) {
+  return prisma.enrollment.update({
+    where: { id },
+    data: { revokedAt: new Date(), revokeReason: "test" },
+  });
+}
+
 /* -- the course ----------------------------------------------------------- */
 
 /**
@@ -515,4 +575,24 @@ export async function giveLessonVideo(
   });
 
   return asset;
+}
+
+/**
+ * A signed-in student, through the real front door.
+ *
+ * Through `/api/auth/login` rather than by writing a session row, because
+ * what these tests exercise is a guard that reads the session and the user
+ * from the database on every request — and a hand-written row is the one
+ * thing that can pass a guard the real sign-in would not.
+ */
+export async function signInStudent(user: { email: string }): Promise<string> {
+  const res = await request(app)
+    .post("/api/auth/login")
+    .send({ email: user.email, password: VALID_PASSWORD });
+
+  const access = cookieValue(res, "at");
+  if (access === undefined) {
+    throw new Error(`Could not sign in ${user.email}: ${res.status} ${JSON.stringify(res.body)}`);
+  }
+  return cookieHeader({ at: access });
 }

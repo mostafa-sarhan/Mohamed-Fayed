@@ -20,7 +20,19 @@ import { OrDivider } from "./OrDivider";
  * simply absent when it cannot work.
  */
 
-/** The widest the design's column gets. */
+/**
+ * Google's own maximum, which is why this number is here at all.
+ *
+ * The design draws the Google button the same width as the email field below
+ * it — 560px in the form column. Google will not do it: asked for 560 it
+ * draws 400 and sets `width: 400px` inline on its own element, measured in a
+ * real browser. The markup is theirs, so that is the end of the argument.
+ *
+ * So the button is 400 and centred over the fields rather than flush with
+ * them. Asking for more would not make it wider; it would only make the
+ * placeholder that stands in for it the wrong size, and the swap — which this
+ * whole component exists to make invisible — would jump.
+ */
 const MAX_WIDTH = 400;
 
 /**

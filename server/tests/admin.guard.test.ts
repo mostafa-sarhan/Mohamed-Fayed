@@ -31,6 +31,8 @@ const GUARDED: [string, string][] = [
   ["post", "/api/admin/account/totp/confirm"],
   ["post", "/api/admin/account/sessions/revoke-others"],
   ["delete", "/api/admin/account/sessions/some-id"],
+  ["get", "/api/admin/overview"],
+  ["get", "/api/admin/payments"],
 ];
 
 function call(method: string, path: string, cookie?: string) {

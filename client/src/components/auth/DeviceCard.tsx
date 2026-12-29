@@ -18,12 +18,19 @@ export function DeviceCard({
   label,
   lastSeenAt,
   selected = false,
+  suggested = false,
   note,
   action,
 }: {
   label: string;
   lastSeenAt: string;
   selected?: boolean;
+  /**
+   * The server's guess that this row is this browser, left behind. It adds a
+   * line under the label rather than a badge beside it: the label is already
+   * the longest thing on the card and the first to be truncated.
+   */
+  suggested?: boolean;
   /** Replaces the "Last active …" line, for the device you are on. */
   note?: string;
   action?: ReactNode;
@@ -39,6 +46,9 @@ export function DeviceCard({
         <div className="mt-0.5 text-[13px] text-muted">
           {note ?? t.devices.lastActive(relativeTime(lastSeenAt, locale))}
         </div>
+        {suggested ? (
+          <div className="mt-1 text-[13px] font-semibold text-ink">{t.devices.probablyThis}</div>
+        ) : null}
       </div>
 
       {action}

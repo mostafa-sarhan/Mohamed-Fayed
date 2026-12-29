@@ -27,8 +27,14 @@ export const common = {
   languageShort: { ar: "ع", en: "En" },
   languageRowLabel: "Language",
 
+  /** In place of a page whose content could not be fetched. */
+  notLoaded: "The page did not load.",
+  tryAgain: "Try again",
+
   cancel: "Cancel",
   continue: "Continue",
+  /** The way out of a page that is not part of a journey. */
+  back: "Back",
   backToTop: "Back to top",
   comingSoon: {
     title: "Coming soon",

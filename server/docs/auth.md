@@ -32,6 +32,7 @@ of whenever a token happens to expire.
 | GET | `/api/auth/me` | `requireAuth` |
 | POST | `/api/auth/verify-email` | rate limit |
 | POST | `/api/auth/resend-verification` | `requireAuth`, rate limit |
+| POST | `/api/auth/change-email` | `requireAuth`, rate limit |
 | POST | `/api/auth/forgot-password` | rate limit |
 | POST | `/api/auth/reset-password` | rate limit |
 | GET | `/api/auth/devices` | `requireAuth` |
@@ -97,10 +98,11 @@ module adds: `REGISTRATION_CLOSED`, `EMAIL_TAKEN`, `INVALID_CREDENTIALS`,
 `ACCOUNT_SUSPENDED`, `UNAUTHENTICATED`, `FORBIDDEN`, `ORIGIN_NOT_ALLOWED`,
 `RATE_LIMITED`, `GOOGLE_TOKEN_INVALID`, `DEVICE_LIMIT`, `DEVICE_COOLDOWN`,
 `CHALLENGE_EXPIRED`, `DEVICE_NOT_FOUND`, `USE_LOGOUT`, `TOKEN_INVALID`,
-`EMAIL_NOT_VERIFIED`, `INVALID_CODE`, `PASSWORD_REQUIRED`, `NO_PENDING_TOTP`,
+`EMAIL_ALREADY_CONFIRMED`, `WRONG_PASSWORD`, `INVALID_CODE`, `PASSWORD_REQUIRED`, `NO_PENDING_TOTP`,
 `CANNOT_REVOKE_CURRENT`, `CODE_LOCKED`, `NOT_FOUND`.
 
-The four email routes do not answer with a user. `/verify-email` returns
+`/change-email` answers with the user object too, carrying the new address. The
+other four email routes do not answer with a user. `/verify-email` returns
 `{ "ok": true, "email": "..." }` — the address, so the page can name it — and
 the other three return `{ "ok": true }`.
 
@@ -348,6 +350,7 @@ numbers are set where only a flood reaches them.
 | `/devices/resolve` | 10 per 15 min, **per user** | 60 per 15 min, per IP |
 | `/forgot-password` | 5 per hour, per email address | 100 per hour, per IP |
 | `/resend-verification` | 3 per hour, **per user** | 100 per hour, per IP |
+| `/change-email` | 5 per 15 minutes per user, and 5 per hour per address | 100 per hour, per IP |
 | `/verify-email` | — | 100 per hour, per IP |
 | `/reset-password` | — | 60 per hour, per IP |
 | `/admin/setup/*` | 30 per hour, **per setup token** | 60 per hour, per IP |
@@ -441,10 +444,10 @@ is a real place with something behind it.
 **`requireRole(role)`** compares against that same database-read role. Nothing
 uses it yet.
 
-**`requireVerifiedEmail`** reads `emailVerifiedAt` from the database and
-answers `403 EMAIL_NOT_VERIFIED` when it is null. Nothing mounts it yet either;
-checkout will. From the database and not the token, so confirming an address
-takes effect on the next request rather than in fifteen minutes.
+**No route asks for a confirmed address.** Checkout did, and it sent somebody
+who was ready to pay to go and look for an email. The join page shows the
+address before the payment, `/change-email` corrects it until it is confirmed,
+and the page after the payment asks for the confirmation.
 
 **`originCheck`** refuses a `POST`/`PUT`/`PATCH`/`DELETE` whose `Origin` is not
 `CLIENT_ORIGIN`. This is the second half of the CSRF defence — `SameSite=Lax`
@@ -518,6 +521,13 @@ on a laptop and opening the link on a phone. Already-confirmed answers 200,
 because the person did what the email asked and the address is confirmed. That
 is about the *account*, not the link: the token is still spent on the way
 through, so the same link a second time gives the expired page.
+
+**`/change-email`** corrects an address that was typed wrong, and only while
+nobody has confirmed it. It asks for the password again, refuses an address
+somebody else has with the same `EMAIL_TAKEN` as sign-up, and kills every link
+already sent to the old address in the same transaction: one of them is in a
+stranger's inbox. A wrong password is 403 `WRONG_PASSWORD` and not 401, which
+the browser would read as "your session has ended".
 
 **`/resend-verification`** answers 200 whether or not anything was sent. The
 bar that offers the button is only drawn for an unconfirmed account, and
@@ -930,5 +940,3 @@ top-level [README.md](../../README.md).
 
 Payments, the course, coupons, the home page and settings: each has its
 address and its page in the frame, and nothing behind it yet.
-`requireVerifiedEmail` is written and tested but not mounted; checkout is what
-will use it.

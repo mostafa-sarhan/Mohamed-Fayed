@@ -31,12 +31,19 @@ const existingPassword = z.string().min(1).max(128);
  * silently drop — a client sending it is either confused or trying something,
  * and both are worth an honest answer.
  */
+/**
+ * An email and a password, and nothing else.
+ *
+ * A name used to be asked for here. It is not asked for now, because nothing
+ * the site shows a student ever prints it — the account is an icon and an
+ * address, everywhere — and a required field in front of the thing somebody
+ * came for is a field that only loses people. An account that arrives through
+ * Google brings a name with it and keeps it.
+ *
+ * `strictObject` still refuses any key it does not name, so a client that
+ * kept sending `name` is told so rather than having it silently dropped.
+ */
 export const registerSchema = z.strictObject({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Use at least 2 characters.")
-    .max(80, "Use at most 80 characters."),
   email,
   password: newPassword,
 });

@@ -30,6 +30,27 @@ export const RATE_LIMITS = {
   registerPerIp: { limit: 30, windowMs: HOUR },
 
   /**
+   * Starting a payment, per account.
+   *
+   * Low, because each attempt costs a real request to XPay and takes a
+   * launch place for half an hour. Not *too* low: pressing the button again
+   * after a failure is the normal thing to do, and the first few presses
+   * return the same session rather than making new ones.
+   */
+  checkoutStartPerUser: { limit: 10, windowMs: HOUR },
+
+  /**
+   * The webhook, per address.
+   *
+   * Its own limit, nothing to do with the student ones: the caller is XPay,
+   * and XPay legitimately sends thirteen retries of each event plus every
+   * event of every payment. Generous enough never to refuse real traffic,
+   * and still a ceiling on somebody firing forged bodies at the endpoint to
+   * make the server compute HMACs all day.
+   */
+  webhookPerIp: { limit: 600, windowMs: 5 * 60 * 1000 },
+
+  /**
    * Per email address, everywhere. This is the one that matters: it caps how
    * often anyone can hammer sign-up for one address, and the address is the
    * thing being attacked, not the network it came from.
@@ -56,6 +77,59 @@ export const RATE_LIMITS = {
    * people press it.
    */
   googlePerIp: { limit: 60, windowMs: QUARTER_HOUR },
+
+  /**
+   * The video key, per student.
+   *
+   * This is the one request in the player that hands over a secret, so it is
+   * the one worth counting. The number has to clear honest watching by a
+   * wide margin: a player fetches the key once per lesson and again after a
+   * quality change or a long stall, so a student working through a module —
+   * eight lessons, a few re-watches, a couple of reloads — might legitimately
+   * ask thirty times in a quarter of an hour. A hundred is far above that and
+   * still far below what it would take to harvest a course's keys quickly.
+   *
+   * Per student rather than per IP, deliberately. A classroom or an office
+   * behind one address is many honest students; one account asking from
+   * everywhere is one person sharing what they bought.
+   */
+  videoKeyPerUser: { limit: 100, windowMs: QUARTER_HOUR },
+
+  /**
+   * The free lesson's key, per address.
+   *
+   * Nobody has signed in on the course page, so the address is the only
+   * subject there is — and on Egyptian mobile networks an address is a
+   * carrier, not a person. The number therefore answers "is something
+   * flooding us", not "is this one visitor greedy": three free lessons, a
+   * key apiece, a few re-watches and a reload or two is perhaps a dozen
+   * requests per visitor, so six hundred leaves room for fifty people
+   * watching at once behind one NAT and still stops a script walking the
+   * course.
+   */
+  freeVideoKeyPerIp: { limit: 600, windowMs: QUARTER_HOUR },
+
+  /**
+   * Per user. A student checks a coupon a handful of times; thirty in a
+   * quarter of an hour is somebody working through a list of guesses. The
+   * answer is the same for every code that does not work, so there is
+   * nothing to learn from one try — this is what stops ten thousand of them.
+   */
+  checkoutQuotePerUser: { limit: 30, windowMs: QUARTER_HOUR },
+
+  /**
+   * Coupon guesses from somebody with no account.
+   *
+   * A visitor may now try a code before signing up, which is the right thing
+   * for them and a new thing to guard: there is no account to spend, so the
+   * per-user limit above never applies. Counted per address instead, and set
+   * for a shared one — a carrier NAT carries thousands of people, any number
+   * of whom may be typing the code from a story on the same evening. Two
+   * hundred in a quarter of an hour is far above that and far below what
+   * mapping the coupon table would take, especially as every failure answers
+   * exactly the same thing.
+   */
+  checkoutQuotePerIp: { limit: 200, windowMs: QUARTER_HOUR },
 
   /**
    * Per session. A tab refreshes about every fifteen minutes; several tabs or
@@ -106,6 +180,13 @@ export const RATE_LIMITS = {
    * in spam and one honest mistake.
    */
   resendVerificationPerUser: { limit: 3, windowMs: HOUR },
+
+  /**
+   * Per user, for correcting an unconfirmed address. It checks a password, so
+   * it is as tight as signing in; it also sends a letter to an address the
+   * person types, which `emailSendPerEmail` counts beside it.
+   */
+  changeEmailPerUser: { limit: 5, windowMs: QUARTER_HOUR },
 
   /**
    * Per IP, for spending a reset token. Not about guessing — a token is 32
@@ -276,6 +357,55 @@ export const deviceResolveUserLimiter = makeLimiter(RATE_LIMITS.deviceResolvePer
   req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`,
 );
 
+/**
+ * The student's video key, counted per student.
+ *
+ * `identifyAuthUser` sets the subject from the session, so this must be
+ * mounted after `requireAuth`. Nothing about the key itself is in the bucket
+ * name — a limiter's key lives in memory and in nothing's log, but the habit
+ * of never writing the lesson id next to the word "key" is worth keeping.
+ */
+export const videoKeyLimiter = makeLimiter(RATE_LIMITS.videoKeyPerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `videokey:${req.rateSubject}`,
+);
+
+/**
+ * The free lesson's key, counted per address.
+ *
+ * No `rateSubject` and no guard in front: there is nobody to identify. As
+ * with the student's limiter, nothing about the lesson goes into the bucket
+ * name — a limiter's key lives in memory and in nothing's log, but the habit
+ * of never writing a lesson id next to the word "key" is worth keeping.
+ */
+export const freeVideoKeyLimiter = makeLimiter(RATE_LIMITS.freeVideoKeyPerIp, (req) =>
+  `freekey:${ipKey(req)}`,
+);
+
+/**
+ * Coupon guesses, counted per student.
+ *
+ * `identifyAuthUser` sets the subject, so this is mounted after `requireAuth`.
+ * Per user rather than per IP on purpose: a classroom or an office behind one
+ * address should not lock each other out, and an account is what a guesser
+ * has to spend.
+ */
+export const checkoutQuoteLimiter = makeLimiter(RATE_LIMITS.checkoutQuotePerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `quote:${req.rateSubject}`,
+);
+
+/**
+ * The same route, counted per address, for the visitor who has no account.
+ *
+ * Both limiters are mounted, and each skips what the other counts: a signed-in
+ * student is counted per account by the one above and would otherwise share a
+ * carrier's bucket with thousands of strangers, while a visitor has no account
+ * to be counted by. `identifyOptionalAuthUser` is what sets them apart, and it
+ * is why this one asks for the subject to be *absent*.
+ */
+export const checkoutQuoteIpLimiter = makeLimiter(RATE_LIMITS.checkoutQuotePerIp, (req) =>
+  req.rateSubject === undefined ? `quote:${ipKey(req)}` : undefined,
+);
+
 /* -- the email limiters --------------------------------------------------- */
 
 /** Per IP, in front of every endpoint that can cause a message to be sent. */
@@ -294,6 +424,11 @@ export const emailSendEmailLimiter = makeLimiter(RATE_LIMITS.emailSendPerEmail, 
 export const resendVerificationLimiter = makeLimiter(
   RATE_LIMITS.resendVerificationPerUser,
   (req) => (req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`),
+);
+
+/** Counts per signed-in user, like the one above. */
+export const changeEmailLimiter = makeLimiter(RATE_LIMITS.changeEmailPerUser, (req) =>
+  req.rateSubject === undefined ? undefined : `user:${req.rateSubject}`,
 );
 
 export const passwordResetIpLimiter = makeLimiter(RATE_LIMITS.passwordResetPerIp, ipKey);
@@ -363,3 +498,22 @@ export const adminVerifyAccountLimiter = makeLimiter(RATE_LIMITS.adminVerifyPerA
 export async function resetRateLimits(): Promise<void> {
   await Promise.all(stores.map((store) => store.resetAll()));
 }
+
+/* -- paying ---------------------------------------------------------------- */
+
+/** Starting a card or InstaPay payment. Per account; see the limit's note. */
+export const checkoutStartLimiter = makeLimiter(RATE_LIMITS.checkoutStartPerUser, (req) =>
+  req.auth === undefined ? undefined : `checkout:${req.auth.userId}`,
+);
+
+/**
+ * The webhook endpoint.
+ *
+ * Keyed on the address alone, because a webhook has no account and no
+ * session. Deliberately *not* one of the student limiters: those are tuned
+ * for people with browsers, and applying them here would throttle XPay's
+ * perfectly ordinary retry storm into a disabled endpoint.
+ */
+export const webhookLimiter = makeLimiter(RATE_LIMITS.webhookPerIp, (req) =>
+  `webhook:${ipKey(req)}`,
+);

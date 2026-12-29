@@ -19,13 +19,108 @@ export const PAGES = {
   home: "",
   login: "login",
   register: "register",
-  account: "account",
+  /**
+   * The one page between the home page and an open course: the account and
+   * the payment together, on one screen.
+   *
+   * It is where every "Join the course" on the site leads, and where
+   * somebody who has just signed in comes back to.
+   */
+  join: "join",
+  /**
+   * Everything inside the course: every module, and in a drawer under each
+   * of them every lesson with its number and its length.
+   *
+   * The page somebody sends to a friend who asked "what is actually in it?".
+   * Public: a visitor sees locks and can watch the free lessons in place, a
+   * student sees his ticks.
+   */
+  content: "content",
   devices: "devices",
   forgotPassword: "forgot-password",
   resetPassword: "reset-password",
   verifyEmail: "verify-email",
+  /**
+   * Where a new account waits while the confirmation email is on its way.
+   *
+   * Its own address rather than a state inside the sign-up page, because it
+   * is somewhere a person can be sent, come back to and reload: they leave to
+   * open their inbox, press the link in another tab, and this tab notices and
+   * moves them on by itself. A page that only existed as state in the tab
+   * they left would be gone by then.
+   *
+   * Not the same page as `verifyEmail`, which is what the link in the inbox
+   * opens. This one is the waiting room; that one spends the token.
+   */
+  confirmEmail: "confirm-email",
+  /**
+   * The course itself, and one lesson of it.
+   *
+   * Two entries rather than one with a parameter, because this list is what
+   * both languages' routes are generated from and a parameter inside a
+   * segment would be generated into the address. `learnLesson` is the
+   * prefix; the lesson id is appended by `lessonHref` in features/learn.
+   */
+  learn: "learn",
+  /**
+   * Where XPay sends a student back to, with the session id after it.
+   *
+   * Its own address and not a state on the join page, because it is a
+   * place somebody *arrives* at from another site, reloads, and may sit on
+   * for a minute while a webhook catches up. A state inside the join page
+   * would be gone the moment they refreshed, which is precisely what a person
+   * does when a payment page seems to be taking too long.
+   *
+   * The segment is the prefix; the session id is appended by
+   * `paymentHref` in features/course. Noindex, like every page that is about
+   * one person rather than about the course.
+   */
+  payment: "payment",
+  /**
+   * The three policies. Public, and linked from the footer, the sign-up line
+   * and each other — so they are addresses people paste and support replies
+   * carry, and the segments stay English in both languages like the rest.
+   */
+  refund: "refund",
+  terms: "terms",
+  privacy: "privacy",
   comingSoon: "coming-soon",
 } as const;
+
+/**
+ * Addresses that were pages and are not any more.
+ *
+ * They are kept because they are *out there*: in emails already sent, in
+ * bookmarks, in replies to support. An address that once worked and now
+ * returns the home page is a small betrayal every time somebody follows it,
+ * so each of these is routed and sent somewhere that makes sense instead.
+ *
+ * They are deliberately not in `PAGES`: nothing may link to one, and keeping
+ * them out of that object is what makes that true rather than merely
+ * intended — `to("account")` does not compile.
+ *
+ * - **account** — the account page is gone. Everything that was on it now
+ *   lives where it is used: the sign-in details in the account menu, the
+ *   devices on their own screen, the progress inside the course itself. The
+ *   address goes to the course for a student who has it and to the join
+ *   page for everybody else.
+ * - **course** — the page that sold the course. What was in it is on the
+ *   content page now, and paying for it is on the join page; the address
+ *   goes to whichever of the two the link was about.
+ */
+export const RETIRED_PAGES = {
+  account: "account",
+  course: "course",
+} as const;
+
+export type RetiredKey = keyof typeof RETIRED_PAGES;
+
+export const RETIRED_KEYS = Object.keys(RETIRED_PAGES) as RetiredKey[];
+
+/** "/ar/account" — a retired address, still routed so it can redirect. */
+export function retiredPath(lang: Lang, page: RetiredKey): string {
+  return `/${lang}/${RETIRED_PAGES[page]}`;
+}
 
 export type PageKey = keyof typeof PAGES;
 
@@ -64,8 +159,17 @@ export function swapLang(pathname: string, lang: Lang): string {
   return pathname === "/" ? `/${lang}` : `/${lang}${pathname}`;
 }
 
-/** The old addresses, which still arrive from emails already sent. */
-export const LEGACY_PATHS: string[] = PAGE_KEYS.map((key) => PAGES[key])
+/**
+ * The old addresses, which still arrive from emails already sent.
+ *
+ * The retired ones are in here too: "/account" with no language is exactly
+ * the kind of link an email sent last month carries, and it has to land
+ * somewhere deliberate rather than on the catch-all.
+ */
+export const LEGACY_PATHS: string[] = [
+  ...PAGE_KEYS.map((key) => PAGES[key]),
+  ...RETIRED_KEYS.map((key) => RETIRED_PAGES[key]),
+]
   .filter((segment): segment is Exclude<typeof segment, ""> => segment !== "")
   .map((segment) => `/${segment}`);
 
@@ -75,8 +179,8 @@ export const LEGACY_PATHS: string[] = PAGE_KEYS.map((key) => PAGES[key])
  * `safeNextPath` does the deciding and is left exactly as strict as it was:
  * `next` is attacker-controlled, and everything it refuses it still refuses.
  * This only puts a language in front of what comes back out, so a `next` from
- * an old email — "/account", with no language — lands on the Arabic or English
- * account page rather than on an address that no longer exists. A `next` that
+ * an old email — "/account", with no language — lands on a real address in
+ * one language or the other rather than on nothing at all. A `next` that
  * already names a language is kept as it is, and so is one into the dashboard.
  */
 export function localisedNext(lang: Lang, next: string | null | undefined): string {
@@ -90,7 +194,12 @@ export function localisedNext(lang: Lang, next: string | null | undefined): stri
 
 /** Every address that has a Google button, in both languages and without one. */
 export const GOOGLE_INTENT_PATHS: ReadonlySet<string> = new Set([
-  ...LANGS.flatMap((lang) => [pagePath(lang, "login"), pagePath(lang, "register")]),
+  ...LANGS.flatMap((lang) => [
+    pagePath(lang, "login"),
+    pagePath(lang, "register"),
+    pagePath(lang, "join"),
+  ]),
   `/${PAGES.login}`,
   `/${PAGES.register}`,
+  `/${PAGES.join}`,
 ]);

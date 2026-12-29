@@ -1,50 +1,46 @@
-/**
- * The few facts about the offer that the chrome states out loud.
+import type { PageKey } from "../routes/paths";
+
+/*
+ * The price used to be three constants here.
  *
- * They are here, in one file, because they are the owner's to change and
- * because they are about to stop being constants: the next stage reads them
- * from the dashboard's settings, and when it does, this file is the only
- * thing that has to become a fetch. Nothing else in the client knows the
- * price.
- *
- * Amounts are plain numbers in Egyptian pounds. Formatting them — the
- * separators, the digits, where the currency sits — belongs to the language,
- * not here, so it happens in the dictionaries.
+ * It is not any more: the owner sets it in the dashboard and the site reads
+ * it from `GET /api/offer`, through `features/offer/OfferProvider`. The note
+ * is left because the absence is the point — if a price ever reappears in
+ * this file, the site and the till have started disagreeing.
  */
-export const OFFER = {
-  /** What the course costs today. */
-  price: 4000,
-  /** What it will cost after the launch; shown struck through beside it. */
-  oldPrice: 6000,
-  /** How many places the launch price covers. */
-  seats: 50,
-};
 
 /** How many modules the curriculum menu lists. Read from the menu itself. */
 export const CURRICULUM_MODULE_COUNT = 8;
 
-export type SocialName = "instagram" | "tiktok" | "youtube" | "whatsapp";
-
-/**
- * The footer's social row, in the order the design draws it.
+/*
+ * The footer's contact row used to be here: four names with `href: null`
+ * beside them, to be filled in one day.
  *
- * `href: null` means the account has no address yet, and an icon without a
- * real address is left out rather than drawn as a link to nowhere. Fill one
- * in and it appears; the list is ready, the markup does not change.
+ * They are gone, and the absence is the point, as it is with the price a few
+ * lines above. Every way of reaching him — WhatsApp, the email address,
+ * Instagram, TikTok, YouTube, Facebook — is written in the dashboard
+ * Settings and read from `GET /api/site`, through
+ * `features/home/use-site-settings`, which also holds the order the row is
+ * drawn in. A list of addresses here could only ever disagree with the one
+ * he can actually edit; worse, it looked like somewhere an address might
+ * legitimately be put. The lesson page was reading its WhatsApp number from
+ * this list and so never had one.
  */
-export const SOCIALS: { name: SocialName; href: string | null }[] = [
-  { name: "instagram", href: null },
-  { name: "tiktok", href: null },
-  { name: "youtube", href: null },
-  { name: "whatsapp", href: null },
-];
 
 /**
- * The footer's legal column. Same rule as the socials: these three pages do
- * not exist yet, so the column is not drawn. Give one a path and it appears.
+ * The footer's legal column, in the order the design draws it.
+ *
+ * `page: null` means the page does not exist yet and the link is left out;
+ * with all three null the column is not drawn at all. All three exist now,
+ * so all three appear. A page key rather than a path, because every address
+ * on this site carries a language and the footer builds one for whichever
+ * language is being read — a literal "/privacy" would be right in neither.
  */
-export const LEGAL_LINKS: { key: "privacy" | "terms" | "refund"; href: string | null }[] = [
-  { key: "privacy", href: null },
-  { key: "terms", href: null },
-  { key: "refund", href: null },
+export const LEGAL_LINKS: {
+  key: "privacy" | "terms" | "refund";
+  page: PageKey | null;
+}[] = [
+  { key: "privacy", page: "privacy" },
+  { key: "terms", page: "terms" },
+  { key: "refund", page: "refund" },
 ];

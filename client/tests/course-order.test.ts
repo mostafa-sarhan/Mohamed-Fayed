@@ -12,6 +12,12 @@ import {
   stepLesson,
   stepModule,
 } from "../src/features/admin/course-order";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
+import { localeOf } from "../src/i18n/lang";
+
+/** The words and the number shapes. English here; Arabic has its own test. */
+const words = ADMIN_WORDS.en.course.spot;
+const locale = localeOf("en");
 
 /**
  * The arithmetic of rearranging a course.
@@ -40,6 +46,7 @@ function courseOf(sketch: string): CourseOverview {
   const modules = sketch.split("|").map((group, index) => ({
     id: `m${String(index + 1)}`,
     title: `Module ${String(index + 1)}`,
+    description: null,
     position: index,
     lessons: [...group].map(lesson),
   }));
@@ -176,20 +183,20 @@ describe("saying where something landed", () => {
    * a list the listener was not told they had left.
    */
   it("names the module when there is more than one", () => {
-    expect(describeLessonSpot(courseOf("ab|c"), "b")).toBe("B, now 2 of 2 in Module 1.");
+    expect(describeLessonSpot(courseOf("ab|c"), "b", words, locale)).toBe("B, now 2 of 2 in Module 1.");
   });
 
   it("leaves the module out when there is only one", () => {
-    expect(describeLessonSpot(courseOf("abc"), "b")).toBe("B, now 2 of 3.");
+    expect(describeLessonSpot(courseOf("abc"), "b", words, locale)).toBe("B, now 2 of 3.");
   });
 
   it("says where a module landed", () => {
-    expect(describeModuleSpot(courseOf("ab|c"), "m2")).toBe("Module 2, now 2 of 2.");
+    expect(describeModuleSpot(courseOf("ab|c"), "m2", words, locale)).toBe("Module 2, now 2 of 2.");
   });
 
   it("says nothing about something that is not there", () => {
-    expect(describeLessonSpot(courseOf("ab"), "zz")).toBe("");
-    expect(describeModuleSpot(courseOf("ab"), "zz")).toBe("");
+    expect(describeLessonSpot(courseOf("ab"), "zz", words, locale)).toBe("");
+    expect(describeModuleSpot(courseOf("ab"), "zz", words, locale)).toBe("");
   });
 });
 

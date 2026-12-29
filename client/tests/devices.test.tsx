@@ -7,7 +7,6 @@ import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { EN_LOCALE, WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
 import { longDate } from "../src/lib/relative-time";
-import { AccountPage } from "../src/pages/AccountPage";
 import { DeviceLimitPage } from "../src/pages/DeviceLimitPage";
 import { SignInPage } from "../src/pages/SignInPage";
 import { SignUpPage } from "../src/pages/SignUpPage";
@@ -34,11 +33,12 @@ const fail = (status: number, code: string, extra: Record<string, unknown> = {})
 
 const USER = {
   id: "u1",
-  name: "Nadia",
+  name: null,
   email: "nadia@example.com",
   avatarUrl: null,
   role: "STUDENT",
   emailVerified: true,
+  isEnrolled: false,
 };
 
 const TWO_HOURS_AGO = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
@@ -52,7 +52,10 @@ const DEVICES = [
 let calls: string[] = [];
 let bodies: Record<string, unknown>[] = [];
 
-function mockApi(responder: Responder, { signedIn = false } = {}) {
+function mockApi(
+  responder: Responder,
+  { signedIn = false, whatsapp = "+201234567890" }: { signedIn?: boolean; whatsapp?: string | null } = {},
+) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
@@ -62,6 +65,11 @@ function mockApi(responder: Responder, { signedIn = false } = {}) {
 
       if (url.endsWith("/auth/me") || url.endsWith("/auth/refresh")) {
         return signedIn ? json(200, USER) : fail(401, "UNAUTHENTICATED");
+      }
+      // The WhatsApp number in the cooldown banner comes from Settings, and
+      // the device page asks for it like every other page does.
+      if (url.includes("/site")) {
+        return json(200, { home: {}, settings: { whatsappNumber: whatsapp } });
       }
       return responder(url, init);
     }),
@@ -94,9 +102,9 @@ function renderApp(route: string, state?: unknown) {
             <Route path="/en/login" element={<SignInPage />} />
             <Route path="/en/register" element={<SignUpPage />} />
             <Route path="/en/devices" element={<DeviceLimitPage />} />
-            <Route path="/en/account" element={<AccountPage />} />
             <Route path="/en" element={<p>the site</p>} />
-            <Route path="/en/course" element={<p>the course</p>} />
+            <Route path="/en/join" element={<p>the join page</p>} />
+            <Route path="/en/learn" element={<p>the lessons</p>} />
           </Routes>
         </AuthProvider>
         </WithLanguage>
@@ -143,7 +151,6 @@ describe("getting to the device page", () => {
     const user = userEvent.setup();
     renderApp("/register");
 
-    await user.type(screen.getByLabelText("Full name"), "Nadia Hassan");
     await user.type(screen.getByLabelText("Email"), "nadia@example.com");
     await user.type(screen.getByLabelText("Password"), "correct horse battery staple");
     await user.click(screen.getByRole("button", { name: "Create account" }));
@@ -158,7 +165,10 @@ describe("getting to the device page", () => {
         : fail(409, "DEVICE_LIMIT", { devices: DEVICES }),
     );
     const user = userEvent.setup();
-    renderApp("/login?next=%2Fcourse");
+    /* Somewhere the fallback would not also land, so this really does test
+       that the `next` was carried through: the fallback is the join page,
+       and a safe `next` has to beat it. */
+    renderApp("/login?next=%2Flearn");
 
     await signInWith(user);
     await screen.findByText("You’re signed in on two devices");
@@ -166,7 +176,7 @@ describe("getting to the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Chrome on Windows" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    expect(await screen.findByText("the course")).toBeInTheDocument();
+    expect(await screen.findByText("the lessons")).toBeInTheDocument();
   });
 
   it("refuses to follow an unsafe next after resolving", async () => {
@@ -184,7 +194,11 @@ describe("getting to the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Safari on iPhone" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    expect(await screen.findByText("the site")).toBeInTheDocument();
+    /* The unsafe `next` is still refused — nothing goes to elsewhere.example.
+       What has changed is the fallback: the device screen hands over to the
+       same `afterSignIn` the sign-in form uses, so a signed-in account with
+       nothing bought lands on the join page. */
+    expect(await screen.findByText("the join page")).toBeInTheDocument();
   });
 
   it("sends a direct visit back to sign in", async () => {
@@ -264,7 +278,7 @@ describe("the device page", () => {
     await user.click(screen.getByRole("button", { name: "Sign out Safari on iPhone" }));
     await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
 
-    await waitFor(() => expect(screen.getByText("the site")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("the join page")).toBeInTheDocument());
     expect(bodies).toContainEqual({ sessionId: "s-phone" });
     expect(calls).toContain("POST /api/auth/devices/resolve");
   });
@@ -282,10 +296,71 @@ describe("the device page", () => {
     // Formatted by the browser, so the test asks for the same formatting
     // rather than pinning one locale's wording.
     expect(alert).toHaveTextContent(`You can change devices again on ${longDate(retryAt, EN_LOCALE)}.`);
-    expect(alert).toHaveTextContent("Message us on WhatsApp if you need help.");
     expect(alert).not.toHaveTextContent("server wording");
     // Still on the page, so they can read it.
     expect(screen.getByText("You’re signed in on two devices")).toBeInTheDocument();
+  });
+
+  /**
+   * The one refusal with a way out worth offering.
+   *
+   * Running out of device changes means being locked out of a course that
+   * was paid for, with nothing on the page that helps and nothing the
+   * student can do but wait. It used to say "message us on WhatsApp" as
+   * plain text, which is a dead end with a suggestion in it.
+   */
+  it("puts a real WhatsApp link in the cooldown banner", async () => {
+    mockApi(() => fail(429, "DEVICE_COOLDOWN", { retryAt: new Date().toISOString() }));
+    const user = userEvent.setup();
+    renderApp("/devices", limitState());
+
+    await user.click(screen.getByRole("button", { name: "Sign out Chrome on Windows" }));
+    await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
+
+    const alert = await screen.findByRole("alert");
+    const link = await within(alert).findByRole("link", { name: "Message us on WhatsApp" });
+    expect(link).toHaveAttribute("href", expect.stringContaining("201234567890"));
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
+  /** No number saved in Settings: no link, and no broken one either. */
+  it("offers no WhatsApp link when the owner has given no number", async () => {
+    mockApi(() => fail(429, "DEVICE_COOLDOWN", { retryAt: new Date().toISOString() }), {
+      whatsapp: null,
+    });
+    const user = userEvent.setup();
+    renderApp("/devices", limitState());
+
+    await user.click(screen.getByRole("button", { name: "Sign out Chrome on Windows" }));
+    await user.click(screen.getByRole("button", { name: "Sign out and continue" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("You can change devices again");
+    expect(within(alert).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  /**
+   * The device the server thinks is this browser, left behind.
+   *
+   * A cleared cookie makes the same browser look like a new device, which is
+   * the commonest way to meet this screen — so the page says which of the
+   * two is probably the person reading it, rather than asking him to guess.
+   */
+  it("says which device is probably this browser", async () => {
+    mockApi(() => json(200, []));
+    renderApp("/devices", {
+      devices: [
+        { ...DEVICES[0]!, suggested: false },
+        { ...DEVICES[1]!, suggested: true },
+      ],
+      next: "/en/learn",
+    });
+
+    const rows = await screen.findAllByText(/Probably this browser/);
+    expect(rows).toHaveLength(1);
+    // Beside the one the server marked, and not the other.
+    expect(rows[0]?.closest("li")).toHaveTextContent(DEVICES[1]!.label);
   });
 
   it("sends an expired challenge back to sign in, and says why", async () => {
@@ -336,7 +411,16 @@ describe("the device page", () => {
   });
 });
 
-describe("the account device list", () => {
+/*
+ * The list moved with the account page's removal.
+ *
+ * It was a section of that page; it is now the signed-in half of the device
+ * screen, at the same address the third-device stop uses. Nothing about the
+ * list itself changed, which is why these are the same tests with one line
+ * different — `renderApp("/devices")` with a session, rather than
+ * `renderApp("/account")`.
+ */
+describe("the signed-in device list", () => {
   const LIST = [
     { id: "s-laptop", label: "Chrome on Windows", lastSeenAt: TWO_HOURS_AGO, createdAt: TWO_HOURS_AGO, current: true },
     { id: "s-phone", label: "Safari on iPhone", lastSeenAt: YESTERDAY, createdAt: YESTERDAY, current: false },
@@ -344,7 +428,7 @@ describe("the account device list", () => {
 
   it("marks the current device and offers to sign the other out", async () => {
     mockApi(() => json(200, LIST), { signedIn: true });
-    renderApp("/account");
+    renderApp("/devices");
 
     expect(await screen.findByText("Chrome on Windows")).toBeInTheDocument();
     expect(screen.getByText("This device")).toBeInTheDocument();
@@ -368,7 +452,7 @@ describe("the account device list", () => {
     }, { signedIn: true });
 
     const user = userEvent.setup();
-    renderApp("/account");
+    renderApp("/devices");
 
     await user.click(await screen.findByRole("button", { name: "Sign out Safari on iPhone" }));
 
@@ -387,7 +471,7 @@ describe("the account device list", () => {
     }, { signedIn: true });
 
     const user = userEvent.setup();
-    renderApp("/account");
+    renderApp("/devices");
 
     await user.click(await screen.findByRole("button", { name: "Sign out Safari on iPhone" }));
 
@@ -402,7 +486,7 @@ describe("the account device list", () => {
 
   it("says so when the list cannot be loaded", async () => {
     mockApi(() => fail(500, "INTERNAL"), { signedIn: true });
-    renderApp("/account");
+    renderApp("/devices");
 
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.some((node) => node.textContent?.includes("Something went wrong"))).toBe(true);
@@ -415,7 +499,7 @@ describe("the account device list", () => {
     }, { signedIn: true });
 
     const user = userEvent.setup();
-    renderApp("/account");
+    renderApp("/devices");
 
     await user.click(await screen.findByRole("button", { name: "Sign out Chrome on Windows" }));
 

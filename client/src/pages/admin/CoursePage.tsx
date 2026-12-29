@@ -26,6 +26,8 @@ import {
   stepModule,
 } from "../../features/admin/course-order";
 import { useCourseOrder } from "../../features/admin/useCourseOrder";
+import { isolate } from "../../i18n/isolate";
+import { useI18n } from "../../i18n/useAdminI18n";
 import { useDragSort } from "../../features/admin/useDragSort";
 import {
   DeleteModuleDialog,
@@ -33,8 +35,10 @@ import {
   ModuleNameDialog,
   UnpublishCourseDialog,
 } from "./CourseDialogs";
+import { CourseHealth } from "./CourseHealth";
 import { CourseModuleCard } from "./CourseModuleCard";
 import { Switch } from "../../components/admin/Switch";
+import type { AdminDictionary } from "../../i18n/types";
 
 /**
  * The course: its modules, its lessons, and the order they are in.
@@ -52,7 +56,7 @@ import { Switch } from "../../components/admin/Switch";
 
 type Dialog =
   | { kind: "add-module" }
-  | { kind: "rename-module"; id: string; title: string }
+  | { kind: "rename-module"; id: string; title: string; description: string | null }
   | { kind: "delete-module"; id: string; title: string; lessons: number }
   | { kind: "add-lesson"; moduleId: string; moduleTitle: string }
   | { kind: "unpublish" }
@@ -61,7 +65,32 @@ type Dialog =
 /** How often the list asks again while a video is uploading or encoding. */
 const VIDEO_POLL_MS = 5000;
 
+/**
+ * The course with its lists guaranteed to be lists.
+ *
+ * The type says `modules` and `lessons` are always there, and the server
+ * always sends them — but the type is a description of the answer, not a
+ * check on it, and the page reads `course.modules` half a dozen times on the
+ * way to its first paint. One answer without them took the whole page down
+ * with a thrown `undefined`, which is a worse way to say "no modules" than
+ * the empty state this page already has. Done once, here, so nothing
+ * downstream has to ask.
+ */
+function withLists(answer: CourseOverview): CourseOverview {
+  return {
+    ...answer,
+    modules: (answer.modules ?? []).map((module) => ({
+      ...module,
+      lessons: module.lessons ?? [],
+    })),
+  };
+}
+
 export function CoursePage() {
+  const { t, locale } = useI18n();
+  const words = t.admin.course;
+  const numbers = new Intl.NumberFormat(locale);
+
   const [course, setCourse] = useState<CourseOverview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [noCourse, setNoCourse] = useState(false);
@@ -87,7 +116,7 @@ export function CoursePage() {
 
   const load = useCallback(async (): Promise<CourseOverview | null> => {
     try {
-      const answer = await getCourse();
+      const answer = withLists(await getCourse());
       if (!mounted.current) return null;
       setCourse(answer);
       setProblem(null);
@@ -98,10 +127,13 @@ export function CoursePage() {
       // No course is a thing to say, not a thing to retry — and it must never
       // read as a lost session.
       if (isApiCode(thrown, "NO_COURSE")) setNoCourse(true);
-      else setProblem(describeAccountError(thrown).message ?? "Something went wrong.");
+      else
+        setProblem(
+          describeAccountError(thrown, t.admin.errors).message ?? t.admin.errors.generic,
+        );
       return null;
     }
-  }, []);
+  }, [t.admin.errors]);
 
   useEffect(() => {
     void load();
@@ -116,9 +148,12 @@ export function CoursePage() {
    * forty minutes and a background tab asking all the way through is a
    * request every five seconds that nobody will ever look at the answer to.
    */
+  /* Every step optional: an answer that arrives without its modules — or a
+     module without its lessons — is a course with nothing moving in it, not
+     a page that throws on the way to finding that out. */
   const moving =
-    course?.modules.some((module) =>
-      module.lessons.some(
+    course?.modules?.some((module) =>
+      module.lessons?.some(
         (lesson) => lesson.videoStatus === "UPLOADING" || lesson.videoStatus === "PROCESSING",
       ),
     ) ?? false;
@@ -152,15 +187,13 @@ export function CoursePage() {
    * have changed. Reload, and say so plainly.
    */
   const courseChanged = useCallback(() => {
-    setNotice(
-      "The course changed somewhere else, so the new order wasn’t saved. Here it is as it stands now.",
-    );
+    setNotice(words.changedElsewhere);
     void load().then((fresh) => {
       if (fresh !== null) order.settle(fresh);
     });
     // `order` is created below and is stable; naming it here would be a cycle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load]);
+  }, [load, words.changedElsewhere]);
 
   const order = useCourseOrder({
     course,
@@ -226,9 +259,12 @@ export function CoursePage() {
       const next = stepLesson(course, lessonId, direction);
       if (next === course) return;
 
-      rearrange(next, describeLessonSpot(next, lessonId), { row: lessonId, direction });
+      rearrange(next, describeLessonSpot(next, lessonId, words.spot, locale), {
+        row: lessonId,
+        direction,
+      });
     },
-    [course, rearrange],
+    [course, locale, rearrange, words.spot],
   );
 
   const stepTheModule = useCallback(
@@ -237,9 +273,12 @@ export function CoursePage() {
       const next = stepModule(course, moduleId, direction);
       if (next === course) return;
 
-      rearrange(next, describeModuleSpot(next, moduleId), { row: moduleId, direction });
+      rearrange(next, describeModuleSpot(next, moduleId, words.spot, locale), {
+        row: moduleId,
+        direction,
+      });
     },
-    [course, rearrange],
+    [course, locale, rearrange, words.spot],
   );
 
   const drag = useDragSort({
@@ -262,7 +301,7 @@ export function CoursePage() {
 
       const next = moveLesson(course, lessonId, { moduleId, index });
       if (next === course) return;
-      rearrange(next, describeLessonSpot(next, lessonId), null);
+      rearrange(next, describeLessonSpot(next, lessonId, words.spot, locale), null);
     },
     onDropModule: (moduleId, beforeModuleId) => {
       if (course === null) return;
@@ -271,7 +310,7 @@ export function CoursePage() {
 
       const next = moveModule(course, moduleId, to);
       if (next === course) return;
-      rearrange(next, describeModuleSpot(next, moduleId), null);
+      rearrange(next, describeModuleSpot(next, moduleId, words.spot, locale), null);
     },
   });
 
@@ -284,14 +323,14 @@ export function CoursePage() {
       try {
         setCourse(await putCoursePublished(next));
         setDialog(null);
-        setSaid(next ? "The course is published." : "The course is off the site.");
+        setSaid(next ? words.isPublished : words.isUnpublished);
       } catch (thrown) {
-        setNotice(`${whyNot(thrown)} The course is as it was.`);
+        setNotice(`${whyNot(thrown, words)} ${words.courseAsItWas}`);
       } finally {
         if (mounted.current) setSavingPublished(false);
       }
     },
-    [],
+    [words],
   );
 
   const setPreview = useCallback(
@@ -303,17 +342,17 @@ export function CoursePage() {
         // Re-read rather than patching the row: the preview count in the
         // header is part of the answer and would otherwise drift.
         await load();
-        setSaid(next ? "Free preview on." : "Free preview off.");
+        setSaid(next ? words.lesson.previewOn : words.lesson.previewOff);
       } catch (thrown) {
         // A fixed sentence, not the server's. What matters here is that
         // nothing changed — the switch still shows what the site holds — and
         // the server's own wording ("Validation failed") does not say that.
-        setNotice(`${whyNot(thrown)} The switch is as it was.`);
+        setNotice(`${whyNot(thrown, words)} ${words.switchAsItWas}`);
       } finally {
         if (mounted.current) setSavingPreview(null);
       }
     },
-    [load],
+    [load, words],
   );
 
   /* -- the dialogs ------------------------------------------------------- */
@@ -333,35 +372,33 @@ export function CoursePage() {
       } catch (thrown) {
         if (!mounted.current) return;
         if (isApiCode(thrown, "MODULE_NOT_EMPTY")) {
-          setDialogFailure("That module still has lessons in it. Move or delete them first.");
+          setDialogFailure(words.moduleNotEmpty);
           void load();
           return;
         }
-        setDialogFailure(describeAccountError(thrown).message ?? "That didn’t work.");
+        setDialogFailure(
+          describeAccountError(thrown, t.admin.errors).message ?? words.didntWork,
+        );
       } finally {
         if (mounted.current) setPending(false);
       }
     },
-    [load, order],
+    [load, order, t.admin.errors, words],
   );
 
   /* -- the states -------------------------------------------------------- */
 
   if (noCourse) {
     return (
-      <Frame heading={heading} title="Course">
-        <p className="mt-4 max-w-[56ch] text-[14px] leading-relaxed text-muted">
-          There is no course on this site yet. One is created when the site is first set up, so if
-          you are seeing this, the database has been reset — run the seed again and it will come
-          back.
-        </p>
+      <Frame heading={heading} title={words.title}>
+        <p className="mt-4 max-w-[56ch] text-[14px] leading-relaxed text-muted">{words.noCourse}</p>
       </Frame>
     );
   }
 
   if (problem !== null) {
     return (
-      <Frame heading={heading} title="Course">
+      <Frame heading={heading} title={words.title}>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <p role="alert" className="m-0 flex-1 text-[14px] text-danger">
             {problem}
@@ -374,7 +411,7 @@ export function CoursePage() {
             }}
             className="h-11 cursor-pointer rounded-full border-0 bg-chip px-4 text-[13px] font-semibold text-ink transition-colors duration-200 hover:bg-line nav:h-[34px]"
           >
-            Try again
+            {t.admin.common.tryAgain}
           </button>
         </div>
       </Frame>
@@ -383,10 +420,10 @@ export function CoursePage() {
 
   if (course === null) {
     return (
-      <Frame heading={heading} title="Course">
+      <Frame heading={heading} title={words.title}>
         <p className="mt-4 flex items-center gap-2.5 text-[14px] text-muted">
           <Spinner className="h-4 w-4" />
-          Loading…
+          {words.loading}
         </p>
       </Frame>
     );
@@ -417,25 +454,38 @@ export function CoursePage() {
           <h1
             ref={heading}
             tabIndex={-1}
-            className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+            className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
           >
-            Course
+            {words.title}
           </h1>
-          <p className="m-0 mt-2 text-[14px] text-muted">
-            {course.title} · {plural(course.moduleCount, "module")} ·{" "}
-            {plural(course.lessonCount, "lesson")} ·{" "}
-            {String(course.previewCount)} free to watch
+          {/* No `dir="auto"`: this is a sentence of ours with his name in it,
+              and a sentence belongs to the language it is written in. With
+              `auto` the English course name decided the direction of the
+              whole line and the Arabic read "وحدات · 15 درس · 0 مجاني 6 ·
+              AI Commercials" — every piece in the wrong place. The isolate
+              around the name is what keeps the name itself in order; the
+              paragraph takes its direction from the page, as `<html dir>`
+              sets it. */}
+          <p className="m-0 mt-2 text-start text-[14px] text-muted">
+            {words.summary(
+              // Isolated, because this is the owner's name inside our
+              // sentence: see src/i18n/isolate.ts.
+              isolate(course.title),
+              words.modules(course.moduleCount),
+              words.lessons(course.lessonCount),
+              numbers.format(course.previewCount),
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3.5">
           <span className="flex items-center gap-2.5 text-[14px] font-medium text-ink">
-            Published
+            {words.published}
             <Switch
               checked={course.isPublished}
               saving={savingPublished}
               disabled={pending}
-              label="Published"
+              label={words.published}
               describedBy="published-note"
               onChange={(next) => {
                 // Turning it off asks first: it closes buying for everyone
@@ -458,15 +508,18 @@ export function CoursePage() {
             }}
             className="h-[38px] cursor-pointer rounded-full border-0 bg-accent px-4 text-[13px] font-semibold text-on-accent transition-colors duration-200 hover:bg-accent-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Add module
+            {words.addModule}
           </button>
         </div>
       </div>
 
+      {/* What a visitor sees, and why, whenever it is not what he expects.
+          Above the module list, because it is about the whole page rather
+          than about any one lesson in it. */}
+      <CourseHealth course={course} />
+
       <p id="published-note" className="sr-only">
-        {course.isPublished
-          ? "Students can see the course."
-          : "The course is off the site and nobody new can buy it."}
+        {course.isPublished ? words.publishedOn : words.publishedOff}
       </p>
 
       {/* One line for anything that went wrong, including an order put back. */}
@@ -482,7 +535,7 @@ export function CoursePage() {
               order.dismiss();
               setNotice(null);
             }}
-            aria-label="Dismiss"
+            aria-label={words.dismiss}
             className="-m-1 flex-none cursor-pointer rounded-[8px] border-0 bg-transparent p-1 text-current transition-opacity duration-200 hover:opacity-70"
           >
             <svg
@@ -503,11 +556,8 @@ export function CoursePage() {
 
       {course.modules.length === 0 ? (
         <div className="mt-5 rounded-[18px] bg-surface px-6 py-12 text-center shadow-[inset_0_0_0_1px_var(--line)]">
-          <p className="m-0 text-[15px] font-semibold text-ink">Start with your first module</p>
-          <p className="m-0 mt-2 text-[14px] leading-relaxed text-muted">
-            A module is a group of lessons &mdash; &ldquo;Foundations&rdquo;, &ldquo;AI
-            visuals&rdquo;. Lessons go inside one.
-          </p>
+          <p className="m-0 text-[15px] font-semibold text-ink">{words.emptyTitle}</p>
+          <p className="m-0 mt-2 text-[14px] leading-relaxed text-muted">{words.emptyBody}</p>
           <button
             type="button"
             onClick={() => {
@@ -516,7 +566,7 @@ export function CoursePage() {
             }}
             className="mt-5 h-11 cursor-pointer rounded-full border-0 bg-accent px-5 text-[14px] font-semibold text-on-accent transition-colors duration-200 hover:bg-accent-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
           >
-            Add module
+            {words.addModule}
           </button>
         </div>
       ) : (
@@ -536,7 +586,12 @@ export function CoursePage() {
               canStepLesson={(lessonId, direction) => canStepLesson(course, lessonId, direction)}
               onRename={() => {
                 setDialogFailure(null);
-                setDialog({ kind: "rename-module", id: module.id, title: module.title });
+                setDialog({
+                  kind: "rename-module",
+                  id: module.id,
+                  title: module.title,
+                  description: module.description,
+                });
               }}
               onDelete={() => {
                 setDialogFailure(null);
@@ -574,24 +629,31 @@ export function CoursePage() {
 
       {dialog?.kind === "add-module" ? (
         <ModuleNameDialog
-          heading="Add module"
-          action="Add module"
+          heading={words.dialogs.addModule}
+          action={words.dialogs.addModule}
           pending={pending}
           failure={dialogFailure}
           onClose={() => setDialog(null)}
-          onSave={(title) => void act(() => postModule(title), `${title} added.`)}
+          onSave={(title) => void act(() => postModule(title), words.dialogs.moduleAdded(title))}
         />
       ) : null}
 
       {dialog?.kind === "rename-module" ? (
         <ModuleNameDialog
-          heading="Rename module"
-          action="Save"
+          heading={words.dialogs.editModule}
+          action={t.admin.common.save}
           initial={dialog.title}
+          initialDescription={dialog.description}
+          describable
           pending={pending}
           failure={dialogFailure}
           onClose={() => setDialog(null)}
-          onSave={(title) => void act(() => patchModule(dialog.id, title), "Module renamed.")}
+          onSave={(title, description) =>
+            void act(
+              () => patchModule(dialog.id, { title, description }),
+              words.dialogs.moduleSaved,
+            )
+          }
         />
       ) : null}
 
@@ -602,7 +664,7 @@ export function CoursePage() {
           pending={pending}
           failure={dialogFailure}
           onClose={() => setDialog(null)}
-          onConfirm={() => void act(() => deleteModule(dialog.id), "Module deleted.")}
+          onConfirm={() => void act(() => deleteModule(dialog.id), words.dialogs.moduleDeleted)}
         />
       ) : null}
 
@@ -615,7 +677,7 @@ export function CoursePage() {
           onSave={(title) =>
             void act(
               () => postLesson(dialog.moduleId, title).then((answer) => answer.course),
-              `${title} added.`,
+              words.dialogs.lessonAdded(title),
             )
           }
         />
@@ -647,7 +709,7 @@ function Frame({
       <h1
         ref={heading}
         tabIndex={-1}
-        className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none"
+        className="m-0 text-[30px] font-medium leading-none tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
       >
         {title}
       </h1>
@@ -664,11 +726,7 @@ function Frame({
  * say that. Only a request that never arrived is called out separately,
  * because "try again" is good advice then and nowhere else.
  */
-function whyNot(thrown: unknown): string {
+function whyNot(thrown: unknown, words: AdminDictionary["admin"]["course"]): string {
   const silent = thrown instanceof ApiError && thrown.status === 0;
-  return silent ? "That didn’t save — the server didn’t answer." : "That didn’t save.";
-}
-
-function plural(count: number, word: string): string {
-  return count === 1 ? `1 ${word}` : `${String(count)} ${word}s`;
+  return silent ? words.notSavedSilent : words.notSaved;
 }

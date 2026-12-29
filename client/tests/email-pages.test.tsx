@@ -7,7 +7,6 @@ import { AuthProvider } from "../src/features/auth/AuthProvider";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { WithLanguage } from "./helpers/i18n";
 import { resetRefreshState } from "../src/lib/api";
-import { AccountPage } from "../src/pages/AccountPage";
 import { ForgotPasswordPage } from "../src/pages/ForgotPasswordPage";
 import { ResetPasswordPage } from "../src/pages/ResetPasswordPage";
 import { SignInPage } from "../src/pages/SignInPage";
@@ -95,12 +94,11 @@ function renderApp(route: string, { strict = false } = {}) {
           <Address />
           <Routes>
             <Route path="/en/login" element={<SignInPage />} />
-            <Route path="/en/account" element={<AccountPage />} />
             <Route path="/en/forgot-password" element={<ForgotPasswordPage />} />
             <Route path="/en/reset-password" element={<ResetPasswordPage />} />
             <Route path="/en/verify-email" element={<VerifyEmailPage />} />
             <Route path="/en" element={<p>the site</p>} />
-            <Route path="/en/course" element={<p>the course</p>} />
+            <Route path="/en/join" element={<p>the course</p>} />
           </Routes>
         </AuthProvider>
         </WithLanguage>
@@ -262,7 +260,7 @@ describe("/reset-password", () => {
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByText("Welcome back")).toBeInTheDocument();
+    expect(await screen.findByText("Welcome back.")).toBeInTheDocument();
   });
 
   it("shows the expired state when the link is spent", async () => {
@@ -368,7 +366,7 @@ describe("/verify-email", () => {
   it("continues to the site, or to where they were heading", async () => {
     mockApi(() => json(200, { ok: true, email: "nadia@example.com" }));
     const user = userEvent.setup();
-    renderApp("/verify-email?token=good&next=%2Fcourse");
+    renderApp("/verify-email?token=good&next=%2Fjoin");
 
     await screen.findByText("Email confirmed");
     await user.click(screen.getByRole("button", { name: "Continue" }));
@@ -428,8 +426,11 @@ describe("/verify-email", () => {
     await screen.findByText("This link doesn’t work any more");
     await user.click(screen.getByRole("button", { name: "Send a new link" }));
 
-    expect(await screen.findByText("Welcome back")).toBeInTheDocument();
-    expect(addressNow()).toBe("/en/login?next=%2Fen%2Faccount");
+    expect(await screen.findByText("Welcome back.")).toBeInTheDocument();
+    // The join page, which is where the verify-email page now sends
+    // somebody who has to sign in first: it is the page with the course on
+    // it, and the account page it used to name no longer exists.
+    expect(addressNow()).toBe("/en/login?next=%2Fen%2Fjoin");
     expect(calls.filter((call) => call.includes("/auth/resend-verification"))).toEqual([]);
   });
 });

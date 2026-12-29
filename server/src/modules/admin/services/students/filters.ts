@@ -10,6 +10,7 @@ import { prisma } from "../../../../config/prisma.js";
 import { DEVICE_LIMIT } from "../../../../lib/auth/devices.js";
 import { type StudentFilter } from "../../schemas/students.schema.js";
 import { ACTIVITY_DAYS, DEVICE_WINDOW, since } from "./rules.js";
+import { sqlTime } from "../../../../lib/time/sql.js";
 
 /**
  * How many different devices in thirty days make an account look shared.
@@ -72,10 +73,10 @@ export async function flaggedAmong(ids: string[]): Promise<Set<string>> {
     SELECT seen."userId"
     FROM (
       SELECT "userId", "deviceId" FROM "Session"
-      WHERE ${DEVICE_WINDOW.sessionColumn} >= ${from} AND "userId" IN (${Prisma.join(ids)})
+      WHERE ${DEVICE_WINDOW.sessionColumn} >= ${sqlTime(from)} AND "userId" IN (${Prisma.join(ids)})
       UNION ALL
       SELECT "userId", "deviceId" FROM "DeviceAttempt"
-      WHERE ${DEVICE_WINDOW.attemptColumn} >= ${from} AND "userId" IN (${Prisma.join(ids)})
+      WHERE ${DEVICE_WINDOW.attemptColumn} >= ${sqlTime(from)} AND "userId" IN (${Prisma.join(ids)})
     ) AS seen
     GROUP BY seen."userId"
     HAVING COUNT(DISTINCT seen."deviceId") >= ${FLAGGED_MIN_DEVICES}
@@ -92,11 +93,11 @@ export async function allFlaggedIds(): Promise<string[]> {
     FROM (
       SELECT s."userId", s."deviceId" FROM "Session" s
       JOIN "User" u ON u."id" = s."userId" AND u."role" = ${Role.STUDENT}::"Role"
-      WHERE s."lastSeenAt" >= ${from}
+      WHERE s."lastSeenAt" >= ${sqlTime(from)}
       UNION ALL
       SELECT a."userId", a."deviceId" FROM "DeviceAttempt" a
       JOIN "User" u ON u."id" = a."userId" AND u."role" = ${Role.STUDENT}::"Role"
-      WHERE a."createdAt" >= ${from}
+      WHERE a."createdAt" >= ${sqlTime(from)}
     ) AS seen
     GROUP BY seen."userId"
     HAVING COUNT(DISTINCT seen."deviceId") >= ${FLAGGED_MIN_DEVICES}

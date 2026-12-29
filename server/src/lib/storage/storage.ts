@@ -59,10 +59,38 @@ export type Storage = {
   write(source: Readable, options: { prefix: string; maxBytes: number }): Promise<StoredFile>;
   /** A readable stream of a stored file, for the download endpoint. */
   read(key: string): Readable;
+  /**
+   * Part of a stored file, both ends included, for a `Range` request.
+   *
+   * Here rather than in the caller so nothing outside this module needs a
+   * path on disk. A route that could turn a key into a path could be talked
+   * into turning something else into a path, and the whole point of this
+   * interface is that only one file knows where the bytes live.
+   */
+  readRange(key: string, start: number, end: number): Readable;
   /** Removes stored bytes. Resolves quietly when the key is already gone. */
   remove(key: string): Promise<void>;
   /** The size on disk, or null when the key is unknown. */
   size(key: string): Promise<number | null>;
+  /**
+   * Every key directly under a prefix, with its size and age.
+   *
+   * One level, not a tree: `write` puts a file at `prefix/<random>` and
+   * nothing nests below that. It is here rather than in the caller for the
+   * reason the whole interface exists — a sweep that had to list a directory
+   * itself would need a path, and then two files would know where the bytes
+   * live instead of one. An unknown prefix is an empty list, not an error:
+   * a server that has never been uploaded to has no such directory.
+   */
+  list(prefix: string): Promise<StoredEntry[]>;
+};
+
+/** One key a sweep may consider, with what it needs to decide. */
+export type StoredEntry = {
+  key: string;
+  sizeBytes: number;
+  /** When the bytes last changed, as epoch milliseconds. */
+  modifiedAtMs: number;
 };
 
 /**
@@ -139,6 +167,10 @@ export function localStorage(root: string): Storage {
       return createReadStream(pathFor(base, key));
     },
 
+    readRange(key, start, end) {
+      return createReadStream(pathFor(base, key), { start, end });
+    },
+
     async remove(key) {
       await rm(pathFor(base, key), { force: true });
     },
@@ -149,6 +181,36 @@ export function localStorage(root: string): Storage {
       } catch {
         return null;
       }
+    },
+
+    async list(prefix) {
+      const dir = pathFor(base, prefix);
+
+      let names: string[];
+      try {
+        names = await readdir(dir);
+      } catch {
+        return [];
+      }
+
+      const entries: StoredEntry[] = [];
+      for (const name of names) {
+        try {
+          const info = await stat(join(dir, name));
+          // Directories are skipped rather than descended into: a key is one
+          // level deep by construction, so anything else here is not ours.
+          if (info.isFile()) {
+            entries.push({
+              key: `${prefix}/${name}`,
+              sizeBytes: info.size,
+              modifiedAtMs: info.mtimeMs,
+            });
+          }
+        } catch {
+          // Gone between the listing and the check.
+        }
+      }
+      return entries;
     },
   };
 }

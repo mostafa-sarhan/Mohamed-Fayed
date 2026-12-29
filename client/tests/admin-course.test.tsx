@@ -61,12 +61,14 @@ const COURSE: CourseOverview = {
     {
       id: "mod_1",
       title: "Foundations",
+      description: null,
       position: 0,
       lessons: [lesson("les_a", "A", 0), lesson("les_b", "B", 1)],
     },
     {
       id: "mod_2",
       title: "AI visuals",
+      description: null,
       position: 1,
       lessons: [lesson("les_c", "C", 0)],
     },
@@ -114,6 +116,7 @@ function asOrdered(sent: { modules: { id: string; lessonIds: string[] }[] }): Co
     modules: sent.modules.map((module, index) => ({
       id: module.id,
       title: titles.get(module.id) ?? module.id,
+      description: null,
       position: index,
       lessons: module.lessonIds.map((id, at) => ({ ...lessons.get(id)!, position: at })),
     })),
@@ -158,6 +161,7 @@ function serve(handler: Handler) {
 const NO_VIDEO: VideoState = {
   status: null,
   percent: null,
+  preparingSeconds: null,
   originalName: null,
   durationSec: null,
   width: null,
@@ -205,6 +209,15 @@ function renderAdmin(entry = "/admin/course") {
 }
 
 const onCourse = () => screen.findByRole("heading", { level: 1, name: "Course" });
+
+/**
+ * Text with its invisible formatting characters taken out.
+ *
+ * Names the owner typed are wrapped in a directional isolate before they go
+ * into one of our sentences, which puts two zero-width characters into the
+ * text. A reader never sees them; a string comparison does.
+ */
+const plain = (text: string): string => text.replace(/\p{Cf}/gu, "");
 const dialog = () => screen.getByRole("dialog");
 
 /** The lesson titles as the page has them now, module by module. */
@@ -248,7 +261,15 @@ describe("the course page's states", () => {
     await onCourse();
 
     expect(screen.getByText("Loading…")).toBeInTheDocument();
-    await screen.findByText(/AI Commercials · 2 modules · 3 lessons/);
+    // The course's own name is wrapped in a directional isolate before it
+    // goes into this sentence, so the match ignores formatting characters.
+    // See src/i18n/isolate.ts and the tests at the end of this file.
+    await screen.findByText(
+      (_, node) => plain(node?.textContent ?? "").includes("AI Commercials · 2 modules · 3 lessons"),
+      // The paragraph itself: a `textContent` matcher would otherwise match
+      // every ancestor of it as well.
+      { selector: "p" },
+    );
     expect(shown()).toEqual([["A", "B"], ["C"]]);
   });
 
@@ -288,6 +309,38 @@ describe("the course page's states", () => {
 
     renderAdmin();
     await screen.findByText("Start with your first module");
+  });
+
+  /**
+   * An answer that arrives without its lists.
+   *
+   * The type says `modules` is always there and the server always sends it,
+   * so this is about the answer that did not come from the server as it
+   * stands: a proxy that trimmed it, a deployment half rolled out, a cached
+   * body from an older shape. The page used to read `course.modules.some`
+   * before it drew anything, so a missing list was a blank screen and a
+   * thrown `undefined` rather than the empty state it already has.
+   */
+  it("draws the empty state when the course arrives without its modules", async () => {
+    serve(base(() => json(200, { ...COURSE, moduleCount: 0, lessonCount: 0, modules: undefined })));
+
+    renderAdmin();
+    await screen.findByText("Start with your first module");
+  });
+
+  it("draws a module that arrives without its lessons", async () => {
+    serve(
+      base(() =>
+        json(200, {
+          ...COURSE,
+          lessonCount: 0,
+          modules: [{ id: "mod_1", title: "Foundations", description: null, position: 0 }],
+        }),
+      ),
+    );
+
+    renderAdmin();
+    await screen.findByText("No lessons yet.");
   });
 
   it("says a module has no lessons yet", async () => {
@@ -972,7 +1025,14 @@ describe("the lesson page's states", () => {
     renderAdmin("/admin/course/lessons/les_a");
 
     await screen.findByRole("heading", { level: 1, name: "A" });
-    expect(screen.getByText("Module 1 · Foundations · lesson 1")).toBeInTheDocument();
+    // The module's name is wrapped in a directional isolate before it goes
+    // into this sentence, the same as the course's name in the summary line
+    // above, so the match ignores formatting characters. See `plain`.
+    expect(
+      screen.getByText((_, node) =>
+        plain(node?.textContent ?? "") === "Module 1 · Foundations · lesson 1",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toHaveValue("A");
     expect(screen.getByLabelText(/What the student will learn/)).toHaveValue("What a prompt is.");
   });
@@ -1224,6 +1284,48 @@ describe("the Video card", () => {
     expect(bar).toHaveAttribute("aria-valuenow", "42");
     // The owner has no reason to sit and watch a forty-minute encode.
     expect(within(card).getByText(/You can leave this page/)).toBeInTheDocument();
+  });
+
+  /**
+   * And how much longer it will be.
+   *
+   * Preparing is the longer of the two waits — a one-hour lesson is the
+   * better part of an hour of encoding — and it used to show a bare
+   * percentage. "You can leave this page" only reassures next to a figure
+   * saying how long for; alone it reads as "we have no idea".
+   */
+  it("says how much longer the preparing has to go", async () => {
+    // A quarter done, twenty minutes in: an hour left.
+    serve(
+      base(() => json(200, LESSON), {
+        status: "PROCESSING",
+        percent: 25,
+        preparingSeconds: 20 * 60,
+      }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText(/about 60 minutes left/);
+
+    // The bar says what it is for, which is no longer "uploading".
+    expect(within(card).getByRole("progressbar")).toHaveAccessibleName(/Preparing/);
+  });
+
+  /** And says nothing at all rather than a figure it cannot stand behind. */
+  it("gives no estimate in the first moments of preparing", async () => {
+    serve(
+      base(() => json(200, LESSON), { status: "PROCESSING", percent: 1, preparingSeconds: 3 }),
+    );
+
+    renderAdmin("/admin/course/lessons/les_a");
+    await screen.findByRole("heading", { level: 1, name: "A" });
+
+    const card = screen.getByRole("region", { name: "Video" });
+    await within(card).findByText("Processing");
+    expect(within(card).queryByText(/left/)).not.toBeInTheDocument();
   });
 });
 
@@ -1788,5 +1890,57 @@ describe("uploading a file", () => {
     // no longer there.
     expect(requests[0]!.aborted).toBe(true);
     await waitFor(() => expect(router.state.location.pathname).toBe("/admin/course"));
+  });
+});
+
+/**
+ * The owner's own names, inside our sentences.
+ *
+ * A course called "01-GETTING CLIENTS" dropped into an Arabic sentence comes
+ * out with the leading number at the far end, because digits and hyphens take
+ * their direction from the text around them. The name is wrapped in an
+ * isolate before it goes in, which is `<bdi>` in a string — needed here
+ * because the sentence is built by the dictionary as a string and an element
+ * cannot be put inside one.
+ *
+ * jsdom does no reordering, so what is asserted is that the isolate is there.
+ * The ordering itself was checked in a browser.
+ */
+describe("a course name inside a sentence", () => {
+  const FSI = "\u2068";
+  const PDI = "\u2069";
+
+  it("is wrapped so the sentence cannot reorder it", async () => {
+    serve(base(() => json(200, { ...COURSE, title: "01-GETTING CLIENTS" })));
+    renderAdmin();
+    await onCourse();
+
+    const summary = await screen.findByText(
+      (_, node) => (node?.textContent ?? "").includes(`${FSI}01-GETTING CLIENTS${PDI}`),
+      { selector: "p" },
+    );
+    expect(summary).toBeInTheDocument();
+  });
+
+  it("names the module the same way when asking for a new lesson", async () => {
+    serve(
+      base(() =>
+        json(200, {
+          ...COURSE,
+          modules: [{ ...COURSE.modules[0]!, title: "02-SETUP" }, COURSE.modules[1]!],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderAdmin();
+    await onCourse();
+
+    await user.click(screen.getAllByRole("button", { name: "Add lesson" })[0]!);
+    expect(
+      within(dialog()).getByText(
+        (_, node) => (node?.textContent ?? "").includes(`${FSI}02-SETUP${PDI}`),
+        { selector: "p" },
+      ),
+    ).toBeInTheDocument();
   });
 });

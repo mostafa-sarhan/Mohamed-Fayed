@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, matchRoutes, RouterProvider } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../src/features/theme/ThemeProvider";
-import { LANG_STORAGE_KEY } from "../src/i18n/storage";
+import { ADMIN_LANG_STORAGE_KEY, LANG_STORAGE_KEY } from "../src/i18n/storage";
 import { resetRefreshState } from "../src/lib/api";
 import { PAGES, PAGE_KEYS } from "../src/routes/paths";
 import { routes } from "../src/router";
@@ -133,21 +133,121 @@ describe('"/" and the addresses with no language', () => {
   });
 });
 
+describe("the addresses the account page used to have", () => {
+  /**
+   * The page is gone; the addresses are not.
+   *
+   * They were in the navbar, the footer, every `next=` in a sign-in link and
+   * — the ones that cannot be changed — in people's inboxes and bookmarks.
+   * A 404 for a bookmark somebody saved is the site telling them they
+   * imagined it, so all three forms land on the join page instead.
+   */
+  it.each([["/account"], ["/ar/account"], ["/en/account"]])(
+    "sends %s to the join page",
+    async (from) => {
+      const router = openAt(from);
+      await waitFor(() => expect(where(router)).toMatch(/^\/(ar|en)\/join$/u));
+    },
+  );
+
+  it("keeps the language the address asked for", async () => {
+    const router = openAt("/en/account");
+    await waitFor(() => expect(where(router)).toBe("/en/join"));
+  });
+
+  it("takes somebody who has the course to the course itself", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id: "u1",
+              name: null,
+              email: "student@example.com",
+              avatarUrl: null,
+              role: "STUDENT",
+              emailVerified: true,
+              isEnrolled: true,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+        ),
+      ),
+    );
+
+    const router = openAt("/en/account");
+    await waitFor(() => expect(where(router)).toBe("/en/learn"));
+  });
+
+  it("is not a page any more, so it is not in the page list", () => {
+    expect(PAGE_KEYS).not.toContain("account");
+    expect(Object.values(PAGES)).not.toContain("account");
+  });
+});
+
+/**
+ * The course page is gone too: what was in it is on the content page, and
+ * paying for it is on the join page. A link says which of the two it meant.
+ */
+describe("the addresses the course page used to have", () => {
+  it.each([
+    ["/ar/course", "/ar/join"],
+    ["/en/course#pay", "/en/join"],
+    ["/ar/course#lessons", "/ar/content"],
+    ["/en/course?lesson=l1", "/en/content"],
+    ["/en/course?lesson=l1#lessons", "/en/content"],
+    ["/course#lessons", "/ar/content"],
+  ])("sends %s to %s", async (from, to) => {
+    const router = openAt(from);
+    await waitFor(() => expect(where(router)).toBe(to));
+  });
+
+  it("is not in the page list, so nothing can link to it", () => {
+    expect(PAGE_KEYS).not.toContain("course");
+  });
+});
+
+/**
+ * These used to assert a quiet redirect to the home page. They do not any
+ * more, and the behaviour they now describe is the point of the change: an
+ * address that is not a page says so, at the address that was typed. Going
+ * home instead looked exactly like the site working, and lost the only
+ * evidence of what went wrong — a link with a typo, one that has rotted and
+ * a page that was renamed are three different problems and the address bar
+ * is what tells them apart.
+ */
 describe("an address that is not a page", () => {
-  it("goes to the remembered language's home page", async () => {
+  it("says so in the remembered language, at the address as typed", async () => {
     localStorage.setItem(LANG_STORAGE_KEY, "en");
     const router = openAt("/nothing-here");
-    await waitFor(() => expect(where(router)).toBe("/en"));
+
+    expect(await screen.findByRole("heading", { name: "This scene was cut." })).toBeInTheDocument();
+    expect(where(router)).toBe("/nothing-here");
   });
 
   it("stays in the language it was asked for", async () => {
     const router = openAt("/en/nothing-here");
-    await waitFor(() => expect(where(router)).toBe("/en"));
+
+    expect(await screen.findByRole("heading", { name: "This scene was cut." })).toBeInTheDocument();
+    expect(where(router)).toBe("/en/nothing-here");
   });
 
   it("treats a language it does not have as not a page", async () => {
     const router = openAt("/fr/login");
-    await waitFor(() => expect(where(router)).toBe("/ar"));
+
+    expect(await screen.findByRole("heading", { name: "المشهد ده اتقص." })).toBeInTheDocument();
+    expect(where(router)).toBe("/fr/login");
+  });
+
+  it("asks search engines to leave it out", async () => {
+    openAt("/en/nothing-here");
+
+    await waitFor(() =>
+      expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe(
+        "noindex",
+      ),
+    );
   });
 });
 
@@ -166,7 +266,25 @@ describe("<html>", () => {
     });
   });
 
-  it("stays English and left-to-right on the dashboard", async () => {
+  /*
+   * The dashboard is Arabic unless its owner says otherwise.
+   *
+   * Its addresses carry no language — /admin/students is /admin/students in
+   * both — so the choice lives in storage, and with nothing stored the
+   * dashboard opens in the language the site itself opens in.
+   */
+  it("opens the dashboard in Arabic, right to left", async () => {
+    openAt("/admin");
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe("ar");
+      expect(document.documentElement.dir).toBe("rtl");
+      expect(document.documentElement.dataset["area"]).toBe("admin");
+    });
+  });
+
+  it("opens it in English once English has been chosen", async () => {
+    window.localStorage.setItem(ADMIN_LANG_STORAGE_KEY, "en");
+
     openAt("/admin");
     await waitFor(() => {
       expect(document.documentElement.lang).toBe("en");
@@ -209,7 +327,7 @@ describe("when storage is blocked", () => {
   it("still serves a page in the language that was asked for", async () => {
     blockStorage();
     openAt("/en/login");
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("en");
   });
 });
@@ -281,4 +399,31 @@ describe("the dashboard's addresses", () => {
       expect(login![login!.length - 1]!.pathnameBase).toBe(`/${lang}`);
     }
   });
+});
+
+describe("what the router says in the console", () => {
+  /*
+   * A language's own address used to make React Router warn.
+   *
+   * `/ar` is matched by an index route, because a splat child does not match
+   * the empty remainder that address leaves. An index route's path has no
+   * trailing `*`, so a nested route table inside one drew
+   * "You rendered descendant <Routes> … but the parent route path has no
+   * trailing '*'" on every single visit to the home page. The sibling splat
+   * is what actually catches the deeper addresses, so the warning was wrong
+   * about this table — and a console with a warning in it is a console
+   * nobody reads.
+   */
+  for (const entry of ["/ar", "/en", "/ar/join", "/en/content", "/ar/nothing-here"]) {
+    it(`says nothing at ${entry}`, async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+      const router = openAt(entry);
+      await waitFor(() => {
+        expect(where(router)).toBe(entry);
+      });
+
+      expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([]);
+    });
+  }
 });

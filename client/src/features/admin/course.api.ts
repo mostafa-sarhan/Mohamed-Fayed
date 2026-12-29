@@ -29,6 +29,8 @@ export type LessonSummary = {
 export type ModuleSummary = {
   id: string;
   title: string;
+  /** The sentence shown under this module's name on the course page. */
+  description: string | null;
   position: number;
   lessons: LessonSummary[];
 };
@@ -99,10 +101,20 @@ export function postModule(title: string): Promise<CourseOverview> {
   return adminRequest<CourseOverview>("/course/modules", { method: "POST", body: { title } });
 }
 
-export function patchModule(moduleId: string, title: string): Promise<CourseOverview> {
+/**
+ * Edits a module: its name, the sentence under it, or both.
+ *
+ * `description` is sent only when it was given, so a caller that changes the
+ * name does not have to know what the sentence currently is — and cannot
+ * blank it by not knowing.
+ */
+export function patchModule(
+  moduleId: string,
+  change: { title?: string; description?: string | null },
+): Promise<CourseOverview> {
   return adminRequest<CourseOverview>(`/course/modules/${encodeURIComponent(moduleId)}`, {
     method: "PATCH",
-    body: { title },
+    body: change,
   });
 }
 

@@ -60,15 +60,32 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(fu
           type={visible ? "text" : "password"}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy || undefined}
-          className={`${INPUT_CLASSES} ${borderClass(invalid)} pe-[72px]`}
+          className={`${INPUT_CLASSES} ${borderClass(invalid)} pr-[72px]`}
         />
 
+        {/*
+         * Physical `right`, not logical `end`, and that is the whole point.
+         *
+         * A password field is `direction: ltr` whatever the page is set in
+         * (globals.css, and for good reason: a password laid out right to
+         * left comes apart). So the typed characters always start at the
+         * physical left and run right, and the only place the button can go
+         * is the physical right — in both languages.
+         *
+         * Logical properties gave two different answers to that one question.
+         * `pe-*` on the input resolves against the input's own direction, so
+         * it reserved space on the right; `end-*` on the button resolves
+         * against this wrapper, which inherits the page's, so in Arabic it
+         * put the button on the left — on top of the password, with 72px of
+         * empty room on the other side. Both sides are spelled physically
+         * here so they cannot disagree again.
+         */}
         <button
           type="button"
           onClick={() => setVisible((shown) => !shown)}
           aria-pressed={visible}
           aria-controls={id}
-          className="absolute end-1.5 top-1.5 h-10 rounded-[10px] border-0 bg-transparent px-3 text-[13px] font-semibold text-muted transition-[background-color,color] duration-200 hover:bg-chip hover:text-ink"
+          className="absolute right-1.5 top-1.5 h-10 rounded-[10px] border-0 bg-transparent px-3 text-[13px] font-semibold text-muted transition-[background-color,color] duration-200 hover:bg-chip hover:text-ink"
         >
           {visible ? t.common.hide : t.common.show}
         </button>

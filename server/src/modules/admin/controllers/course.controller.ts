@@ -14,7 +14,7 @@ import type {
   LessonIdParams,
   ModuleIdParams,
   RenameAttachmentInput,
-  RenameModuleInput,
+  UpdateModuleInput,
   ReorderInput,
   UpdateCourseInput,
   UpdateLessonInput,
@@ -32,9 +32,10 @@ import {
   lessonAcceptingFiles,
   removeFile,
   renameFile,
-  renameModule,
+  updateModule,
   reorder,
   setCoursePublished,
+  setCourseArabicTitle,
   updateLesson,
 } from "../services/course/index.js";
 
@@ -56,9 +57,24 @@ export const lesson: RequestHandler = async (req, res) => {
 
 /* -- the course ------------------------------------------------------------ */
 
+/**
+ * The course itself. Either field, or both — whichever the owner sent.
+ *
+ * Applied in order, so sending both is one request and one answer rather than
+ * two round trips the dashboard would have to sequence itself. The last call
+ * supplies the overview, so the answer always describes the course after
+ * every change in the request, not after the first of them.
+ */
 export const publish: RequestHandler = async (req, res) => {
-  const { isPublished } = req.body as UpdateCourseInput;
-  res.json(await setCoursePublished(isPublished, contextOf(req)));
+  const { isPublished, titleAr } = req.body as UpdateCourseInput;
+  const context = contextOf(req);
+
+  let overview = null;
+  if (isPublished !== undefined) overview = await setCoursePublished(isPublished, context);
+  if (titleAr !== undefined) overview = await setCourseArabicTitle(titleAr, context);
+
+  // The schema refuses a body with neither, so this cannot be null.
+  res.json(overview);
 };
 
 /* -- modules --------------------------------------------------------------- */
@@ -70,8 +86,8 @@ export const addModule: RequestHandler = async (req, res) => {
 
 export const editModule: RequestHandler = async (req, res) => {
   const { moduleId } = req.params as unknown as ModuleIdParams;
-  const input = req.body as RenameModuleInput;
-  res.json(await renameModule(moduleId, input, contextOf(req)));
+  const input = req.body as UpdateModuleInput;
+  res.json(await updateModule(moduleId, input, contextOf(req)));
 };
 
 export const dropModule: RequestHandler = async (req, res) => {

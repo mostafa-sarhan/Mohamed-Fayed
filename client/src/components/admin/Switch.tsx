@@ -48,8 +48,10 @@ export function Switch({
       >
         <span
           aria-hidden="true"
-          className={`absolute left-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.2)] transition-transform duration-[250ms] ${
-            checked ? "translate-x-4" : ""
+          // `inset-inline-start` and an RTL-aware nudge, so the knob slides
+          // towards the end of the track whichever way the page runs.
+          className={`absolute start-[3px] top-[3px] h-[18px] w-[18px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.2)] transition-transform duration-[250ms] ${
+            checked ? "translate-x-4 rtl:-translate-x-4" : ""
           }`}
         />
       </button>
@@ -57,7 +59,7 @@ export function Switch({
       {/* Over the switch rather than beside it, so a row does not jump wider
           the moment something is being saved. */}
       {saving ? (
-        <span className="pointer-events-none absolute -right-5 grid place-items-center">
+        <span className="pointer-events-none absolute -end-5 grid place-items-center">
           <Spinner className="h-3.5 w-3.5" />
         </span>
       ) : null}

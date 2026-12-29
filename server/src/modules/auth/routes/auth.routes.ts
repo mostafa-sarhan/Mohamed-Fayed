@@ -59,3 +59,4 @@ authSessionRoutes.post(
 authSessionRoutes.post("/logout", authController.logout);
 
 authSessionRoutes.get("/me", requireAuth, authController.me);
+

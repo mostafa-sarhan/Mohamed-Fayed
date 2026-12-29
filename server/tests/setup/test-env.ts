@@ -52,3 +52,19 @@ process.env.STORAGE_DIR = join(tmpdir(), `course-platform-test-storage-${String(
  * particular key does.
  */
 process.env.VIDEO_ENC_KEY ??= randomBytes(32).toString("base64");
+
+/*
+ * Card payment, switched on for the run with values of the suite's own.
+ *
+ * Invented here, never read from .env. The real file holds a genuine XPay
+ * **test** key and the real webhook secret for the owner's endpoint, and a
+ * test suite that signed its fixtures with those would be putting a live
+ * secret into everything it wrote — and would pass or fail depending on whose
+ * laptop it ran on. These are the right shape (`sk_test_`, `whsec_`) so the
+ * environment's own checks are exercised, and they are good for nothing else.
+ *
+ * `??=` so a test that needs card payment *off* can set them aside first.
+ */
+process.env.XPAY_SECRET_KEY ??= `sk_test_${randomBytes(16).toString("hex")}`;
+process.env.XPAY_WEBHOOK_SECRET ??= `whsec_${randomBytes(16).toString("hex")}`;
+process.env.PUBLIC_SITE_URL ??= "http://localhost:5173";

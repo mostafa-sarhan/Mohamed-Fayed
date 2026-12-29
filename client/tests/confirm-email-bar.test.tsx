@@ -28,6 +28,7 @@ const UNVERIFIED: User = {
   avatarUrl: null,
   role: "STUDENT",
   emailVerified: false,
+  isEnrolled: false,
 };
 
 const VERIFIED = { ...UNVERIFIED, emailVerified: true };
@@ -66,7 +67,7 @@ function renderBar() {
   );
 }
 
-const BAR_TEXT = /Confirm your email to enrol/;
+const BAR_TEXT = /Confirm your email\. We sent/;
 
 beforeEach(() => {
   calls = [];
@@ -89,6 +90,23 @@ describe("who sees the confirm-email bar", () => {
     // typo in it.
     expect(screen.getByText("nadia@example.com")).toBeInTheDocument();
     expect(screen.getByRole("status")).toBeInTheDocument();
+  });
+
+  /**
+   * The spam sentence is here too, not only in the box raised once at
+   * sign-up.
+   *
+   * This strip is on every page for as long as the address is unconfirmed,
+   * so it is what somebody coming back a day later actually reads — by which
+   * time the box has been closed and will not be shown again.
+   */
+  it("says where to look when the message is not in the inbox", async () => {
+    session = UNVERIFIED;
+    mockApi();
+    renderBar();
+
+    await screen.findByText(BAR_TEXT);
+    expect(screen.getByRole("status")).toHaveTextContent("Not in your inbox? Look in Spam.");
   });
 
   it("shows nothing to a signed-out visitor", async () => {

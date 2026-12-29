@@ -1,16 +1,36 @@
 /** Signing in, signing up, and the three pages reached from a link in an inbox. */
 export const auth = {
   /** The quiet way off the auth pages, back to the public site. */
-  backToSite: "Back to site",
   backToSignIn: "Back to sign in",
 
   /** Between the Google button and the email form. */
-  or: "or",
+  or: "or with email",
   continueWithGoogle: "Continue with Google",
+
+  /**
+   * The film beside the form on a wide screen. Alt text rather than a
+   * caption: the words are drawn over it, and a screen reader is given the
+   * same sentence once, not twice.
+   */
+  panel: {
+    heading: "From your first idea to your first client.",
+    lead: "The course on making commercials with AI.",
+    alt: "A perfume bottle lit on a table at sunset.",
+  },
+
+  /**
+   * The three steps across the top of sign-up and confirm. The payment step
+   * is in the approved design and is where the next stage lands.
+   */
+  steps: {
+    label: "Where you are",
+    account: "Account",
+    payment: "Payment",
+    course: "Course",
+  },
 
   fields: {
     name: "Full name",
-    namePlaceholder: "Your name",
     email: "Email",
     emailPlaceholder: "you@example.com",
     password: "Password",
@@ -29,16 +49,14 @@ export const auth = {
     emailRequired: "Enter your email address.",
     emailInvalid: "Enter a valid email address.",
     passwordRequired: "Enter your password.",
-    nameTooShort: "Use at least 2 characters.",
-    nameTooLong: "Use at most 80 characters.",
     passwordTooShort: "Use at least 8 characters.",
     passwordTooLong: "Use at most 128 characters.",
   },
 
   signIn: {
     title: "Sign in",
-    heading: "Welcome back",
-    subheading: "Sign in to continue your course.",
+    heading: "Welcome back.",
+    subheading: "Sign in and carry on where you stopped.",
     submit: "Sign in",
     pending: "Signing in…",
     noAccount: "New here?",
@@ -47,8 +65,8 @@ export const auth = {
 
   signUp: {
     title: "Create account",
-    heading: "Create your account",
-    subheading: "One account for the course, on up to two devices.",
+    heading: "Create your account.",
+    subheading: "One minute, then straight to payment.",
     submit: "Create account",
     pending: "Creating account…",
     signInInstead: "Sign in instead",
@@ -93,6 +111,34 @@ export const auth = {
     expiredAction: "Send a new link",
   },
 
+  /**
+   * The waiting room: the account exists and the email is on its way.
+   *
+   * Its own page, because somebody leaves it to open their inbox and this tab
+   * has to be here when the other one confirms.
+   */
+  confirm: {
+    title: "Check your email",
+    heading: "Check your email.",
+    /** The address is rendered on its own, isolated from the text around it. */
+    sentTo: "We sent a confirmation to",
+    /** The preview of the message itself, as in the design. */
+    mail: {
+      from: "Mohamed Fayed",
+      when: "now",
+      subject: "Confirm your email to continue",
+      body: "One tap and you are back at payment.",
+      action: "Confirm email",
+    },
+    checking: "Waiting for you to confirm…",
+    resend: "Nothing arrived? Send it again.",
+    resendIn: (seconds: string) => `Nothing arrived? Send it again in ${seconds}s.`,
+    resent: "Sent. Check your inbox, and your spam folder.",
+    resendFailed: "That didn’t send. Try again in a moment.",
+    wrongEmail: "Wrong email?",
+    confirmed: "Confirmed — taking you on.",
+  },
+
   verify: {
     title: "Confirm your email",
     working: "Confirming your email…",
@@ -108,11 +154,35 @@ export const auth = {
 
   /** The strip under the bar for an address that is not confirmed yet. */
   confirmBar: {
-    lead: "Confirm your email to enrol. We sent a link to",
+    lead: "Confirm your email. We sent a link to",
     tail: ".",
+    /** Said here too, because this strip is on every page and the box is not. */
+    spam: "Not in your inbox? Look in Spam.",
     resend: "Resend link",
     sent: "Sent ✓",
     tryLater: "Try again later",
     failed: "Didn’t send",
+  },
+
+  /**
+   * The box raised once for each confirmation email, before anybody has had
+   * time to go looking in the wrong place.
+   *
+   * It asks for the one action that fixes this for good: marking the message
+   * as wanted, so the next one — a password reset, a receipt — is not filed
+   * away too.
+   */
+  spamNotice: {
+    title: "We’ve sent your confirmation email",
+    /** The address is rendered on its own, isolated from the text around it. */
+    sentTo: "Sent to",
+    body:
+      "Open the email and tap the link. If it is not in your inbox, open Spam and " +
+      "press “Not spam” so our messages reach you from now on.",
+    understood: "Got it",
+    resend: "Send it again",
+    sent: "Sent ✓",
+    failed: "That did not send. Try again in a moment.",
+    wrong: "Wrong email?",
   },
 };

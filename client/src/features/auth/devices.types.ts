@@ -4,6 +4,12 @@ export type DeviceSummary = {
   id: string;
   label: string;
   lastSeenAt: string;
+  /**
+   * The server's guess that this one is this browser, left behind: same
+   * label, untouched for a day. Optional, because the signed-in device list
+   * does not ask the question — there is nothing to choose between there.
+   */
+  suggested?: boolean;
 };
 
 export type DeviceEntry = DeviceSummary & {

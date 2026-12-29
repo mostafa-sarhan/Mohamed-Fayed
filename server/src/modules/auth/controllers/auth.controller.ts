@@ -11,6 +11,7 @@ import {
 import { identifyDevice, rememberDevice } from "../../../lib/auth/device.js";
 import { DeviceLimitError } from "../../../lib/auth/devices.js";
 import { signDeviceChallenge } from "../../../lib/auth/tokens.js";
+import { mailLangFrom } from "../../../lib/mail/mail-language.js";
 import { getAuth } from "../../../types/request-auth.js";
 import type { GoogleInput, LoginInput, RegisterInput } from "../schemas/auth.schema.js";
 import * as authService from "../services/auth/index.js";
@@ -78,7 +79,7 @@ export const register: RequestHandler = async (req, res) => {
   await signIn(
     req,
     res,
-    (context) => authService.register(req.body as RegisterInput, context),
+    (context) => authService.register(req.body as RegisterInput, context, mailLangFrom(req)),
     201,
   );
 };
@@ -93,8 +94,12 @@ export const login: RequestHandler = async (req, res) => {
  * client has one success path, not two.
  */
 export const google: RequestHandler = async (req, res) => {
+  // The language the visitor is reading, for the one message this route may
+  // send: the notice that a password has been removed. Read here rather than
+  // in the service, like every other message on this route.
+  const lang = mailLangFrom(req);
   await signIn(req, res, (context) =>
-    authService.signInWithGoogle(req.body as GoogleInput, context),
+    authService.signInWithGoogle(req.body as GoogleInput, context, lang),
   );
 };
 

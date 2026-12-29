@@ -4,17 +4,22 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../src/app.js";
 import { prisma } from "../src/config/prisma.js";
 import { setGoogleVerifier } from "../src/lib/auth/google.js";
+import { MAIL_LANG_HEADER } from "../src/lib/mail/mail-language.js";
 import { RATE_LIMITS, resetRateLimits } from "../src/middlewares/rate-limit.js";
 import {
+  clearFakeMailer,
   cookieValue,
   createUser,
   errorOf,
   fakeGoogleVerifier,
   resetDatabase,
   setRegistrationOpen,
+  settleEmail,
+  useFakeMailer,
   userOf,
   VALID_PASSWORD,
 } from "./setup/helpers.js";
+import { wordsFor } from "../src/lib/mail/mail-words.js";
 
 const CREDENTIAL = "a-google-id-token";
 
@@ -32,7 +37,11 @@ beforeEach(async () => {
   await resetRateLimits();
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // The messages this route may send go out after the answer; a test that
+  // ends without waiting leaves one landing in the next test's mailbox.
+  await settleEmail();
+  clearFakeMailer();
   // Back to the real verifier, so a test that forgets to set one fails loudly
   // rather than borrowing the last test's answer.
   setGoogleVerifier(null);
@@ -118,12 +127,29 @@ describe("POST /api/auth/google", () => {
     expect(await prisma.user.count()).toBe(1);
   });
 
-  it("links a verified password account and leaves the password working", async () => {
+  /**
+   * A confirmed address does not save the password either, and used not to
+   * be touched.
+   *
+   * Confirming proves the inbox at the moment it happened. A confirmation
+   * link is one email, in an inbox a squatter may have reached once — a
+   * forwarding rule, a shared device, a mailbox later taken back — and an
+   * address can change hands. Google saying *now* whose account this is
+   * outranks all of that, and the narrow rule left the expensive case open:
+   * a confirmed squatter keeping a working password over a paid course.
+   */
+  it("removes the password of a confirmed account too, and closes its sessions", async () => {
     const existing = await createUser({
       email: "both@example.com",
       emailVerified: true,
       password: VALID_PASSWORD,
     });
+
+    const before = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "both@example.com", password: VALID_PASSWORD });
+    expect(before.status).toBe(200);
+    const oldRefresh = cookieValue(before, "rt");
 
     const res = await googleSignIn({ sub: "google-6", email: "both@example.com" });
 
@@ -132,16 +158,114 @@ describe("POST /api/auth/google", () => {
 
     const after = await prisma.user.findUniqueOrThrow({ where: { id: existing.id } });
     expect(after.googleSub).toBe("google-6");
-    // The point of this test: linking must not take anything away.
-    expect(after.passwordHash).toBe(existing.passwordHash);
+    expect(after.passwordHash).toBeNull();
 
+    // The old password opens nothing.
     const byPassword = await request(app)
       .post("/api/auth/login")
       .send({ email: "both@example.com", password: VALID_PASSWORD });
-    expect(byPassword.status).toBe(200);
+    expect(byPassword.status).toBe(401);
 
-    const entry = await prisma.auditLog.findFirst({ where: { action: "auth.google_link" } });
-    expect(entry).not.toBeNull();
+    // And the session it had opened is closed, not merely marked: leaving it
+    // open would make the removal cosmetic, because whoever was signed in
+    // could set a new password from inside the account.
+    const reuse = await request(app)
+      .post("/api/auth/refresh")
+      .set("Cookie", `rt=${oldRefresh ?? ""}`);
+    expect(reuse.status).toBe(401);
+
+    expect(await prisma.auditLog.findFirst({ where: { action: "auth.google_link" } })).not.toBeNull();
+    expect(
+      await prisma.auditLog.findFirst({ where: { action: "auth.google_takeover" } }),
+    ).not.toBeNull();
+  });
+
+  /**
+   * He is told, because there is no other way to find out.
+   *
+   * Without the message the next sign-in from his phone simply fails, with
+   * nothing on the page explaining why. It also reaches the real owner of
+   * the address when the sign-in was not his — the one person who needs to
+   * know somebody else holds his Google account.
+   */
+  it("emails him that the password is gone and how to set a new one", async () => {
+    const mailer = useFakeMailer();
+    await createUser({
+      email: "told@example.com",
+      emailVerified: true,
+      password: VALID_PASSWORD,
+    });
+
+    setGoogleVerifier(fakeGoogleVerifier({ sub: "google-told", email: "told@example.com" }));
+    await request(app)
+      .post("/api/auth/google")
+      .set(MAIL_LANG_HEADER, "en")
+      .send({ credential: CREDENTIAL });
+    await settleEmail();
+
+    const sent = mailer.to("told@example.com");
+    expect(sent).toHaveLength(1);
+    const words = wordsFor("en").googleLinked;
+    expect(sent[0]?.subject).toContain(words.subject);
+    // The way back to having a password, named in the message.
+    expect(sent[0]?.text).toContain(words.smallprint);
+    // And no token in it: this address was decided to be his seconds ago,
+    // and a credential posted to it over a decision that fresh is one too
+    // many. Setting a password goes through the ordinary forgot-password.
+    expect(sent[0]?.text).not.toMatch(/token=/u);
+  });
+
+  /**
+   * The site's own header, not `Accept-Language`: the choice the visitor
+   * made here, rather than the opinion of a phone bought abroad.
+   */
+  it("sends it in the language the page was being read in", async () => {
+    const mailer = useFakeMailer();
+    await createUser({
+      email: "arabic@example.com",
+      emailVerified: true,
+      password: VALID_PASSWORD,
+    });
+
+    setGoogleVerifier(fakeGoogleVerifier({ sub: "google-ar", email: "arabic@example.com" }));
+    await request(app)
+      .post("/api/auth/google")
+      .set(MAIL_LANG_HEADER, "ar")
+      .send({ credential: CREDENTIAL });
+    await settleEmail();
+
+    expect(mailer.to("arabic@example.com")[0]?.subject).toContain(
+      wordsFor("ar").googleLinked.subject,
+    );
+  });
+
+  /** Nothing was taken, so there is nothing to tell anybody about. */
+  it("sends nothing when the account never had a password", async () => {
+    const mailer = useFakeMailer();
+    await createUser({ email: "nopass@example.com", emailVerified: true, password: null });
+
+    await googleSignIn({ sub: "google-nopass", email: "nopass@example.com" });
+    await settleEmail();
+
+    expect(mailer.to("nopass@example.com")).toHaveLength(0);
+    expect(await prisma.auditLog.count({ where: { action: "auth.google_takeover" } })).toBe(0);
+  });
+
+  /** Only the first link takes anything: a second sign-in is just a sign-in. */
+  it("does not send it again on later Google sign-ins", async () => {
+    const mailer = useFakeMailer();
+    await createUser({
+      email: "again@example.com",
+      emailVerified: true,
+      password: VALID_PASSWORD,
+    });
+
+    await googleSignIn({ sub: "google-again", email: "again@example.com" });
+    await settleEmail();
+    await googleSignIn({ sub: "google-again", email: "again@example.com" });
+    await settleEmail();
+
+    expect(mailer.to("again@example.com")).toHaveLength(1);
   });
 
   it("fills an empty avatar but never replaces one", async () => {
@@ -206,14 +330,23 @@ describe("POST /api/auth/google", () => {
     expect(entry).not.toBeNull();
   });
 
-  it("leaves a verified account's password alone", async () => {
-    const existing = await createUser({ email: "proven@example.com", emailVerified: true });
+  /** An account with no password has nothing to take: nothing happens. */
+  it("takes nothing from an account that never had a password", async () => {
+    const existing = await createUser({
+      email: "proven@example.com",
+      emailVerified: true,
+      password: null,
+    });
 
     await googleSignIn({ sub: "google-8", email: "proven@example.com" });
 
     const after = await prisma.user.findUniqueOrThrow({ where: { id: existing.id } });
-    expect(after.passwordHash).toBe(existing.passwordHash);
+    expect(after.passwordHash).toBeNull();
+    expect(existing.passwordHash).toBeNull();
     expect(await prisma.auditLog.count({ where: { action: "auth.google_takeover" } })).toBe(0);
+    expect(
+      await prisma.session.count({ where: { revokeReason: "google_takeover" } }),
+    ).toBe(0);
   });
 
   it("refuses an unverified Google address", async () => {

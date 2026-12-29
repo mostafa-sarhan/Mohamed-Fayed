@@ -58,6 +58,7 @@ describe("GET /api/auth/me", () => {
       avatarUrl: null,
       role: "STUDENT",
       emailVerified: false,
+      isEnrolled: false,
     });
   });
 

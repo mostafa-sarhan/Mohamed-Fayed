@@ -66,6 +66,19 @@ export const identifyAuthUser: RequestHandler = (req, _res, next) => {
 };
 
 /**
+ * The same, for a route that does not insist on a session.
+ *
+ * Mount it after `optionalAuth`. A signed-in caller is named and counted per
+ * account; a visitor leaves the subject unset, which is the signal the
+ * per-address limiter behind it watches for. The two limiters then divide the
+ * traffic between them rather than both counting the same request.
+ */
+export const identifyOptionalAuthUser: RequestHandler = (req, _res, next) => {
+  if (req.auth !== undefined) req.rateSubject = req.auth.userId;
+  next();
+};
+
+/**
  * Names the account behind an admin sign-in challenge, so the code-verify
  * limit counts per owner rather than per challenge.
  *

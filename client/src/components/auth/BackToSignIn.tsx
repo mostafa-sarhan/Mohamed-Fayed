@@ -12,7 +12,7 @@ export function BackToSignIn() {
     <p className="mt-7 text-center text-[14px] text-muted">
       <Link
         to={to("login")}
-        className="inline-flex items-center gap-1.5 font-medium text-muted transition-colors duration-200 hover:text-ink"
+        className="-my-3 inline-flex items-center py-3 gap-1.5 font-medium text-muted transition-colors duration-200 hover:text-ink"
       >
         <BackArrow />
         {t.auth.backToSignIn}

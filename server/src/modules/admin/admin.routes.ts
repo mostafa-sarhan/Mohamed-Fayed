@@ -5,6 +5,9 @@ import { adminAuthRoutes } from "./routes/auth.routes.js";
 import { adminSetupRoutes } from "./routes/setup.routes.js";
 import { adminCourseRoutes } from "./routes/course.routes.js";
 import { adminStudentRoutes } from "./routes/students.routes.js";
+import { adminCouponRoutes, adminPricingRoutes } from "./routes/pricing.routes.js";
+import { adminSiteRoutes } from "./routes/site.routes.js";
+import { adminOverviewRoutes, adminPaymentRoutes } from "./routes/overview.routes.js";
 
 /**
  * Everything under /api/admin.
@@ -34,6 +37,11 @@ adminRoutes.use((_req, res, next) => {
 
 adminRoutes.use("/setup", adminSetupRoutes);
 adminRoutes.use("/auth", adminAuthRoutes);
+adminRoutes.use("/overview", requireAdmin, adminOverviewRoutes);
+adminRoutes.use("/payments", requireAdmin, adminPaymentRoutes);
 adminRoutes.use("/account", requireAdmin, adminAccountRoutes);
 adminRoutes.use("/students", requireAdmin, adminStudentRoutes);
 adminRoutes.use("/course", requireAdmin, adminCourseRoutes);
+adminRoutes.use("/pricing", requireAdmin, adminPricingRoutes);
+adminRoutes.use("/coupons", requireAdmin, adminCouponRoutes);
+adminRoutes.use("/site", requireAdmin, adminSiteRoutes);

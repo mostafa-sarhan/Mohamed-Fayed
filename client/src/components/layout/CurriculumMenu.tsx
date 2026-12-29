@@ -2,21 +2,21 @@ import { forwardRef } from "react";
 import { Link } from "react-router-dom";
 import { useI18n } from "../../i18n/useI18n";
 import { formatNumber } from "../../lib/relative-time";
+import { moduleHash } from "../../features/course/numbering";
 import { useLinks } from "../../routes/use-links";
 import { curriculumModules } from "./curriculum-menu";
 
 /**
  * The panel under "Curriculum": the eight modules, two columns, numbered.
  *
- * Every module points at the same place for now — the curriculum section of
- * the home page, which the next stage fills in. They are links rather than
- * headings because that is what they will be, and a menu that changes from
- * text to links later is a menu people have already learned not to click.
+ * Every module points at itself on the content page, which is the full version
+ * of this menu: the lessons under each, their lengths, and a way to watch the
+ * free ones. A menu of eight summaries exists to get somebody there.
  */
 export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
   function CurriculumMenu({ id }, ref) {
     const { t, lang, locale } = useI18n();
-    const { section } = useLinks();
+    const { to } = useLinks();
     const modules = curriculumModules(lang);
 
     return (
@@ -29,7 +29,7 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
           {modules.map((module, index) => (
             <Link
               key={module.title}
-              to={section("course")}
+              to={to("content", undefined, moduleHash(index))}
               className="flex gap-3.5 rounded-xl p-3 transition-colors duration-200 hover:bg-chip"
             >
               <span
@@ -39,7 +39,9 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
                 {formatNumber(index + 1, locale)}
               </span>
               <span>
-                <b className="block text-[15px] font-semibold">{module.title}</b>
+                <b dir="auto" className="block text-start text-[15px] font-semibold">
+                  {module.title}
+                </b>
                 <small className="mt-0.5 block text-[13px] leading-[1.5] text-muted">
                   {module.summary}
                 </small>
@@ -50,7 +52,7 @@ export const CurriculumMenu = forwardRef<HTMLDivElement, { id: string }>(
 
         <div className="mt-3 flex justify-between gap-4 border-t border-line px-3 pb-1 pt-3.5 text-[14px] text-muted">
           <span>{t.nav.curriculum.summary(formatNumber(modules.length, locale))}</span>
-          <Link to={section("course")} className="font-semibold text-green-text">
+          <Link to={to("content")} className="font-semibold text-green-text">
             {t.nav.curriculum.seeAll}
           </Link>
         </div>

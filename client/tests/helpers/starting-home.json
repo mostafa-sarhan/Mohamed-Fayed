@@ -1,0 +1,340 @@
+{
+  "heroKicker": {
+    "en": "Recorded course in AI visuals and AI video",
+    "ar": "كورس مسجل في الصور والفيديو بالذكاء الاصطناعي"
+  },
+  "heroTitle": {
+    "en": "From zero to\ncreating professional\ncommercials with AI.",
+    "ar": "تعلم صناعة الإعلانات\nالاحترافية بالذكاء\nالاصطناعي من الصفر."
+  },
+  "heroSubtitle": {
+    "en": "An all-in-one program that takes you from zero experience to creating professional images and videos with AI. Learn the tools, develop creative concepts, build your portfolio and online presence, create content, and learn how to find and work with clients — all with a private creative community.",
+    "ar": "مش مجرد كورس أدوات. هتتعلم إزاي تحول أفكارك لصور وفيديوهات إعلانية، وتبني بورتفوليو وموقع لشغلك، وتصنع محتوى وتوصل للعملاء. رحلة متكاملة من أول خطوة، مع مجتمع خاص تتعلم وتتطور معاه."
+  },
+  "heroCtaLabel": {
+    "en": "Join the course",
+    "ar": "انضم للكورس"
+  },
+  "mentorName": {
+    "en": "Mohamed\nFayed",
+    "ar": "محمد\nفايد"
+  },
+  "mentorRole": {
+    "en": "",
+    "ar": ""
+  },
+  "mentorBio": {
+    "en": "I’m a creative director and AI visual producer specializing in commercial images, product campaigns and video production. I created this program to share the practical workflows behind my client projects and help you develop both the creative skills and business knowledge needed to start working with brands. We’ll explore real commercial projects created for actual clients.",
+    "ar": "أنا محمد فايد، مخرج إبداعي متخصص في إنتاج الصور والفيديوهات الإعلانية بالذكاء الاصطناعي. عملت البرنامج ده عشان أشارك معاك طريقة شغلي في المشاريع الحقيقية، وأساعدك تبني مهاراتك وتتعلم إزاي تقدم خدمات احترافية للبراندات. هنشتغل على مشاريع مبنية على شغل حقيقي لعملاء حقيقيين."
+  },
+  "footerDescription": {
+    "en": "Learn to make commercials with AI, from your first idea to your first paying client.",
+    "ar": "اتعلم صناعة الإعلانات بالذكاء الاصطناعي، من أول فكرة لحد أول عميل."
+  },
+  "galleryLead": {
+    "en": "Every lesson ends in something real: a product shot, a campaign visual or a finished commercial you can offer to a client.",
+    "ar": "هتتعلم بالتطبيق على شغل حقيقي، من صور المنتجات والحملات لحد إعلان متكامل تقدر تقدمه لعميل."
+  },
+  "audiences": [
+    {
+      "heading": {
+        "en": "Beginners",
+        "ar": "المبتدئين"
+      },
+      "body": {
+        "en": "Never used AI tools before? Start with the fundamentals and build your skills step by step, from your first image to a complete commercial.",
+        "ar": "لو عمرك ما استخدمت أدوات الذكاء الاصطناعي، هنبدأ معاك من الأساسيات ونطور مهاراتك خطوة بخطوة، من أول صورة لحد تنفيذ إعلان كامل."
+      }
+    },
+    {
+      "heading": {
+        "en": "Designers",
+        "ar": "المصممين"
+      },
+      "body": {
+        "en": "You already have a creative eye. Learn to bring your ideas to life with AI images and videos, expand your services, and create commercial work for clients.",
+        "ar": "لو عندك خبرة في التصميم وعين إبداعية، هتتعلم توظف الذكاء الاصطناعي في شغلك وتوسع خدماتك وتنتج صور وفيديوهات إعلانية احترافية للعملاء."
+      }
+    }
+  ],
+  "numbers": [
+    {
+      "value": 150,
+      "suffix": "+",
+      "label": {
+        "en": "Brands worked with worldwide",
+        "ar": "براند اشتغلت معاهم حول العالم"
+      }
+    },
+    {
+      "value": 320,
+      "suffix": "+",
+      "label": {
+        "en": "Projects delivered",
+        "ar": "مشروع تم تنفيذه"
+      }
+    }
+  ],
+  "trailerSrc": null,
+  "trailerAssetId": null,
+  "trailerPosterSrc": null,
+  "trailerPosterAssetId": null,
+  "mentorPhotoSrc": null,
+  "films": [
+    {
+      "id": "work-1",
+      "builtIn": "work-1",
+      "assetId": null,
+      "caption": {
+        "en": "Perfume ad",
+        "ar": "إعلان عطر"
+      },
+      "isVisible": true,
+      "isInScene": true,
+      "src": "/home/work-1.mp4",
+      "posterSrc": "/home/work-1.jpg"
+    },
+    {
+      "id": "work-2",
+      "builtIn": "work-2",
+      "assetId": null,
+      "caption": {
+        "en": "Watch ad",
+        "ar": "إعلان ساعة"
+      },
+      "isVisible": true,
+      "isInScene": true,
+      "src": "/home/work-2.mp4",
+      "posterSrc": "/home/work-2.jpg"
+    },
+    {
+      "id": "work-3",
+      "builtIn": "work-3",
+      "assetId": null,
+      "caption": {
+        "en": "Jewellery ad",
+        "ar": "إعلان مجوهرات"
+      },
+      "isVisible": true,
+      "isInScene": false,
+      "src": "/home/work-3.mp4",
+      "posterSrc": "/home/work-3.jpg"
+    },
+    {
+      "id": "work-4",
+      "builtIn": "work-4",
+      "assetId": null,
+      "caption": {
+        "en": "Perfume ad",
+        "ar": "إعلان عطر"
+      },
+      "isVisible": true,
+      "isInScene": false,
+      "src": "/home/work-4.mp4",
+      "posterSrc": "/home/work-4.jpg"
+    },
+    {
+      "id": "work-5",
+      "builtIn": "work-5",
+      "assetId": null,
+      "caption": {
+        "en": "Eyewear ad",
+        "ar": "إعلان نضارة"
+      },
+      "isVisible": true,
+      "isInScene": false,
+      "src": "/home/work-5.mp4",
+      "posterSrc": "/home/work-5.jpg"
+    },
+    {
+      "id": "work-6",
+      "builtIn": "work-6",
+      "assetId": null,
+      "caption": {
+        "en": "Perfume ad",
+        "ar": "إعلان عطر"
+      },
+      "isVisible": true,
+      "isInScene": true,
+      "src": "/home/work-6.mp4",
+      "posterSrc": "/home/work-6.jpg"
+    },
+    {
+      "id": "work-7",
+      "builtIn": "work-7",
+      "assetId": null,
+      "caption": {
+        "en": "Watch ad",
+        "ar": "إعلان ساعة"
+      },
+      "isVisible": true,
+      "isInScene": false,
+      "src": "/home/work-7.mp4",
+      "posterSrc": "/home/work-7.jpg"
+    }
+  ],
+  "logos": [
+    {
+      "id": "logo-1",
+      "builtIn": "logo-1",
+      "assetId": null,
+      "name": {
+        "en": "General Entertainment Authority",
+        "ar": "General Entertainment Authority"
+      },
+      "isVisible": true,
+      "src": "/home/logo-1.png"
+    },
+    {
+      "id": "logo-2",
+      "builtIn": "logo-2",
+      "assetId": null,
+      "name": {
+        "en": "Assaf",
+        "ar": "Assaf"
+      },
+      "isVisible": true,
+      "src": "/home/logo-2.png"
+    },
+    {
+      "id": "logo-3",
+      "builtIn": "logo-3",
+      "assetId": null,
+      "name": {
+        "en": "AMD Perfumes",
+        "ar": "AMD Perfumes"
+      },
+      "isVisible": true,
+      "src": "/home/logo-3.png"
+    },
+    {
+      "id": "logo-4",
+      "builtIn": "logo-4",
+      "assetId": null,
+      "name": {
+        "en": "Alsultan Coffee",
+        "ar": "Alsultan Coffee"
+      },
+      "isVisible": true,
+      "src": "/home/logo-4.png"
+    },
+    {
+      "id": "logo-5",
+      "builtIn": "logo-5",
+      "assetId": null,
+      "name": {
+        "en": "Dar Al-Ritaj",
+        "ar": "Dar Al-Ritaj"
+      },
+      "isVisible": true,
+      "src": "/home/logo-5.png"
+    },
+    {
+      "id": "logo-6",
+      "builtIn": "logo-6",
+      "assetId": null,
+      "name": {
+        "en": "Inhale",
+        "ar": "Inhale"
+      },
+      "isVisible": true,
+      "src": "/home/logo-6.png"
+    },
+    {
+      "id": "logo-7",
+      "builtIn": "logo-7",
+      "assetId": null,
+      "name": {
+        "en": "Dr. Elnazer",
+        "ar": "Dr. Elnazer"
+      },
+      "isVisible": true,
+      "src": "/home/logo-7.png"
+    },
+    {
+      "id": "logo-8",
+      "builtIn": "logo-8",
+      "assetId": null,
+      "name": {
+        "en": "Izel",
+        "ar": "Izel"
+      },
+      "isVisible": true,
+      "src": "/home/logo-8.png"
+    }
+  ],
+  "questions": [
+    {
+      "id": "question-1",
+      "question": {
+        "en": "Do I need any previous experience?",
+        "ar": "هل محتاج خبرة سابقة؟"
+      },
+      "answer": {
+        "en": "No. The program starts from zero, with no previous AI or production experience required.",
+        "ar": "لأ، هنبدأ معاك من الصفر ومش محتاج خبرة في الذكاء الاصطناعي أو الإنتاج."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "question-2",
+      "question": {
+        "en": "Are the sessions live?",
+        "ar": "هل المحاضرات لايف؟"
+      },
+      "answer": {
+        "en": "No. All lessons are recorded, so you can learn at your own pace.",
+        "ar": "كل الدروس مسجلة وتقدر تتعلم في الوقت اللي يناسبك."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "question-3",
+      "question": {
+        "en": "Which tools does the program use?",
+        "ar": "هنستخدم أدوات إيه؟"
+      },
+      "answer": {
+        "en": "You will learn how to choose between Claude and ChatGPT, and between Magnific and Higgsfield, depending on your needs. The tools and subscription options are introduced in the AI Tools chapter.",
+        "ar": "هتتعلم تختار بين Claude وChatGPT، وبين Magnific وHiggsfield حسب احتياجاتك. هنشرح الأدوات والاشتراكات في شابتر AI Tools."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "question-4",
+      "question": {
+        "en": "How long do I keep access?",
+        "ar": "هفضل محتفظ بالبرنامج لمدة قد إيه؟"
+      },
+      "answer": {
+        "en": "You get lifetime access to the program.",
+        "ar": "هيكون عندك وصول للبرنامج مدى الحياة."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "question-5",
+      "question": {
+        "en": "Is there a community?",
+        "ar": "هل فيه مجتمع خاص؟"
+      },
+      "answer": {
+        "en": "Yes. You get access to a private creative community and lifetime feedback on WhatsApp.",
+        "ar": "أيوه، هتنضم لمجتمع إبداعي خاص، ومعاك فيدباك مدى الحياة على واتساب."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "question-6",
+      "question": {
+        "en": "How do I pay?",
+        "ar": "إزاي أدفع؟"
+      },
+      "answer": {
+        "en": "You can pay through the course platform or via InstaPay by contacting us on WhatsApp.",
+        "ar": "تقدر تدفع من خلال منصة البرنامج أو بإنستاباي عن طريق التواصل معانا على واتساب."
+      },
+      "isVisible": true
+    }
+  ]
+}

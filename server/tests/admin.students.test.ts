@@ -51,7 +51,7 @@ beforeEach(async () => {
 /** A student, with whatever state the test needs. */
 async function student(
   overrides: {
-    name?: string;
+    name?: string | null;
     email?: string;
     status?: UserStatus;
     enrolled?: boolean;
@@ -60,7 +60,7 @@ async function student(
   } = {},
 ) {
   const user = await createUser({
-    name: overrides.name ?? "Test Student",
+    name: overrides.name === undefined ? "Test Student" : overrides.name,
     ...(overrides.email === undefined ? {} : { email: overrides.email }),
     ...(overrides.status === undefined ? {} : { status: overrides.status }),
   });
@@ -1486,5 +1486,77 @@ describe("an enrolment that came back", () => {
       (res.body as { enrolment: { grantedAt: string } }).enrolment.grantedAt,
     );
     expect(Date.now() - granted.getTime()).toBeLessThan(DAY);
+  });
+});
+
+/* -- students who never gave a name ---------------------------------------- */
+
+/**
+ * Which, from now on, is nearly all of them.
+ *
+ * Signing up takes an email and a password, so `User.name` is null for every
+ * account that did not arrive through Google. The dashboard is the one place
+ * a student is printed, and a blank where the name goes is worse than useless
+ * — a row the owner cannot read, search for or match to a payment. Everywhere
+ * falls back to the address, which is what they would have searched for in
+ * any case.
+ */
+describe("a student with no name", () => {
+  it("is listed by their email rather than by a blank", async () => {
+    await student({ name: null, email: "nameless@example.com" });
+
+    const res = await list();
+    const row = (res.body as { students: { name: string; email: string }[] }).students[0]!;
+
+    expect(row.email).toBe("nameless@example.com");
+    expect(row.name).toBe("nameless@example.com");
+  });
+
+  it("has a page of their own that reads the same way", async () => {
+    const user = await student({ name: null, email: "page@example.com" });
+
+    const res = await request(app)
+      .get(`/api/admin/students/${user.id}`)
+      .set("Cookie", cookies);
+
+    expect(res.status).toBe(200);
+    expect((res.body as { name: string }).name).toBe("page@example.com");
+  });
+
+  it("is found by searching for their email", async () => {
+    await student({ name: null, email: "findme@example.com" });
+    await student({ name: "Someone Else", email: "other@example.com" });
+
+    const res = await list("?q=findme");
+    const rows = (res.body as { students: { email: string }[] }).students;
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.email).toBe("findme@example.com");
+  });
+
+  /** A search that matches nobody's name still matches the addresses. */
+  it("does not break a search that no name can match", async () => {
+    await student({ name: null, email: "a@example.com" });
+    await student({ name: null, email: "b@example.com" });
+
+    const res = await list("?q=example.com");
+    expect(res.status).toBe(200);
+    expect((res.body as { students: unknown[] }).students).toHaveLength(2);
+  });
+
+  it("appears in the CSV with their email in the name column", async () => {
+    await student({ name: null, email: "csv@example.com" });
+
+    const res = await request(app)
+      .get("/api/admin/students/export")
+      .set("Cookie", cookies);
+
+    expect(res.status).toBe(200);
+    const line = res.text.split("\r\n").find((row) => row.includes("csv@example.com"))!;
+    expect(line).toBeDefined();
+    // The address twice: once as the name, once as the address. Not an empty
+    // leading cell, which is what the column used to hold.
+    expect(line.startsWith(",")).toBe(false);
+    expect(line.split(",")[0]).toContain("csv@example.com");
   });
 });

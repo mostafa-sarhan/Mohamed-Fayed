@@ -14,11 +14,23 @@ import { retryAtFrom } from "./devices.api";
  * outages and 500s read the same here as everywhere else.
  */
 
-/** "You can change devices again on 28 December 2026. Message us on WhatsApp…" */
+/** "You can change devices again on 28 December 2026." */
 export function cooldownMessage(retryAt: Date | null, t: Dictionary, locale: string): string {
   const d = t.errors.devices;
-  const when = retryAt ? d.cooldownOn(longDate(retryAt, locale)) : d.cooldownSoon;
-  return `${when} ${d.whatsappHelp}`;
+  return retryAt ? d.cooldownOn(longDate(retryAt, locale)) : d.cooldownSoon;
+}
+
+/**
+ * True when this is the refusal that has a way out worth offering.
+ *
+ * Someone who has run out of device changes cannot fix it himself and cannot
+ * wait, because the thing he cannot reach is a course he paid for. A sentence
+ * saying "message us on WhatsApp" with nothing to press is a dead end; the
+ * banner puts the real link beside it instead, so the caller has to know
+ * which refusal this is.
+ */
+export function isDeviceCooldown(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "DEVICE_COOLDOWN";
 }
 
 /** True when the challenge is spent and the only way on is to sign in again. */

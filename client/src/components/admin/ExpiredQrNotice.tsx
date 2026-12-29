@@ -37,11 +37,8 @@ export function ExpiredQrNotice({ children }: { children: string }) {
   );
 }
 
-/**
- * Said the same way in both places that can replace a secret: setup, and
- * moving to a new phone. One sentence of cause, one of what to do.
+/*
+ * The sentence itself is in both dictionaries, under
+ * `admin.door.setup.authenticator.expiredQr`. It is said the same way in both
+ * places that can replace a secret: setup, and moving to a new phone.
  */
-export const EXPIRED_QR_MESSAGE =
-  "This QR code expired, so here is a new one. Delete the old entry in your " +
-  "authenticator app before you scan it — codes from the old entry will keep " +
-  "being refused.";

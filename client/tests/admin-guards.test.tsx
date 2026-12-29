@@ -7,6 +7,7 @@ import { ThemeProvider } from "../src/features/theme/ThemeProvider";
 import { AdminApp } from "../src/pages/admin/AdminApp";
 import { resetRefreshState } from "../src/lib/api";
 import { router } from "../src/router";
+import { isOverview, QUIET_OVERVIEW } from "./helpers/overview";
 
 const urlOf = (input: RequestInfo | URL): string =>
   typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -36,7 +37,12 @@ const DEVICES = {
 
 /** The signed-in owner: the account, and the one device reading it. */
 const signedIn = (url: string): Response =>
-  url.endsWith("/account/sessions") ? json(200, DEVICES) : json(200, OWNER);
+  url.endsWith("/account/sessions")
+    ? json(200, DEVICES)
+    : // `/admin` is the Overview page now, and it asks as soon as it appears.
+      isOverview(url)
+      ? json(200, QUIET_OVERVIEW)
+      : json(200, OWNER);
 
 function serve(handler: (url: string) => Response | Promise<Response>) {
   const paths: string[] = [];
@@ -126,9 +132,8 @@ describe("the dashboard guard", () => {
     serve((url) => {
       if (url.endsWith("/auth/refresh")) return json(200, { ok: true });
       served += 1;
-      return served === 1
-        ? json(404, { error: { code: "NOT_FOUND", message: "No route." } })
-        : json(200, OWNER);
+      if (served === 1) return json(404, { error: { code: "NOT_FOUND", message: "No route." } });
+      return isOverview(url) ? json(200, QUIET_OVERVIEW) : json(200, OWNER);
     });
 
     renderAdmin("/admin");

@@ -1,4 +1,4 @@
-import { UserStatus, type User } from "@prisma/client";
+import { UserStatus } from "@prisma/client";
 import { prisma } from "../../../config/prisma.js";
 import { writeAuditLog, type RequestOrigin } from "../../../lib/audit.js";
 import type { Device } from "../../../lib/auth/device.js";
@@ -8,8 +8,9 @@ import {
   DEVICE_LIMIT,
   deviceCooldownError,
   DeviceLimitError,
+  offerOrder,
   recordDeviceAttempt,
-  toDeviceSummary,
+  removalsInWindow,
 } from "../../../lib/auth/devices.js";
 import { verifyDeviceChallenge } from "../../../lib/auth/tokens.js";
 import { AppError } from "../../../utils/app-error.js";
@@ -48,10 +49,39 @@ export async function listDevices(userId: string, currentSessionId: string): Pro
   }));
 }
 
-/** Throws when the account is still inside its seven-day cooldown. */
-function assertOutOfCooldown(user: User): void {
-  const retryAt = cooldownEndsAt(user.lastDeviceRemovalAt);
+/**
+ * Throws when this week's three removals are already spent.
+ *
+ * Reads the removal rows rather than a field on the user, because the
+ * allowance is a rolling count and a single timestamp cannot hold one. Takes
+ * the client so it can be run against a transaction — which, for
+ * `removeDevice`, is the only reading of it that means anything: asked
+ * outside the lock it is a guess two requests can both pass.
+ */
+async function assertAllowanceLeft(
+  client: Pick<typeof prisma, "deviceRemoval">,
+  userId: string,
+): Promise<void> {
+  const retryAt = cooldownEndsAt(await removalsInWindow(client, userId));
   if (retryAt) throw deviceCooldownError(retryAt);
+}
+
+/**
+ * Notes that one of the three has been spent.
+ *
+ * Inside the caller's transaction on purpose, unlike `recordDeviceAttempt`
+ * next door: that one records refusals, which must survive the rollback that
+ * caused them. This one records a removal that happened, and if the removal
+ * rolls back so must its row — otherwise the student is charged for a device
+ * that is still signed in.
+ */
+async function recordRemoval(
+  tx: Pick<typeof prisma, "deviceRemoval">,
+  userId: string,
+  sessionId: string,
+  via: "device_list" | "challenge",
+): Promise<void> {
+  await tx.deviceRemoval.create({ data: { userId, sessionId, via } });
 }
 
 /**
@@ -71,54 +101,91 @@ export async function removeDevice(
     throw new AppError(400, "USE_LOGOUT", "Sign out to end the session on this device.");
   }
 
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) throw deviceNotFound();
-
-  const target = await prisma.session.findFirst({
-    where: { ...activeSessions(userId), id: sessionId },
-  });
-  if (!target) throw deviceNotFound();
+  let removedLabel = "";
 
   try {
-    assertOutOfCooldown(user);
+    await prisma.$transaction(async (tx) => {
+      /*
+       * The student's own row, locked, before anything is read from it.
+       *
+       * The cooldown used to be checked out here, before the transaction
+       * opened, and that is exactly as strong as no cooldown at all when two
+       * requests arrive together: both read the same `lastDeviceRemovalAt`,
+       * both found it clear, and both went on to revoke a *different*
+       * device, so one allowance paid for two removals. The second request
+       * now waits at this line until the first has committed, and then reads
+       * what the first wrote.
+       *
+       * `FOR UPDATE` on the user rather than on the sessions, because the
+       * allowance belongs to the account: the two requests are not fighting
+       * over one row, they are spending one week's change twice. It is the
+       * same lock, on the same row, that `resolveDeviceLimit` below takes
+       * for the same reason.
+       */
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE
+      `;
+      if (!locked[0]) throw deviceNotFound();
+
+      await assertAllowanceLeft(tx, userId);
+
+      const target = await tx.session.findFirst({
+        where: { ...activeSessions(userId), id: sessionId },
+      });
+      if (!target) throw deviceNotFound();
+      removedLabel = target.deviceLabel;
+
+      const revoked = await tx.session.updateMany({
+        where: { ...activeSessions(userId), id: sessionId },
+        data: { revokedAt: new Date(), revokeReason: "device_removed" },
+      });
+      // Someone else got there first between the read and the write.
+      if (revoked.count === 0) throw deviceNotFound();
+
+      await recordRemoval(tx, userId, sessionId, "device_list");
+
+      /*
+       * Still written, though nothing gates on it any more: it is what the
+       * owner's student page shows as "last changed a device". Taking a
+       * column away from a live database to replace it with a query over the
+       * new table would buy nothing.
+       */
+      await tx.user.update({
+        where: { id: userId },
+        data: { lastDeviceRemovalAt: new Date() },
+      });
+    });
   } catch (error) {
-    await recordDeviceAttempt({
-      userId,
-      device: context.device,
-      origin: context.origin,
-      outcome: "COOLDOWN",
-    });
-    await writeAuditLog({
-      action: "auth.device_cooldown",
-      actorId: userId,
-      targetType: "Session",
-      targetId: sessionId,
-      meta: { deviceLabel: context.device.label },
-      origin: context.origin,
-    });
+    /*
+     * The refusal is recorded out here, after the transaction has rolled
+     * back, which is the only place it can be: a row written inside would go
+     * back with it. Same arrangement as `recordDeviceAttempt`'s own note.
+     */
+    if (error instanceof AppError && error.code === "DEVICE_COOLDOWN") {
+      await recordDeviceAttempt({
+        userId,
+        device: context.device,
+        origin: context.origin,
+        outcome: "COOLDOWN",
+      });
+      await writeAuditLog({
+        action: "auth.device_cooldown",
+        actorId: userId,
+        targetType: "Session",
+        targetId: sessionId,
+        meta: { deviceLabel: context.device.label },
+        origin: context.origin,
+      });
+    }
     throw error;
   }
-
-  await prisma.$transaction(async (tx) => {
-    const revoked = await tx.session.updateMany({
-      where: { ...activeSessions(userId), id: sessionId },
-      data: { revokedAt: new Date(), revokeReason: "device_removed" },
-    });
-    // Someone else got there first between the read and the write.
-    if (revoked.count === 0) throw deviceNotFound();
-
-    await tx.user.update({
-      where: { id: userId },
-      data: { lastDeviceRemovalAt: new Date() },
-    });
-  });
 
   await writeAuditLog({
     action: "auth.device_removed",
     actorId: userId,
     targetType: "Session",
     targetId: sessionId,
-    meta: { deviceLabel: target.deviceLabel, via: "device_list" },
+    meta: { deviceLabel: removedLabel, via: "device_list" },
     origin: context.origin,
   });
 }
@@ -158,7 +225,12 @@ export async function resolveDeviceLimit(
   }
 
   try {
-    assertOutOfCooldown(user);
+    /*
+     * Checked here as well as inside the transaction below, so the refusal
+     * and its two log rows happen before anything is written. The one that
+     * decides is the one under the lock.
+     */
+    await assertAllowanceLeft(prisma, user.id);
   } catch (error) {
     await recordDeviceAttempt({
       userId: user.id,
@@ -182,6 +254,9 @@ export async function resolveDeviceLimit(
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
 
+    // Again, now that nobody else can be spending the same allowance.
+    await assertAllowanceLeft(tx, user.id);
+
     const target = await tx.session.findFirst({
       where: { ...activeSessions(user.id), id: sessionId },
     });
@@ -198,13 +273,18 @@ export async function resolveDeviceLimit(
     // the limit anyway.
     const others = await otherActiveSessions(tx, user.id, device.id);
     if (others.length >= DEVICE_LIMIT) {
-      throw new DeviceLimitError(user.id, others.slice(0, DEVICE_LIMIT).map(toDeviceSummary));
+      throw new DeviceLimitError(
+        user.id,
+        offerOrder(others, device.label).slice(0, DEVICE_LIMIT),
+      );
     }
 
     await tx.session.updateMany({
       where: { ...activeSessions(user.id), deviceId: device.id },
       data: { revokedAt: new Date(), revokeReason: "replaced" },
     });
+
+    await recordRemoval(tx, user.id, target.id, "challenge");
 
     await tx.user.update({
       where: { id: user.id },
@@ -257,6 +337,14 @@ export async function resetDevices(
       data: { revokedAt: new Date(), revokeReason: "admin_reset" },
     });
 
+    /*
+     * The allowance goes back with the sessions, for the same reason the old
+     * timestamp did: revoking the sessions alone leaves the student signed
+     * out *and* unable to sign in anywhere, which is the opposite of the help
+     * the owner just offered. The rows are deleted rather than ignored, so
+     * the count means one thing everywhere.
+     */
+    await tx.deviceRemoval.deleteMany({ where: { userId } });
     await tx.user.update({ where: { id: userId }, data: { lastDeviceRemovalAt: null } });
     return result.count;
   });

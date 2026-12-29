@@ -71,23 +71,93 @@ build time, so saving the variable alone changes nothing — the redeploy is wha
 applies it.
 
 `vercel.json` lives in `client/`, which is the project's root directory in
-Vercel, and rewrites every path to `/index.html` so client-side routes resolve
-on a hard refresh.
+Vercel, and rewrites paths to the built HTML so client-side routes resolve on a
+hard refresh. The rules are read in order and the first match wins:
+
+| Source | Destination |
+| --- | --- |
+| `/en` | `/en.html` |
+| `/en/:path*` | `/en.html` |
+| `/(.*)` | `/index.html` |
+
+**The two `/en` rules are what send the English pages to the English file.**
+Everything else — `/`, `/ar`, `/ar/privacy`, `/admin` — falls through to the
+last rule and gets `index.html`, which carries the Arabic head. Rewrites run
+after the filesystem check, so `/share-en.jpg`, `/robots.txt` and
+`/sitemap.xml` are still served as the files they are.
+
+Add `VITE_SITE_URL` to the Vercel environment variables (Production) alongside
+`VITE_COMING_SOON`: the build stops without it. See below.
+
+## Link previews
+
+The apps that draw a preview when somebody pastes a link — WhatsApp, Telegram,
+Slack, X — fetch the address and read the HTML. **None of them runs
+JavaScript**, so a tag React adds after mounting is a tag they never see.
+
+The site is one page, so the build writes two:
+
+| File | Served for | Head |
+| --- | --- | --- |
+| `dist/index.html` | everything else | Arabic |
+| `dist/en.html` | `/en` and everything under it | English |
+
+`en.html` is the built `index.html` with one block of head swapped — same
+markup, same bundle, same asset hashes — so the two cannot drift anywhere but
+in the head. The copy, the tags and the swap are in `scripts/share-head.ts`; the
+Vite plugin that applies them, writes `en.html` and emits `robots.txt` and
+`sitemap.xml` is `shareTags()` in `vite.config.ts`. No new package: it is a
+string swap on a file the build already wrote.
+
+`src/lib/use-meta-description.ts` **changes** those tags for a page that wants
+its own description and puts the built values back on the way out, rather than
+adding a second tag of each.
+
+### `VITE_SITE_URL`
+
+Every address in those tags has to be complete, so the build needs to know what
+the site's address is. One setting, read in one place:
+
+| Build | Result |
+| --- | --- |
+| `npm run build`, not set | **stops**, naming the setting |
+| `npm run build`, set | the full head, `robots.txt` and `sitemap.xml` |
+| `npm run dev` | the words, without the tags that would name a host |
+
+Only `localhost` and `127.0.0.1` may be plain `http`; any other address must be
+`https`. The value is the site's root — scheme and host, nothing after it.
+
+Locally it is already in `client/.env` as `http://localhost:4173`, which is
+where `npm run preview` serves `dist/`.
+
+The sitemap holds the home page, the course page and the three policies, in
+both languages. The course page's route arrives on another branch; its address
+is in the sitemap already, so that day needs no second edit here.
 
 ## Icons
 
-`public/` holds `favicon.svg` (the master, a black circle with a white M),
-`favicon.ico` (16/32/48), `icon-192.png`, `icon-512.png`,
-`apple-touch-icon.png` (180×180 on a full `#111110` square, because iOS rounds
-the corners itself) and `site.webmanifest`. They are generated from
-`designs/Navbar&Footer/favicon.svg`; regenerate them with a one-off script
-rather than adding image tooling to this package.
+The icon is the approved round portrait. `public/` holds `favicon.ico`
+(16/32/48 inside it), `favicon-48.png`, `apple-touch-icon.png` (180×180, drawn
+to its own corners because phones round them), `icon-192.png` and
+`icon-512.png` for the manifest, and `site.webmanifest` — the site's cream for
+both its colours, and its name in Arabic. The dashboard uses the same icon.
+
+**There is no `favicon.svg`.** A browser prefers an SVG icon wherever one is
+offered, so leaving the old one in place would have shown the old mark whatever
+else was linked.
+
+`public/share-ar.jpg` and `public/share-en.jpg` are the 1200×630 link
+previews, one per language.
+
+All of these are finished artwork, not generated here: they come from the
+approved handoff and are replaced as files.
 
 ## Structure
 
 ```
 client/
-├── public/            favicon set, web manifest, Instrument Sans
+├── scripts/           share-head.ts (the head a link preview reads)
+├── public/            icon set, link previews, web manifest, Instrument Sans
 └── src/
     ├── styles/        tokens.css (design tokens), globals.css (base styles)
     ├── components/

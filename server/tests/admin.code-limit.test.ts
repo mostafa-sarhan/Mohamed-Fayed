@@ -25,6 +25,14 @@ import {
   updateJar,
   useFakeMailer,
 } from "./setup/helpers.js";
+import { wordsFor } from "../src/lib/mail/mail-words.js";
+
+/*
+ * The owner's notices are Arabic now — the new design, which the owner
+ * reads. Named through `wordsFor` rather than retyped here, so the sentence
+ * lives in one file and a reworded notice is a change in one place.
+ */
+const OWNER_WORDS = wordsFor("ar");
 
 const NEW_PASSWORD = "a replacement dashboard password";
 
@@ -249,9 +257,9 @@ describe("wrong codes on the account routes", () => {
     }
     await settleEmail();
 
-    expect(mail.last()?.subject).toBe("Too many wrong codes on your dashboard");
+    expect(mail.last()?.subject).toBe(OWNER_WORDS.codeLock.subject);
     expect(mail.last()?.to).toBe(owner.user.email);
-    expect(mail.last()?.text).toContain("signed out");
+    expect(mail.last()?.text).toContain("الجلسة دي اتقفلت");
     expect(JSON.stringify(mail.sent)).not.toContain("424242");
   });
 

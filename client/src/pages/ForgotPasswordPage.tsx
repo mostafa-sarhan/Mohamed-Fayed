@@ -6,9 +6,9 @@ import { BackToSignIn } from "../components/auth/BackToSignIn";
 import { Email } from "../components/auth/Email";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { GhostButton } from "../components/auth/GhostButton";
+import { AuthAction } from "../components/auth/AuthAction";
 import { InfoNote } from "../components/auth/InfoNote";
 import { StatusBadge } from "../components/auth/StatusBadge";
-import { SubmitButton } from "../components/auth/SubmitButton";
 import { TextField } from "../components/auth/TextField";
 import { forgotPasswordSchema, type ForgotPasswordValues } from "../features/auth/auth.schemas";
 import {
@@ -139,11 +139,9 @@ export function ForgotPasswordPage() {
           {...register("email")}
         />
 
-        <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.forgot.pending}>
-            {t.auth.forgot.submit}
-          </SubmitButton>
-        </div>
+        <AuthAction pending={isSubmitting} pendingLabel={t.auth.forgot.pending}>
+          {t.auth.forgot.submit}
+        </AuthAction>
       </form>
 
       <BackToSignIn />

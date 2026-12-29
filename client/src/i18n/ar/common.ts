@@ -15,8 +15,12 @@ export const common = {
   languageShort: { ar: "ع", en: "En" },
   languageRowLabel: "اللغة",
 
+  notLoaded: "الصفحة ماحمّلتش.",
+  tryAgain: "جرّب تاني",
+
   cancel: "إلغاء",
   continue: "كمل",
+  back: "رجوع",
   backToTop: "ارجع لفوق",
   comingSoon: {
     title: "قريباً",

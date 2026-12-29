@@ -1,0 +1,12 @@
+-- The course's name in Arabic, for the card provider's own page.
+--
+-- XPay puts the line item's name in front of the buyer, and it was always the
+-- one stored English name — so somebody buying in Arabic, on an Arabic page,
+-- was shown "AI Commercials" at the moment of paying.
+--
+-- Nullable and additive, which is what makes it safe to deploy while the
+-- version before it is still running: the old code does not select this
+-- column, and every row already here keeps a NULL that means "use the
+-- English name", which is exactly what happens today. Nothing is backfilled,
+-- because the owner's own words are his to write.
+ALTER TABLE "Course" ADD COLUMN "titleAr" TEXT;

@@ -9,6 +9,11 @@ export const nav = {
   /** "4,000 جنيه" — the currency follows the amount in Arabic. */
   money: (amount: string) => `${amount} جنيه`,
 
+  whatsapp: {
+    label: "كلمنا على واتساب",
+    message: "السلام عليكم، عندي سؤال عن الكورس.",
+  },
+
   links: {
     curriculum: "محتوى البرنامج",
     gallery: "معرض الأعمال",
@@ -20,15 +25,16 @@ export const nav = {
   curriculum: {
     summary: (count: string) => `${count} وحدات من الأساسيات لحد أول عميل`,
     seeAll: "شوف المحتوى كامل",
+    seeContent: "شوف المحتوى كامل",
   },
 
   signIn: "تسجيل الدخول",
   enrol: "سجل الآن",
+  continueLearning: "كمّل التعلم",
 
   account: {
     label: "حسابي",
     signedInAs: "داخل بحساب",
-    details: "بياناتي",
     signOut: "تسجيل الخروج",
   },
 
@@ -56,10 +62,16 @@ export const nav = {
       refund: "سياسة الاسترجاع",
     },
     socials: {
+      whatsapp: "واتساب",
+      email: "إيميل",
       instagram: "إنستجرام",
       tiktok: "تيك توك",
       youtube: "يوتيوب",
-      whatsapp: "واتساب",
+      facebook: "فيسبوك",
+    },
+    credit: {
+      label: "تصميم وتطوير",
+      studio: "Sarhan Tech",
     },
     copyright: (year: string, brand: string) => `© ${year} ${brand}. كل الحقوق محفوظة.`,
   },

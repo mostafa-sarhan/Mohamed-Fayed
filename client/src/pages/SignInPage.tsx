@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useId } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -7,13 +7,15 @@ import {
   AUTH_INLINE_LINK,
   AUTH_SUBHEADING,
 } from "../components/auth/auth-text";
+import { AuthAction } from "../components/auth/AuthAction";
 import { ErrorBanner } from "../components/auth/ErrorBanner";
 import { ForgotPasswordLink } from "../components/auth/ForgotPasswordLink";
 import { GoogleButton } from "../components/auth/GoogleButton";
+import { GoogleOneTap } from "../components/auth/GoogleOneTap";
 import { PasswordField } from "../components/auth/PasswordField";
-import { SubmitButton } from "../components/auth/SubmitButton";
 import { TextField } from "../components/auth/TextField";
 import { signInSchema, type SignInValues } from "../features/auth/auth.schemas";
+import { afterSignIn } from "../features/auth/destinations";
 import {
   useLocalisedResolver,
   useRevalidateOnLanguageChange,
@@ -37,6 +39,7 @@ export function SignInPage() {
   const { capture, clear } = server;
   const location = useLocation();
   const { to } = useLinks();
+  const oneTapId = useId();
 
   /**
    * Where to go once the server has accepted the credentials.
@@ -85,8 +88,8 @@ export function SignInPage() {
   const onSubmit = handleSubmit(async (values) => {
     clear();
     try {
-      await signIn({ email: values.email.trim(), password: values.password });
-      await navigate(localisedNext(lang, params.get("next")), { replace: true });
+      const user = await signIn({ email: values.email.trim(), password: values.password });
+      await navigate(afterSignIn({ user, lang, next: params.get("next") }), { replace: true });
     } catch (error) {
       await afterCredentials(error);
     }
@@ -97,8 +100,8 @@ export function SignInPage() {
       clear();
       void (async () => {
         try {
-          await signInWithGoogle(credential);
-          await navigate(localisedNext(lang, params.get("next")), { replace: true });
+          const user = await signInWithGoogle(credential);
+          await navigate(afterSignIn({ user, lang, next: params.get("next") }), { replace: true });
         } catch (error) {
           await afterCredentials(error);
         }
@@ -122,15 +125,15 @@ export function SignInPage() {
       <h1 className={AUTH_HEADING}>{t.auth.signIn.heading}</h1>
       <p className={AUTH_SUBHEADING}>{t.auth.signIn.subheading}</p>
 
-      <form
-        onSubmit={(event) => void onSubmit(event)}
-        noValidate
-        className="mt-8"
-        onChange={server.clear}
-      >
-        <ErrorBanner message={server.banner ?? handoffBanner} />
-
+      {/* Google first, as the design has it. */}
+      <div className="mt-[26px]">
         <GoogleButton onCredential={onGoogle} />
+      </div>
+      <div id={oneTapId} className="flex justify-end" />
+      <GoogleOneTap onCredential={onGoogle} parentId={oneTapId} />
+
+      <form onSubmit={(event) => void onSubmit(event)} noValidate onChange={server.clear}>
+        <ErrorBanner message={server.banner ?? handoffBanner} />
 
         <TextField
           id="email"
@@ -142,7 +145,7 @@ export function SignInPage() {
           {...register("email")}
         />
 
-        <div className="mt-[18px]">
+        <div className="mt-[14px]">
           <PasswordField
             id="password"
             label={t.auth.fields.password}
@@ -157,14 +160,12 @@ export function SignInPage() {
           />
         </div>
 
-        <div className="mt-6">
-          <SubmitButton pending={isSubmitting} pendingLabel={t.auth.signIn.pending}>
-            {t.auth.signIn.submit}
-          </SubmitButton>
-        </div>
+        <AuthAction pending={isSubmitting} pendingLabel={t.auth.signIn.pending}>
+          {t.auth.signIn.submit}
+        </AuthAction>
       </form>
 
-      <p className={`mt-7 ${AUTH_ALT_LINE}`}>
+      <p className={`mt-[18px] ${AUTH_ALT_LINE}`}>
         {t.auth.signIn.noAccount}{" "}
         <Link to={registerHref} className={AUTH_INLINE_LINK}>
           {t.auth.signIn.createAccount}

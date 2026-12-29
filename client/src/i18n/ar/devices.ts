@@ -8,6 +8,7 @@ export const devices = {
   loading: "بنحمل أجهزتك…",
 
   lastActive: (when: string) => `آخر نشاط ${when}`,
+  probablyThis: "على الأغلب المتصفح ده، من قبل كده",
   thisDevice: "الجهاز ده",
 
   signOut: "تسجيل الخروج",

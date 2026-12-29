@@ -29,7 +29,7 @@ const PROBE_TIMEOUT_MS = 60 * 1000;
 
 /**
  * Encoding is slow and allowed to be. Six hours is a ceiling on a stuck
- * process, not a budget: a four-hour masterclass at 1080p is well inside it,
+ * process, not a budget: a four-hour lecture at 1080p is well inside it,
  * and anything past it is wrong rather than long.
  */
 export const ENCODE_TIMEOUT_MS = 6 * 60 * 60 * 1000;
@@ -37,10 +37,17 @@ export const ENCODE_TIMEOUT_MS = 6 * 60 * 60 * 1000;
 /**
  * The most stderr kept from a run.
  *
- * ffmpeg writes a line per second of progress and a paragraph per complaint.
- * Keeping all of it for a six-hour encode is hundreds of megabytes in the
- * heap for something only ever read when the run fails, so the tail is kept
- * and the rest dropped — the tail is where the error is.
+ * ffmpeg writes a paragraph per complaint. Keeping all of it for a six-hour
+ * encode is a lot of heap for something only ever read when the run fails, so
+ * the tail is kept and the rest dropped — the tail is where the error is.
+ *
+ * Progress does **not** come this way; see `onStdout`. It used to, and what
+ * that cost was the error message: `-progress pipe:2` writes a twelve-line
+ * block every second, which for an hour-long encode is megabytes of
+ * `frame=`/`fps=`/`bitrate=` arriving through this same pipe. The tail kept
+ * here was then the last few seconds of progress rather than the reason
+ * ffmpeg stopped, and the line the server logged for the owner's failed video
+ * read `out_time_ms=3421000 dup_frames=0`.
  */
 const MAX_STDERR_BYTES = 64 * 1024;
 
@@ -85,8 +92,18 @@ export type ToolRun = {
 
 export type RunOptions = {
   timeoutMs?: number;
-  /** Called with each chunk of stderr, for progress parsing. */
+  /** Called with each chunk of stderr. */
   onStderr?: (chunk: string) => void;
+  /**
+   * Called with each chunk of stdout, which is where progress is read from.
+   *
+   * ffprobe writes its JSON here and ffmpeg writes nothing here at all unless
+   * it is asked to — which is exactly why `-progress pipe:1` belongs on this
+   * pipe and not on the other one. An encode's output goes to files, so
+   * stdout is free; stderr is where the error will be, and it has to stay
+   * readable.
+   */
+  onStdout?: (chunk: string) => void;
   /** Resolves when the caller wants the run stopped. */
   signal?: AbortSignal;
   /**
@@ -108,7 +125,13 @@ export type RunOptions = {
  * failure. It throws only when the binary cannot be started at all.
  */
 export function runTool(binary: string, args: string[], options: RunOptions = {}): Promise<ToolRun> {
-  const { timeoutMs = PROBE_TIMEOUT_MS, onStderr, signal, lowPriority = false } = options;
+  const {
+    timeoutMs = PROBE_TIMEOUT_MS,
+    onStderr,
+    onStdout,
+    signal,
+    lowPriority = false,
+  } = options;
 
   return new Promise<ToolRun>((resolve, reject) => {
     /*
@@ -153,7 +176,12 @@ export function runTool(binary: string, args: string[], options: RunOptions = {}
     };
 
     child.stdout.on("data", (chunk: Buffer) => {
-      if (stdout.length < MAX_STDERR_BYTES) stdout += chunk.toString();
+      const text = chunk.toString();
+      onStdout?.(text);
+      // ffprobe's JSON is read from here, so the *head* is what matters and
+      // the rest is dropped. An encode's progress is handed to `onStdout`
+      // above and then thrown away: nothing ever reads it back.
+      if (stdout.length < MAX_STDERR_BYTES) stdout += text;
     });
 
     child.stderr.on("data", (chunk: Buffer) => {

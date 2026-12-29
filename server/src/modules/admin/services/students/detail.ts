@@ -8,7 +8,14 @@ import {
   SessionKind,
 } from "@prisma/client";
 import { prisma } from "../../../../config/prisma.js";
-import { cooldownEndsAt, DEVICE_LIMIT } from "../../../../lib/auth/devices.js";
+import { currentOffer } from "../../../offer/services/offer.service.js";
+import { type KeyRush, keyRushFor } from "../../../../lib/video/key-requests.js";
+import {
+  cooldownEndsAt,
+  DEVICE_LIMIT,
+  DEVICE_REMOVALS_PER_WINDOW,
+  removalsInWindow,
+} from "../../../../lib/auth/devices.js";
 import {
   accessOf,
   ACTIVITY_DAYS,
@@ -18,6 +25,8 @@ import {
   type StudentAccess,
 } from "./rules.js";
 import { flaggedAmong, lastActive, lastSeenFor } from "./filters.js";
+import { displayName } from "../../../../lib/display-name.js";
+import { sqlTime } from "../../../../lib/time/sql.js";
 
 /** The most device-activity rows one student's page shows. */
 const ACTIVITY_ROWS = 20;
@@ -74,7 +83,25 @@ export type StudentDetail = {
     createdAt: Date;
   }[];
   deviceLimit: number;
+  /** When the removal allowance opens again, or null if it is not spent. */
   cooldownUntil: Date | null;
+  /** How many of the window's removals this account has spent, and of how
+      many. The owner's page shows "2 of 3 this week" rather than a bare
+      "waiting": the first says how close somebody is, the second only that
+      he is not there yet. */
+  removalsUsed: number;
+  removalsAllowed: number;
+  /**
+   * This account asked for most of the course's film keys in a few minutes.
+   *
+   * Null almost always, and a note when it is not. The page says what was
+   * counted and leaves the judgement to the owner — it does not accuse
+   * anybody, and nothing anywhere acts on it: the student keeps watching,
+   * keeps his session, and is never told. The honest causes are real (a
+   * flaky connection, a reopened tab, skimming for a place) and being wrong
+   * about somebody who paid costs more than a line the owner can ignore.
+   */
+  keyRush: KeyRush | null;
   activity: {
     id: string;
     label: string;
@@ -93,6 +120,7 @@ export type StudentDetail = {
    * student paid — a transfer can be short, or a discount agreed by phone —
    * so the owner can type over it.
    */
+  /** The course, with what a student pays today — not necessarily its full price. */
   course: { title: string; priceCents: number; currency: string } | null;
 };
 
@@ -156,13 +184,20 @@ export async function getStudent(id: string): Promise<StudentDetail> {
 
     flaggedAmong([id]),
 
-    // The one course, for the grant dialog's starting amount. Read outside a
-    // transaction because nothing here depends on it being the same row the
-    // grant later locks: it is a suggestion in a field, not a decision.
-    prisma.course.findFirst({
-      orderBy: { createdAt: "asc" },
-      select: { title: true, priceCents: true, currency: true },
-    }),
+    /*
+     * The one course, for the grant dialog's starting amount.
+     *
+     * `currentOffer()` rather than the course's own `priceCents`, which is
+     * the full price: while a launch offer is running, what a student
+     * actually pays is the offer price, and suggesting 6,000 for somebody
+     * who transferred 4,000 is a figure the owner has to correct every
+     * single time.
+     *
+     * Read outside a transaction because nothing here depends on it being
+     * the same row the grant later locks: it is a suggestion in a field, not
+     * a decision.
+     */
+    courseForGrant(),
   ]);
 
   /*
@@ -209,12 +244,22 @@ export async function getStudent(id: string): Promise<StudentDetail> {
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, ACTIVITY_ROWS);
 
-  const [stats, lastSeen] = await Promise.all([deviceStats(id), lastSeenFor([id])]);
+  const [stats, lastSeen, removals, keyRush] = await Promise.all([
+    deviceStats(id),
+    lastSeenFor([id]),
+    // The allowance is three removals in seven days, counted from rows: the
+    // student's old `lastDeviceRemovalAt` says when the last one was, not how
+    // many there have been, so it cannot answer "is he waiting".
+    removalsInWindow(prisma, id),
+    // A quiet note, and only that: nothing on this page or behind it refuses
+    // anybody because of it. See lib/video/key-requests.ts.
+    keyRushFor(prisma, id),
+  ]);
   const payment = enrolment?.payment ?? null;
 
   return {
     id: student.id,
-    name: student.name,
+    name: displayName(student),
     email: student.email,
     emailConfirmed: student.emailVerifiedAt !== null,
     // A revoked enrolment is history, not access: the grant date is handed
@@ -254,7 +299,10 @@ export async function getStudent(id: string): Promise<StudentDetail> {
       createdAt: row.createdAt,
     })),
     deviceLimit: DEVICE_LIMIT,
-    cooldownUntil: cooldownEndsAt(student.lastDeviceRemovalAt),
+    cooldownUntil: cooldownEndsAt(removals),
+    removalsUsed: removals.length,
+    removalsAllowed: DEVICE_REMOVALS_PER_WINDOW,
+    keyRush,
     activity,
     stats: { ...stats, days: ACTIVITY_DAYS },
     course,
@@ -270,10 +318,10 @@ async function deviceStats(id: string): Promise<{ distinctDevices: number; refus
       SELECT COUNT(DISTINCT seen."deviceId")::int AS "devices"
       FROM (
         SELECT "deviceId" FROM "Session"
-        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.sessionColumn} >= ${from}
+        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.sessionColumn} >= ${sqlTime(from)}
         UNION ALL
         SELECT "deviceId" FROM "DeviceAttempt"
-        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.attemptColumn} >= ${from}
+        WHERE "userId" = ${id} AND ${DEVICE_WINDOW.attemptColumn} >= ${sqlTime(from)}
       ) AS seen
     `,
     prisma.deviceAttempt.count({
@@ -282,4 +330,25 @@ async function deviceStats(id: string): Promise<{ distinctDevices: number; refus
   ]);
 
   return { distinctDevices: rows[0]?.devices ?? 0, refusedAttempts: refused };
+}
+
+/**
+ * The course and what it costs right now, for the grant dialog.
+ *
+ * Null when there is no course yet, which is the state the dashboard starts
+ * in; the dialog leaves its amount field empty for that.
+ */
+async function courseForGrant(): Promise<{
+  title: string;
+  priceCents: number;
+  currency: string;
+} | null> {
+  const course = await prisma.course.findFirst({
+    orderBy: { createdAt: "asc" },
+    select: { title: true },
+  });
+  if (course === null) return null;
+
+  const offer = await currentOffer();
+  return { title: course.title, priceCents: offer.priceCents, currency: offer.currency };
 }

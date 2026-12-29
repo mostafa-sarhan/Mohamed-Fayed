@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /**
  * The red banner above a form.
  *
@@ -5,8 +7,19 @@
  * just pressed a button and is not looking at the top of the form still hears
  * why nothing happened. It renders nothing when there is no message, rather
  * than sitting empty, so the alert fires on each new one.
+ *
+ * `action` is for the one refusal a student cannot fix and cannot wait out:
+ * running out of device changes locks him out of a course he paid for, and a
+ * banner that said "message us on WhatsApp" with nothing to press was a dead
+ * end. Inside the alert, so it is read out with the sentence it belongs to.
  */
-export function ErrorBanner({ message }: { message: string | null }) {
+export function ErrorBanner({
+  message,
+  action,
+}: {
+  message: string | null;
+  action?: ReactNode;
+}) {
   if (!message) return null;
 
   return (
@@ -19,7 +32,10 @@ export function ErrorBanner({ message }: { message: string | null }) {
         <path d="M10 6.2v4.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         <circle cx="10" cy="13.6" r="1" fill="currentColor" />
       </svg>
-      <span>{message}</span>
+      <span>
+        {message}
+        {action === undefined ? null : <> {action}</>}
+      </span>
     </div>
   );
 }

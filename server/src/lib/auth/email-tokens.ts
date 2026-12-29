@@ -72,24 +72,52 @@ export async function issueEmailToken(
   userId: string,
   purpose: EmailTokenPurpose,
 ): Promise<string> {
+  return prisma.$transaction((tx) => mint(tx, userId, purpose));
+}
+
+/**
+ * The same, for a letter that goes to an address: null if it is not the
+ * account's address any more.
+ *
+ * Letters are written after the response, and an unconfirmed address can be
+ * corrected in between. A link minted after that correction and posted to the
+ * old inbox would confirm the new address for whoever reads the old one. The
+ * row lock makes the two take turns: either this runs first and the
+ * correction kills the link, or it runs second and there is no link.
+ */
+export async function issueEmailTokenTo(
+  user: { id: string; email: string },
+  purpose: EmailTokenPurpose,
+): Promise<string | null> {
+  return prisma.$transaction(async (tx) => {
+    const [row] = await tx.$queryRaw<{ email: string }[]>`
+      SELECT email::text AS email FROM "User" WHERE id = ${user.id} FOR SHARE
+    `;
+    if (row?.email !== user.email) return null;
+    return mint(tx, user.id, purpose);
+  });
+}
+
+async function mint(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  purpose: EmailTokenPurpose,
+): Promise<string> {
   const token = randomBytes(32).toString("base64url");
-  const tokenHash = hashEmailToken(token);
   const now = new Date();
 
-  await prisma.$transaction(async (tx) => {
-    await tx.emailToken.updateMany({
-      where: { userId, purpose, usedAt: null },
-      data: { usedAt: now },
-    });
+  await tx.emailToken.updateMany({
+    where: { userId, purpose, usedAt: null },
+    data: { usedAt: now },
+  });
 
-    await tx.emailToken.create({
-      data: {
-        userId,
-        purpose,
-        tokenHash,
-        expiresAt: new Date(now.getTime() + TTL_MS[purpose]),
-      },
-    });
+  await tx.emailToken.create({
+    data: {
+      userId,
+      purpose,
+      tokenHash: hashEmailToken(token),
+      expiresAt: new Date(now.getTime() + TTL_MS[purpose]),
+    },
   });
 
   // The only time the plain token exists outside the message. It is never

@@ -12,12 +12,15 @@
  * there is. A video arriving does not wait for the poll — `wake()` is called
  * when one is queued — so the interval only matters after a restart.
  */
+import { createReadStream } from "node:fs";
 import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { AssetKind, AssetStatus } from "@prisma/client";
 import { prisma } from "../../config/prisma.js";
 import { env } from "../../config/env.js";
-import { seal } from "../../lib/secret-box.js";
+import { sealVideoKey } from "../../lib/video-key.js";
 import { videoStorage } from "../../lib/video/video-storage.js";
+import { storage } from "../../lib/storage/storage.js";
 import { videoToolsState } from "../../lib/video/video-tools.js";
 import { writeAuditLog } from "../../lib/audit.js";
 import {
@@ -31,6 +34,15 @@ import {
   requeueAbandoned,
 } from "./queue.js";
 import { TranscodeFailed, transcode } from "./transcode.js";
+import {
+  encodeHomeFilm,
+  HOME_FILM_NAME,
+  HOME_POSTER_NAME,
+  MAX_HOME_FILM_BYTES,
+  MAX_HOME_POSTER_BYTES,
+  type HomeFilmResult,
+} from "./home-film.js";
+import { SITE_MEDIA_PREFIX } from "../site/services/site-media.js";
 
 /** How long the loop sleeps when the queue is empty. */
 const IDLE_POLL_MS = 5 * 1000;
@@ -205,41 +217,23 @@ async function runOne(): Promise<boolean> {
   const job = await claimNextJob();
   if (!job) return false;
 
-  const asset = await prisma.asset.findUnique({
-    where: { id: job.assetId },
-    select: { id: true, storageKey: true, originalName: true, mimeType: true },
-  });
-
-  // The lesson was deleted, or the upload cancelled, between queueing and
-  // claiming. Nothing to do and nothing to report.
-  if (!asset) {
-    await finishJob(job.id);
-    return true;
-  }
-
   const stopper = new AbortController();
-  const original = videoStorage.partialPath(asset.storageKey);
-  let workDir: string | null = null;
 
   /*
-   * The heartbeat is also the cancellation channel.
-   *
-   * It fails when the row has gone — a deleted lesson, a cancelled upload —
-   * and that is the signal to stop ffmpeg. Twenty seconds is the worst case
-   * between the owner pressing Cancel and the encode actually stopping,
-   * which is far better than discovering it at the end of an hour.
-   */
-  let lastProgress = 0;
-  const beat = setInterval(() => {
-    void heartbeatTick(job.id, lastProgress, stopper);
-  }, HEARTBEAT_INTERVAL_MS);
-
-  /*
-   * A handle on this encode, for the length of it.
+   * A handle on this encode, registered before anything else is awaited.
    *
    * `release` is called from the `finally` below, once ffmpeg has exited and
    * the job row has been dealt with — so a shutdown awaiting `finished` is
    * awaiting exactly the thing it needs to be sure of.
+   *
+   * It is set here, immediately after the claim, rather than further down,
+   * because `stopVideoWorker` has nothing to abort and nothing to wait for
+   * while it is null. A shutdown landing in that gap used to return at once,
+   * reporting the worker stopped, and this function then carried on into
+   * `transcode` and started ffmpeg — the orphaned encode the shutdown exists
+   * to prevent, with the process already on its way out. Registering first
+   * leaves one window, between the claim and this line, and the check at the
+   * top of the try below closes it by handing the job straight back.
    */
   let release!: () => void;
   inFlight = {
@@ -249,22 +243,102 @@ async function runOne(): Promise<boolean> {
     }),
   };
 
+  let beat: ReturnType<typeof setInterval> | null = null;
+  let workDir: string | null = null;
+  /**
+   * The video is on the disk and the rows name it: the encode succeeded.
+   *
+   * From here nothing that goes wrong is this video's fault, and the failure
+   * path below must not be taken — it would queue a finished job to be
+   * encoded again, or, out of attempts, mark a published video FAILED.
+   */
+  let published = false;
+
   try {
+    /*
+     * The shutdown arrived while the claim was in flight.
+     *
+     * Handed back without spending an attempt, exactly as an interrupted
+     * encode is, and ffmpeg is never started: a job claimed by a process
+     * that is going down has not been tried.
+     */
+    if (shuttingDown) {
+      await releaseJob(job.id).catch((failure: unknown) => {
+        console.error(`Video: could not hand job ${job.id} back to the queue:`, failure);
+      });
+      return true;
+    }
+
+    const asset = await prisma.asset.findUnique({
+      where: { id: job.assetId },
+      select: { id: true, storageKey: true, originalName: true, mimeType: true },
+    });
+
+    // The lesson was deleted, or the upload cancelled, between queueing and
+    // claiming. Nothing to do and nothing to report.
+    if (!asset) {
+      await finishJob(job.id);
+      return true;
+    }
+
+    const original = videoStorage.partialPath(asset.storageKey);
+
+    /*
+     * The heartbeat is also the cancellation channel.
+     *
+     * It fails when the row has gone — a deleted lesson, a cancelled upload —
+     * and that is the signal to stop ffmpeg. Twenty seconds is the worst case
+     * between the owner pressing Cancel and the encode actually stopping,
+     * which is far better than discovering it at the end of an hour.
+     */
+    let lastProgress = 0;
+    beat = setInterval(() => {
+      void heartbeatTick(job.id, lastProgress, stopper);
+    }, HEARTBEAT_INTERVAL_MS);
+
     workDir = await videoStorage.workingDirectory();
 
-    const result = await transcode({
+    const encoding = {
       sourcePath: original,
       demuxer: demuxerFor(asset.originalName),
       workDir,
       signal: stopper.signal,
-      onProgress: (fraction) => {
+      onProgress: (fraction: number) => {
         lastProgress = fraction * 100;
       },
-    });
+    };
+
+    /*
+     * A home film takes its own, much shorter path and then stops.
+     *
+     * It shares everything above this line — the claim, the heartbeat that
+     * is also the cancel channel, the abort on shutdown, the retries — and
+     * nothing below it. A lesson becomes encrypted HLS in the private video
+     * area; a home film becomes one small silent MP4 in ordinary storage,
+     * where the public media route can reach it.
+     */
+    if (job.kind !== "LESSON") {
+      const film = await encodeHomeFilm({
+        ...encoding,
+        keepsAudio: job.kind === "HOME_TRAILER",
+      });
+      if (stopper.signal.aborted) throw new TranscodeFailed("cancelled", "Cancelled.");
+
+      await publishHomeFilm({ assetId: asset.id, workDir, film, originalKey: asset.storageKey });
+      await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+      workDir = null;
+      published = true;
+
+      await finishJob(job.id);
+      return true;
+    }
+
+    const result = await transcode(encoding);
 
     if (stopper.signal.aborted) throw new TranscodeFailed("cancelled", "Cancelled.");
 
     // Published only now, complete, in one move.
+    const publishStarted = Date.now();
     const prefix = videoStorage.newPrefix();
     await videoStorage.publish(workDir, prefix);
     workDir = null;
@@ -297,9 +371,57 @@ async function runOne(): Promise<boolean> {
       throw failure;
     }
 
+    published = true;
+
+    /*
+     * One line per lesson, saying where the time went.
+     *
+     * Written because "preparing is slow" is not something anybody can act
+     * on, and because the only way this was ever measured before was reading
+     * the modified times off the segments afterwards. Four numbers and the
+     * ratio against the film's own length: a lesson that takes 1.5x its own
+     * duration is the machine working as expected, and one that takes 4x is
+     * a question with somewhere to start.
+     */
+    const stages = result.stages;
+    const waited = job.queuedSeconds;
+    const publishSeconds = (Date.now() - publishStarted) / 1000;
+    const totalSeconds = waited + stages.probe + stages.encode + stages.poster + publishSeconds;
+    const times = (seconds: number) => `${seconds.toFixed(1)}s`;
+
+    console.info(
+      `Video: prepared ${String(result.durationSec)}s of film as ${result.variants.join("/")} in ` +
+        `${times(totalSeconds)} (${(totalSeconds / Math.max(1, result.durationSec)).toFixed(2)}x) — ` +
+        `queued ${times(waited)}, probe ${times(stages.probe)}, encode ${times(stages.encode)}, ` +
+        `poster ${times(stages.poster)}, publish ${times(publishSeconds)}`,
+    );
+
     await finishJob(job.id);
     return true;
   } catch (failure) {
+    /*
+     * The video is published. Whatever this was, it was not the encode.
+     *
+     * `finishJob` is one UPDATE and it is the last thing that happens — but
+     * it is still a database call, and a dropped connection at that moment
+     * used to fall through to the failure path below: `failJob` queued a
+     * finished job to be encoded again from an original that had just been
+     * deleted, and on the third attempt marked a perfectly good video FAILED.
+     * The owner's lesson went from ready to broken because one UPDATE timed
+     * out.
+     *
+     * So it is tried once more, and if that fails too the job is left to
+     * `requeueAbandoned`, which recognises a RUNNING job whose asset is
+     * already READY and settles it rather than queueing it.
+     */
+    if (published) {
+      console.error(`Video: job ${job.id} finished but could not be marked done:`, failure);
+      await finishJob(job.id).catch((retry: unknown) => {
+        console.error(`Video: marking job ${job.id} done failed a second time:`, retry);
+      });
+      return true;
+    }
+
     /*
      * The server is going down. Not a failure, and not this job's fault.
      *
@@ -334,9 +456,9 @@ async function runOne(): Promise<boolean> {
         .catch(() => undefined);
 
       await writeAuditLog({
-        action: "course.video_failed",
-        targetType: "Lesson",
-        targetId: job.lessonId,
+        action: job.kind === "LESSON" ? "course.video_failed" : "site.film_failed",
+        targetType: job.kind === "LESSON" ? "Lesson" : "home",
+        targetId: job.kind === "LESSON" ? job.lessonId : "home",
         meta: { assetId: job.assetId, attempts: job.attempts, reason: ownerMessage },
         // No origin: the worker is not a request. The row says what happened
         // to which lesson, which is what anyone reading it wants to know.
@@ -346,7 +468,7 @@ async function runOne(): Promise<boolean> {
 
     return true;
   } finally {
-    clearInterval(beat);
+    if (beat !== null) clearInterval(beat);
     if (workDir !== null) await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
     // Last, and in that order: whoever is waiting on `finished` is waiting
     // to be told that ffmpeg has gone and the job has been dealt with.
@@ -396,7 +518,7 @@ async function publishAsset(options: PublishOptions): Promise<void> {
         height: result.height,
         variants: result.variants,
         posterKey: result.posterName === "" ? null : `${prefix}/${result.posterName}`,
-        videoKeySealed: seal(result.key.toString("base64")),
+        videoKeySealed: sealVideoKey(result.key.toString("base64")),
       },
     });
 
@@ -467,3 +589,63 @@ function demuxerFor(originalName: string): string {
 }
 
 export { MAX_ATTEMPTS };
+
+
+/**
+ * Makes the encoded loop the film the home page shows.
+ *
+ * Unlike a lesson's video this goes into **ordinary** storage, under the
+ * `site-media` prefix, because that is the only place the public media
+ * route reads from and the prefix is what marks the file as the home
+ * page's. The two files are written before the row is touched, so a
+ * failure part way through leaves bytes nothing points at — which the
+ * temp sweep collects — rather than a row pointing at a file that is not
+ * there yet.
+ */
+async function publishHomeFilm(options: {
+  assetId: string;
+  workDir: string;
+  film: HomeFilmResult;
+  originalKey: string;
+}): Promise<void> {
+  const { assetId, workDir, film, originalKey } = options;
+
+  const loop = await storage.write(createReadStream(join(workDir, HOME_FILM_NAME)), {
+    prefix: SITE_MEDIA_PREFIX,
+    maxBytes: MAX_HOME_FILM_BYTES,
+  });
+
+  const poster =
+    film.posterName === ""
+      ? null
+      : await storage.write(createReadStream(join(workDir, HOME_POSTER_NAME)), {
+          prefix: SITE_MEDIA_PREFIX,
+          maxBytes: MAX_HOME_POSTER_BYTES,
+        });
+
+  await prisma.asset.update({
+    where: { id: assetId },
+    data: {
+      kind: AssetKind.VIDEO,
+      storageKey: loop.key,
+      mimeType: "video/mp4",
+      sizeBytes: BigInt(loop.sizeBytes),
+      status: AssetStatus.READY,
+      durationSec: film.durationSec,
+      width: film.width,
+      height: film.height,
+      variants: [],
+      posterKey: poster === null ? null : poster.key,
+    },
+  });
+
+  /*
+   * The original, now that the loop it produced is the asset.
+   *
+   * Deleted rather than kept: KEEP_VIDEO_ORIGINALS is about lessons, where
+   * a re-encode at another quality is a real prospect. A home film is
+   * decoration that the owner still has on his own machine, and keeping a
+   * 4K master of it on the server costs more than it could ever save.
+   */
+  await videoStorage.removePartial(originalKey).catch(() => undefined);
+}

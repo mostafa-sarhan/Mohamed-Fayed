@@ -4,6 +4,7 @@ import { getMe, postGoogle, postLogin, postLogout, postRegister } from "./auth.a
 import { postResolveDevice } from "./devices.api";
 import type { AuthStatus, SignInInput, SignUpInput, User } from "./auth.types";
 import { AuthContext, type AuthContextValue } from "./useAuth";
+import { oweSpamNotice } from "./spam-notice";
 
 /**
  * Who is signed in, for the whole app.
@@ -68,8 +69,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
 
+  /*
+   * Registering sends a confirmation email, so it owes the spam notice.
+   *
+   * Noted here rather than in the two pages that sign people up — the
+   * account page and the join page — because it is a fact about what the
+   * server just did, not about which form asked it to, and a third sign-up
+   * form added later would otherwise go without.
+   */
   const signUp = useCallback(
-    async (input: SignUpInput) => adopt(await postRegister(input)),
+    async (input: SignUpInput) => {
+      const user = adopt(await postRegister(input));
+      oweSpamNotice(input.email.trim());
+      return user;
+    },
     [adopt],
   );
 

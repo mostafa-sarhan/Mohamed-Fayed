@@ -1,10 +1,11 @@
 import { ApiError, apiRequest } from "../../lib/api";
+import type { User } from "./auth.types";
 
 /**
  * Confirming an address and resetting a password.
  *
- * All four answer with a small object rather than a user: none of them signs
- * anybody in. `/verify-email` adds the address it confirmed, so the page can
+ * The first four answer with a small object rather than a user: none of them
+ * signs anybody in. `/verify-email` adds the address it confirmed, so the page can
  * name it without a session to read it from.
  */
 
@@ -28,6 +29,19 @@ export function postVerifyEmail(token: string): Promise<VerifiedResponse> {
 
 export function postResendVerification(): Promise<OkResponse> {
   return apiRequest<OkResponse>("/auth/resend-verification", { method: "POST" });
+}
+
+/** Corrects an address nobody has confirmed yet, and writes to the new one. */
+export function postChangeEmail(email: string, password: string): Promise<User> {
+  return apiRequest<User>("/auth/change-email", { method: "POST", body: { email, password } });
+}
+
+export function isWrongPassword(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "WRONG_PASSWORD";
+}
+
+export function isAlreadyConfirmed(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "EMAIL_ALREADY_CONFIRMED";
 }
 
 /**

@@ -35,6 +35,9 @@ describe("POST /api/auth/login", () => {
       avatarUrl: null,
       role: "STUDENT",
       emailVerified: false,
+      // No enrolment, so the browser knows to offer the course rather than
+      // the lessons — without a second request before the first paint.
+      isEnrolled: false,
     });
     expect(cookieValue(res, "at")).toBeTruthy();
     expect(cookieValue(res, "rt")).toBeTruthy();

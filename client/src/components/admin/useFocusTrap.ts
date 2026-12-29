@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /**
  * Keeps the keyboard inside one element while it is open.
@@ -39,6 +39,24 @@ export function useFocusTrap(
   container: RefObject<HTMLElement>,
   { onEscape, initial }: FocusTrapOptions = {},
 ): void {
+  /*
+   * Held in a ref so that the effect below does not depend on its identity.
+   *
+   * Nearly every dialog in the dashboard is written
+   * `onClose={() => setDialog(null)}`, which is a new function on every
+   * render of the page behind it. With that function in the effect's
+   * dependencies the whole trap tore down and set up again each time
+   * anything above re-rendered — a refetch settling, a timer — and setting
+   * up means focusing the first field. Focus jumped out from under whoever
+   * was typing in the second one, and the characters they were in the middle
+   * of went into the first.
+   *
+   * A ref also keeps Escape honest while `dismissable` changes: the handler
+   * reads the current value rather than the one captured when it was bound.
+   */
+  const escape = useRef(onEscape);
+  escape.current = onEscape;
+
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
     const panel = container.current;
@@ -54,9 +72,10 @@ export function useFocusTrap(
 
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === "Escape") {
-        if (!onEscape) return;
+        const close = escape.current;
+        if (!close) return;
         event.preventDefault();
-        onEscape();
+        close();
         return;
       }
 
@@ -84,7 +103,7 @@ export function useFocusTrap(
       // onto <body> and the next Tab starts again from the top of the page.
       opener?.focus();
     };
-  }, [container, onEscape, initial]);
+  }, [container, initial]);
 }
 
 /**

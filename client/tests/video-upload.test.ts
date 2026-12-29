@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   describeVideoUploadFailure,
+  prepareTimeLeft,
   sameFile,
   timeLeft,
   uploadSpeed,
@@ -18,6 +19,15 @@ import {
   type UploadPhase,
 } from "../src/features/admin/video-upload";
 import { ApiError } from "../src/lib/http";
+import { ADMIN_WORDS } from "../src/i18n/admin-words";
+
+/**
+ * The wording the engine is handed.
+ *
+ * English here, so these assertions read as sentences; the Arabic is checked
+ * key for key in tests/dictionaries.test.ts.
+ */
+const words = ADMIN_WORDS.en.lesson.video;
 
 /* -- a fake XMLHttpRequest ------------------------------------------------- */
 
@@ -26,7 +36,11 @@ type Sent = { offset: number; bytes: number };
 type Reply =
   | { kind: "ok"; receivedBytes: number; totalBytes: number; complete: boolean }
   | { kind: "status"; status: number; body: unknown }
-  | { kind: "network" };
+  | { kind: "network" }
+  /** The line dies with the chunk half out: no bytes, no answer, ever. */
+  | { kind: "silent" }
+  /** The bytes all arrive and the server never answers. */
+  | { kind: "noAnswer" };
 
 /** What each chunk request will be answered with, in order. */
 let replies: Reply[] = [];
@@ -91,11 +105,20 @@ function installXhr(): void {
         queueMicrotask(() => {
           if (aborted) return;
 
+          // Nothing moves and nothing answers: the request just hangs, which
+          // is what a line that has gone dead actually looks like to a
+          // browser. No event is fired at all.
+          if (reply.kind === "silent") return;
+
           fire(uploadListeners, "progress", {
             lengthComputable: true,
             loaded: piece.size,
             total: piece.size,
           });
+          fire(uploadListeners, "loadend", {});
+
+          // The body is all out; the server takes it and says nothing.
+          if (reply.kind === "noAnswer") return;
 
           if (reply.kind === "network") {
             fire(listeners, "error", {});
@@ -124,6 +147,77 @@ function installXhr(): void {
   } as unknown as typeof XMLHttpRequest;
 
   vi.stubGlobal("XMLHttpRequest", FakeXhr);
+}
+
+/**
+ * An XHR whose bytes move only when the test says so.
+ *
+ * The one above answers in a microtask, which cannot express "slow": this
+ * one hands back `move()` and `answer()` so a chunk can take ten minutes a
+ * tenth at a time, which is what a bad evening on a mobile line looks like
+ * and is exactly the case a total-time limit would have killed.
+ */
+function installDrippingXhr(): { move: () => void; answer: () => void } {
+  const control = { move: () => undefined as void, answer: () => undefined as void };
+
+  const FakeXhr = function FakeXhr(this: unknown) {
+    const listeners = new Map<string, ((event: unknown) => void)[]>();
+    const uploadListeners = new Map<string, ((event: unknown) => void)[]>();
+    let offset = 0;
+    let loaded = 0;
+    let size = 0;
+
+    const fire = (map: Map<string, ((event: unknown) => void)[]>, name: string, event: unknown) => {
+      for (const listener of map.get(name) ?? []) listener(event);
+    };
+
+    const self = {
+      status: 0,
+      statusText: "",
+      responseText: "",
+      withCredentials: false,
+      open() {
+        /* one path only */
+      },
+      setRequestHeader(name: string, value: string) {
+        if (name.toLowerCase() === "x-chunk-offset") offset = Number(value);
+      },
+      addEventListener(name: string, listener: (event: unknown) => void) {
+        listeners.set(name, [...(listeners.get(name) ?? []), listener]);
+      },
+      upload: {
+        addEventListener(name: string, listener: (event: unknown) => void) {
+          uploadListeners.set(name, [...(uploadListeners.get(name) ?? []), listener]);
+        },
+      },
+      abort() {
+        fire(listeners, "abort", {});
+      },
+      send(piece: Blob) {
+        size = piece.size;
+        sent.push({ offset, bytes: piece.size });
+
+        control.move = () => {
+          loaded = Math.min(size, loaded + Math.max(1, Math.floor(size / 10)));
+          fire(uploadListeners, "progress", { lengthComputable: true, loaded, total: size });
+        };
+        control.answer = () => {
+          self.status = 200;
+          self.responseText = JSON.stringify({
+            receivedBytes: offset + size,
+            totalBytes: offset + size,
+            complete: true,
+          });
+          fire(listeners, "load", {});
+        };
+      },
+    };
+
+    return self;
+  } as unknown as typeof XMLHttpRequest;
+
+  vi.stubGlobal("XMLHttpRequest", FakeXhr);
+  return control;
 }
 
 /* -- fakes for the two fetch calls the engine makes ------------------------ */
@@ -178,6 +272,7 @@ function run(file: File) {
     lessonId: "les_1",
     file,
     onChange: (h) => phases.push(h.phase),
+    words,
   });
   return { handle, phases };
 }
@@ -355,6 +450,102 @@ describe("when the connection drops", () => {
   });
 });
 
+describe("when the line goes dead without saying so", () => {
+  /**
+   * A chunk that stops moving is ended and sent again.
+   *
+   * This is the failure a browser gives no event for: the socket is open,
+   * the request is in flight, and nothing will ever arrive. There was a
+   * `timeout` listener for it and nothing set `xhr.timeout`, so it could
+   * not fire — the bar froze on a number with no message, no retry and
+   * nothing to press, and the only way out was to reload and lose the
+   * chunk.
+   */
+  it("gives up on a chunk that has moved nothing for a minute, and retries it", async () => {
+    vi.useFakeTimers();
+
+    replies = [
+      { kind: "silent" },
+      { kind: "ok", receivedBytes: 10, totalBytes: 10, complete: true },
+    ];
+
+    const { handle, phases } = run(fileOf(10));
+
+    // Just under the minute: still waiting, because a lift or a cell
+    // handover is allowed to swallow thirty seconds.
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(sent).toHaveLength(1);
+    expect(phases.some((phase) => phase.kind === "retrying")).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    await handle.done;
+
+    // Sent again, from the same offset, as a network failure — not paused
+    // and not cancelled.
+    expect(sent).toEqual([
+      { offset: 0, bytes: 10 },
+      { offset: 0, bytes: 10 },
+    ]);
+    expect(phases.some((phase) => phase.kind === "retrying")).toBe(true);
+    expect(phases.some((phase) => phase.kind === "paused")).toBe(false);
+  });
+
+  /**
+   * A slow chunk is not a stalled one.
+   *
+   * 8 MB on a bad evening is legitimately twenty minutes, and `xhr.timeout`
+   * would have ended it at whatever number was written there. The clock is
+   * restarted by every byte, so a line that is merely slow never reaches
+   * the end of it.
+   */
+  it("lets a chunk take as long as it likes while bytes are still moving", async () => {
+    vi.useFakeTimers();
+
+    // Dripping: a tenth of the chunk every fifty seconds, for ten minutes.
+    const drip = installDrippingXhr();
+    const { handle } = run(fileOf(10));
+
+    for (let step = 0; step < 10; step += 1) {
+      await vi.advanceTimersByTimeAsync(50_000);
+      drip.move();
+    }
+    drip.answer();
+    await vi.advanceTimersByTimeAsync(1000);
+    await handle.done;
+
+    // Ten minutes, one chunk, no retry.
+    expect(sent).toHaveLength(1);
+  });
+
+  /**
+   * Waiting for the answer gets its own, longer limit.
+   *
+   * The bytes are on the server and it is writing 8 MB to disk and syncing
+   * them before it answers. Measuring that against the sending clock would
+   * abandon chunks that were about to succeed — and abandoning one after it
+   * lands is the expensive kind of wrong.
+   */
+  it("waits longer than a minute for the answer once the bytes are out", async () => {
+    vi.useFakeTimers();
+
+    replies = [
+      { kind: "noAnswer" },
+      { kind: "ok", receivedBytes: 10, totalBytes: 10, complete: true },
+    ];
+
+    const { handle } = run(fileOf(10));
+
+    // Two minutes after the last byte: still waiting.
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(sent).toHaveLength(1);
+
+    // Past five, it gives up and sends it again.
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await handle.done;
+    expect(sent).toHaveLength(2);
+  });
+});
+
 describe("when the session expires mid-upload", () => {
   /**
    * A 401 refreshes once and sends the same chunk again.
@@ -449,6 +640,7 @@ describe("telling the page that something moved", () => {
       lessonId: "les_1",
       file: fileOf(30),
       onChange: (h) => seen.push(h.phase),
+      words,
     });
     await handle.done;
 
@@ -476,6 +668,7 @@ describe("telling the page that something moved", () => {
       lessonId: "les_1",
       file: fileOf(10),
       onChange: (h) => handles.push(h),
+      words,
     });
     await handle.done;
 
@@ -508,10 +701,90 @@ describe("what the card shows", () => {
    * "about 10 minutes" standing still.
    */
   it("rounds the time left, and says nothing when it cannot tell", () => {
-    expect(timeLeft(0, 1000, null)).toBe("");
-    expect(timeLeft(900, 1000, 100)).toBe("less than a minute left");
-    expect(timeLeft(0, 600, 1)).toBe("about 10 minutes left");
-    expect(timeLeft(0, 7200, 1)).toBe("about 2 hours left");
+    expect(timeLeft(0, 1000, null, words)).toBe("");
+    expect(timeLeft(900, 1000, 100, words)).toBe("less than a minute left");
+    expect(timeLeft(0, 600, 1, words)).toBe("about 10 minutes left");
+    expect(timeLeft(0, 7200, 1, words)).toBe("about 2 hours left");
+  });
+
+  /**
+   * Never less than what is actually left.
+   *
+   * Eighty minutes used to come back as "about 1 hour", because the hours
+   * were rounded to the nearest one. The owner plans the rest of the
+   * evening around that figure, so under is a broken promise where over is
+   * a pleasant surprise. Everything rounds up now.
+   */
+  it("never says less time than is left", () => {
+    const minute = 60;
+    // 80 minutes: minutes, because they run to two hours, and not "1 hour".
+    expect(timeLeft(0, 80 * minute, 1, words)).toBe("about 80 minutes left");
+    // Just over two hours rounds up to three, not down to two.
+    expect(timeLeft(0, 125 * minute, 1, words)).toBe("about 3 hours left");
+    // And an exact figure stays exact.
+    expect(timeLeft(0, 180 * minute, 1, words)).toBe("about 3 hours left");
+    // Seconds round up to the minute, never down.
+    expect(timeLeft(0, 61, 1, words)).toBe("about 2 minutes left");
+  });
+
+  /**
+   * The other wait, which is the long one.
+   *
+   * Preparing a one-hour lesson is the better part of an hour, and the card
+   * used to show a bare percentage for all of it. The figure is worked out
+   * from how long the encode has been going and how far it has got, because
+   * there is no constant that would be right: an hour of film is not a fixed
+   * amount of work.
+   */
+  it("works out the time left while the server prepares a video", () => {
+    const minutes = (n: number) => n * 60;
+
+    // Ten minutes in and a tenth done: ninety minutes to go.
+    expect(prepareTimeLeft(10, minutes(10), words)).toBe("about 90 minutes left");
+    // Half an hour in and three-quarters done: ten minutes to go.
+    expect(prepareTimeLeft(75, minutes(30), words)).toBe("about 10 minutes left");
+    expect(prepareTimeLeft(99, minutes(30), words)).toBe("less than a minute left");
+  });
+
+  /**
+   * The elapsed time is the server's, not this machine's.
+   *
+   * It used to be a start time that the browser subtracted from its own
+   * clock. A laptop five minutes fast then reported five minutes of
+   * encoding that had not happened — and an estimate built on it — and one
+   * set wrongly by an hour showed nothing at all. A duration has no such
+   * failure: both ends measure with the server's clock.
+   */
+  it("does not read the browser's clock", () => {
+    const realNow = Date.now;
+    try {
+      // An hour out, in both directions. Neither may change the answer.
+      for (const skew of [-3_600_000, 0, 3_600_000]) {
+        Date.now = () => realNow() + skew;
+        expect(prepareTimeLeft(25, 600, words)).toBe("about 30 minutes left");
+      }
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
+  /**
+   * And says nothing rather than something wrong.
+   *
+   * The first poll of an encode is one reading of a bar that has barely
+   * moved, and extrapolating from it gives "about four hours left" — false,
+   * and the most discouraging thing the card could say. Silence for the
+   * first few per cent is the honest answer.
+   */
+  it("says nothing about the time left until it can tell", () => {
+    expect(prepareTimeLeft(null, 600, words)).toBe("");
+    expect(prepareTimeLeft(40, null, words)).toBe("");
+    expect(prepareTimeLeft(40, Number.NaN, words)).toBe("");
+    // Too early to tell: barely started, or barely moved.
+    expect(prepareTimeLeft(40, 5, words)).toBe("");
+    expect(prepareTimeLeft(1, 600, words)).toBe("");
+    // And nothing once it is finished.
+    expect(prepareTimeLeft(100, 600, words)).toBe("");
   });
 
   /**
@@ -539,20 +812,47 @@ describe("what the card shows", () => {
 
   it("names the rule that was broken, rather than saying it did not work", () => {
     const say = (code: string, status = 400) =>
-      describeVideoUploadFailure(new ApiError(status, code, "server words"), "lesson.mp4");
+      describeVideoUploadFailure(
+        new ApiError(status, code, "server words"),
+        "lesson.mp4",
+        words.failures,
+      );
 
     expect(say("VIDEO_TOOLS_MISSING")).toMatch(/ffmpeg is not installed/);
     expect(say("VIDEO_TYPE_REFUSED")).toMatch(/MP4, MOV, M4V, WebM or MKV/);
     expect(say("NOT_A_VIDEO")).toMatch(/may be damaged/);
+    expect(say("VIDEO_CHECK_FAILED", 503)).toMatch(/Nothing has been lost/);
     expect(say("UPLOAD_IN_PROGRESS")).toMatch(/Cancel that one first/);
     expect(say("LESSON_NOT_FOUND")).toMatch(/no longer there/);
     // A server that did not answer is a different thing from one that did.
     expect(say("UNKNOWN", 0)).toMatch(/didn’t answer/);
   });
 
+  /**
+   * "Could not be checked" and "is not a video" are opposite answers.
+   *
+   * One means the file is fine as far as anybody knows and every byte of it
+   * is still on the server; the other means those bytes are of no use to
+   * anyone. Told the wrong one, an owner re-sends nine gigabytes they did not
+   * need to, or throws away a file that was never the problem.
+   */
+  it("tells a video it could not check apart from one that is not a video", () => {
+    const checked = describeVideoUploadFailure(
+      new ApiError(503, "VIDEO_CHECK_FAILED", "server words"),
+      "lesson.mp4",
+      words.failures,
+    );
+
+    expect(checked).toContain("lesson.mp4");
+    expect(checked).toMatch(/whole file is on the server/);
+    expect(checked).toMatch(/few minutes/);
+    // Nothing that suggests the file is to blame.
+    expect(checked).not.toMatch(/damaged/);
+  });
+
   it("passes the server's own words through for the ones it writes best", () => {
     const tooBig = new ApiError(413, "VIDEO_TOO_LARGE", "That video is larger than 10 GB.");
-    expect(describeVideoUploadFailure(tooBig, "lesson.mp4")).toBe(
+    expect(describeVideoUploadFailure(tooBig, "lesson.mp4", words.failures)).toBe(
       "That video is larger than 10 GB.",
     );
   });

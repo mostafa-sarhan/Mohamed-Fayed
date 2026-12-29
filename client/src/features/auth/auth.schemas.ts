@@ -34,9 +34,9 @@ export function signInSchema(m: Messages) {
   });
 }
 
+/** An email and a password. A name is not asked for; see the server schema. */
 export function signUpSchema(m: Messages) {
   return z.object({
-    name: z.string().trim().min(2, m.nameTooShort).max(80, m.nameTooLong),
     email: emailField(m),
     password: z.string().min(8, m.passwordTooShort).max(128, m.passwordTooLong),
   });

@@ -75,18 +75,18 @@ describe("the language switch", () => {
     const user = userEvent.setup();
     const router = openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.click(languageSwitch());
 
     await waitFor(() => expect(where(router)).toBe("/en/login"));
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
   });
 
   it("keeps the query string", async () => {
     const user = userEvent.setup();
     const router = openAt("/ar/login?next=%2Far%2Faccount&email=sara%40example.com");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.click(languageSwitch());
 
     await waitFor(() =>
@@ -98,7 +98,7 @@ describe("the language switch", () => {
     const user = userEvent.setup();
     const router = openAt("/ar/login?next=%2Far#form");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.click(languageSwitch());
 
     await waitFor(() => expect(where(router)).toBe("/en/login?next=%2Far#form"));
@@ -108,7 +108,7 @@ describe("the language switch", () => {
     const user = userEvent.setup();
     openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.click(languageSwitch());
 
     await waitFor(() => expect(localStorage.getItem(LANG_STORAGE_KEY)).toBe("en"));
@@ -118,7 +118,7 @@ describe("the language switch", () => {
     const user = userEvent.setup();
     openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     expect(document.documentElement.dir).toBe("rtl");
 
     await user.click(languageSwitch());
@@ -138,11 +138,11 @@ describe("the language switch", () => {
     const user = userEvent.setup();
     const router = openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.click(languageSwitch());
 
     await waitFor(() => expect(where(router)).toBe("/en/login"));
-    expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Welcome back." })).toBeInTheDocument();
     vi.restoreAllMocks();
   });
 });
@@ -152,7 +152,7 @@ describe("a form being filled in", () => {
     const user = userEvent.setup();
     openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     const email = screen.getByLabelText("الإيميل");
     await user.type(email, "sara@example.com");
 
@@ -172,7 +172,7 @@ describe("a form being filled in", () => {
     const user = userEvent.setup();
     openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.type(screen.getByLabelText("الإيميل"), "not-an-email");
     await user.click(screen.getByRole("button", { name: "تسجيل الدخول" }));
 
@@ -209,7 +209,7 @@ describe("a refusal from the server", () => {
     const user = userEvent.setup();
     openAt("/ar/login");
 
-    await screen.findByRole("heading", { name: "أهلاً بيك تاني" });
+    await screen.findByRole("heading", { name: "أهلًا بيك تاني." });
     await user.type(screen.getByLabelText("الإيميل"), "sara@example.com");
     await user.type(screen.getByLabelText("كلمة السر"), "whatever");
     await user.click(screen.getByRole("button", { name: "تسجيل الدخول" }));

@@ -9,6 +9,14 @@ export const devices = {
 
   /** "Last active 2 hours ago" — the relative part is formatted separately. */
   lastActive: (when: string) => `Last active ${when}`,
+  /**
+   * Under the device the server thinks is this browser, left behind.
+   *
+   * The commonest reason for meeting this screen is a cleared cookie, which
+   * makes the same browser look like a new device — so one of the two in the
+   * way is probably the person reading this.
+   */
+  probablyThis: "Probably this browser, signed in before",
   thisDevice: "This device",
 
   signOut: "Sign out",

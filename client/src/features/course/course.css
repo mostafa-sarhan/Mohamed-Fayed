@@ -1,0 +1,30 @@
+/* What the join, content and payment pages share: the green button and the
+   row of ways to reach the owner. Each page's own look is in its own file. */
+
+.cp-join {
+  display: inline-flex; align-items: center; justify-content: space-between;
+  gap: 22px; height: 58px; padding-inline: 24px 7px; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent);
+  font-weight: 600; white-space: nowrap; transition: background 0.25s;
+}
+.cp-join:hover { background: var(--accent-2); }
+.cp-join i {
+  display: grid; place-items: center; width: 44px; height: 44px; overflow: hidden;
+  border-radius: 8px; background: #f3f1eb; color: #006039;
+}
+.cp-join i svg { transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.cp-join:hover i svg { transform: translateX(5px); }
+[dir="rtl"] .cp-join i svg { transform: scaleX(-1); }
+[dir="rtl"] .cp-join:hover i svg { transform: scaleX(-1) translateX(5px); }
+
+.cs-reach { display: flex; flex-wrap: wrap; gap: 10px; }
+.cs-reach a {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 52px; padding-inline: 26px; border: 1px solid currentColor;
+  border-radius: 12px; font-weight: 600; transition: background 0.25s, color 0.25s;
+}
+.cs-reach a:hover { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-join i svg { transition: none; }
+}

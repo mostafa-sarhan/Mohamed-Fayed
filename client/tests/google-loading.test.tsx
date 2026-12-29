@@ -56,6 +56,9 @@ function fakeApi({ paints = true } = {}) {
       parent.append(node);
     },
     disableAutoSelect: () => undefined,
+    // One Tap shares this object with the button; it draws nothing here.
+    prompt: () => undefined,
+    cancel: () => undefined,
   };
   return api;
 }
@@ -97,7 +100,7 @@ async function frames(count = 6): Promise<void> {
 const slot = () => document.querySelector("[data-gsi-slot]");
 const placeholder = () => document.querySelector("[data-gsi-slot] [aria-busy='true']");
 const realButton = () => document.querySelector("[data-google-button]");
-const divider = () => screen.queryByText("or");
+const divider = () => screen.queryByText("or with email");
 
 beforeEach(() => {
   resetRefreshState();

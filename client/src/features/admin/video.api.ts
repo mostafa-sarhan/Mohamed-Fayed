@@ -21,6 +21,16 @@ export type UploadInProgress = {
 export type VideoState = {
   status: VideoStatus | null;
   percent: number | null;
+  /**
+   * How long the encode now running has been going, in seconds, or null.
+   *
+   * With `percent`, this is what "about twenty minutes left" is made of. A
+   * duration rather than the moment it started: a start time would have to
+   * be subtracted from *this* machine's clock, and a laptop a few minutes
+   * out would report progress that had not happened. The server measures its
+   * own elapsed time and this end only divides.
+   */
+  preparingSeconds: number | null;
   originalName: string | null;
   durationSec: number | null;
   width: number | null;

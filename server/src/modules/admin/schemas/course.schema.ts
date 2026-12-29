@@ -50,7 +50,18 @@ export const attachmentIdSchema = z.strictObject({ lessonId: id, attachmentId: i
 /* -- modules --------------------------------------------------------------- */
 
 export const createModuleSchema = z.strictObject({ title });
-export const renameModuleSchema = z.strictObject({ title });
+
+/**
+ * Editing a module: its name, the sentence under it, or both.
+ *
+ * Both optional and at least one required, the same shape as a lesson's
+ * edit, so the name can be changed without the form having to resend a
+ * description it never loaded — and the description without the form
+ * claiming anything about the name.
+ */
+export const updateModuleSchema = z
+  .strictObject({ title: title.optional(), description: description.optional() })
+  .refine((value) => Object.keys(value).length > 0, "Nothing to change.");
 
 /* -- lessons --------------------------------------------------------------- */
 
@@ -84,7 +95,32 @@ export const updateLessonSchema = z
 
 /* -- the course ------------------------------------------------------------ */
 
-export const updateCourseSchema = z.strictObject({ isPublished: z.boolean() });
+/**
+ * The course itself: whether it is on the shelf, and its Arabic name.
+ *
+ * Both optional, and the service applies whichever arrived. `isPublished`
+ * used to be the only field and was required; leaving it required would mean
+ * the dashboard had to re-send the publish state in order to save a name,
+ * which is how a form ends up publishing a course by accident.
+ *
+ * The Arabic name is what the card provider puts in front of a student
+ * buying in Arabic. Empty is stored as null, not as an empty string: "the
+ * owner has not written one" and "the owner wrote nothing" are the same
+ * fact, and one of them makes the fallback read oddly.
+ */
+export const updateCourseSchema = z
+  .strictObject({
+    isPublished: z.boolean().optional(),
+    titleAr: z
+      .string()
+      .trim()
+      .max(200, "That name is too long.")
+      .nullish()
+      .transform((value) => (value === undefined ? undefined : value === "" ? null : value)),
+  })
+  .refine((body) => body.isPublished !== undefined || body.titleAr !== undefined, {
+    message: "Nothing to change.",
+  });
 
 /* -- the order ------------------------------------------------------------- */
 
@@ -116,7 +152,7 @@ export type ModuleIdParams = z.infer<typeof moduleIdSchema>;
 export type LessonIdParams = z.infer<typeof lessonIdSchema>;
 export type AttachmentIdParams = z.infer<typeof attachmentIdSchema>;
 export type CreateModuleInput = z.infer<typeof createModuleSchema>;
-export type RenameModuleInput = z.infer<typeof renameModuleSchema>;
+export type UpdateModuleInput = z.infer<typeof updateModuleSchema>;
 export type CreateLessonInput = z.infer<typeof createLessonSchema>;
 export type UpdateLessonInput = z.infer<typeof updateLessonSchema>;
 export type UpdateCourseInput = z.infer<typeof updateCourseSchema>;

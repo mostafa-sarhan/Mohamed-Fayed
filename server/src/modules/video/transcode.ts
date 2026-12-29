@@ -6,12 +6,21 @@
  * is the reasoning behind the settings, because every one of them is a
  * trade-off somebody will otherwise undo by accident.
  *
- * **One pass per rendition, not one pass with three outputs.** A single
- * ffmpeg invocation can write all three, and it is faster. It is also
- * all-or-nothing in the wrong way: a failure at 90% of a long encode loses
- * every rendition, and progress across a multi-output run is not reportable
- * as a percentage of anything the owner would recognise. Three runs means
- * three honest progress bars end to end and a failure that costs one.
+ * **One pass per rendition, not one pass with three outputs.** The usual
+ * claim for the single invocation is that decoding the original once instead
+ * of three times is the saving. It is not. Decoding a 20-second 1080p sample
+ * costs 1.5 CPU-seconds and encoding the ladder from it costs about 50, so
+ * the two decodes that are avoided are 3% of the bill — and a `split` into
+ * three encoders running at once gives most of that back in cache pressure.
+ * Measured on two 20-second samples, three invocations cost 49.8 and 47.0
+ * CPU-seconds; one invocation with three outputs, given the same number of
+ * threads in total, cost 49.1 and 49.7. It is a wash, and it is a wash for a
+ * 1.5x peak memory (575 MB against 845 MB, three encoders holding three
+ * lookahead buffers), an encode that is all-or-nothing where a failure at
+ * 90% loses every rendition rather than one, and a command line on which
+ * `-maxrate` written per rendition silently means `-maxrate` for all three.
+ *
+ * Three runs, then, which also buys honest progress: see `COST_EXPONENT`.
  *
  * **Keyframes forced on a fixed six-second expression.** For a player to
  * switch from 1080p to 480p mid-stream without a stall, every rendition has
@@ -56,13 +65,85 @@ export const SEGMENT_SECONDS = 6;
  * that has taken every core there is, and the scheduler then hands the site
  * its slice a few milliseconds at a time.
  *
- * One core is left free. This is a single-box deployment — the site, the API
- * and Postgres are all on the machine doing the encoding — so the core that
- * is left is the one that keeps the course usable while a video is being
- * prepared. It costs about an eighth of the encoding speed, once per video,
- * for a dashboard that still works.
+ * One core is left free, down to a floor of two. This is a single-box
+ * deployment — the site, the API and Postgres are all on the machine doing
+ * the encoding — so the core that is left is the one that keeps the course
+ * usable while a video is being prepared. On the eight-core machine this was
+ * written for, that costs about an eighth of the encoding speed for a
+ * dashboard that still works, and is a good trade.
+ *
+ * The floor is there because "one core free" on the two-core server this
+ * actually runs on meant one thread, and one thread meant an hour of lesson
+ * took an hour and a half of encoding. Below three cores the subtraction
+ * stops: both are used, and `nice -n 19` is what keeps the site ahead of
+ * them. That is the right tool at two cores and the wrong one at eight —
+ * niceness decides who wins a contested core, and with every core taken
+ * there is no winning, only a slice every few milliseconds.
  */
-const ENCODE_THREADS = Math.max(1, cpus().length - 1);
+const ENCODE_THREADS = Math.min(cpus().length, Math.max(2, cpus().length - 1));
+
+/**
+ * The x264 preset, chosen by measurement rather than by instinct.
+ *
+ * `slow` was here, with a comment saying a faster preset is "a smaller bill
+ * and a blurrier slide". Half of that is true. Measured on two 20-second
+ * 1080p samples of exactly the material this course is made of — dense
+ * slides with small text, a camera inset and a moving cursor — three
+ * interleaved rounds each, CPU-seconds for the whole ladder, and VMAF
+ * against the source scaled to the same height:
+ *
+ * ```
+ *   preset     CPU (dense)  CPU (gentle)   VMAF 1080p   VMAF 480p
+ *   slow          56.4          51.5          96.71        96.86
+ *   medium        49.0          46.5          96.62        96.71
+ *   faster        54.7*         47.2*         96.44        96.46
+ *   veryfast      39.4          37.7          94.88        94.94
+ *   (* one round, not a median: see the note below)
+ * ```
+ *
+ * `medium` is 11% to 13% cheaper than `slow` for 0.09 of a VMAF point,
+ * which is nothing — it is below the noise in the measurement, let alone
+ * below what an eye can find. The crop of the smallest text on the densest
+ * slide, at full size, is indistinguishable from `slow`'s.
+ *
+ * `veryfast` is the tempting one: 30% cheaper. It is also where the curve
+ * breaks — 1.8 VMAF and 3.6 dB of PSNR, and a file 9% smaller at the same
+ * CRF, which is the encoder quietly spending fewer bits rather than
+ * spending them better. For nine minutes off a one-hour lesson that is
+ * encoded once and watched for years, it is the wrong side of the trade.
+ *
+ * `fast` and `faster` are in the table because they are surprising: on this
+ * material they both cost *more* than `medium` while scoring lower, in
+ * every run. VBV is the likely reason — `-maxrate` binds, and the cheaper
+ * presets need more bits to hold the same quality, so they spend longer
+ * against the ceiling. Whatever the cause, there is no reason to prefer
+ * them, so neither was promoted to a full three-round median.
+ *
+ * None of this is where the hour went: see `ENCODE_THREADS`.
+ */
+const PRESET = "medium";
+
+/**
+ * What each rung costs, relative to the others, for the progress bar.
+ *
+ * The bar used to give every rendition an equal third. That is a comfortable
+ * lie: 1080p is more than half the work and 480p is a sixth, so the bar
+ * crawled to 33% over most of an hour and then ran to 100% in twenty
+ * minutes — which is the shape that teaches an owner to stop believing it.
+ *
+ * Encoding cost goes with pixel count, but not linearly: a smaller picture
+ * is cheaper per pixel as well, because the motion search has less ground to
+ * cover. Ten published videos on the live server give 1089s, 565s and 307s
+ * of 1080p, 720p and 480p for the same film, and those three fit
+ * `height ** 1.55` to within 2% — so that is what is used, rather than three
+ * constants that would be wrong the moment a rendition is added or a source
+ * is too short for 1080p.
+ */
+const COST_EXPONENT = 1.55;
+
+export function weightsFor(chosen: readonly Rendition[]): number[] {
+  return chosen.map((rendition) => rendition.height ** COST_EXPONENT);
+}
 
 /**
  * What the playlists say the key is at.
@@ -106,6 +187,29 @@ export const RENDITIONS: readonly Rendition[] = [
   { name: "480p", height: 480, maxrateKbps: 1400, bufsizeKbps: 2800, audioKbps: 96 },
 ];
 
+/**
+ * How long each stage took, in seconds, for the one line the worker logs.
+ *
+ * Kept because "preparing is slow" is not a thing anybody can act on. These
+ * four numbers say which part to argue with: whether a lesson that took two
+ * hours spent them reading the file, encoding it, or writing the result,
+ * and whether a change to the ladder moved the number it was meant to move.
+ *
+ * Encrypting has no entry of its own, and that is the finding rather than an
+ * omission: AES-128 happens inside the HLS muxer as each segment is written,
+ * so it is not a stage that could be timed separately. Encrypting a whole
+ * published hour with `openssl` takes about two seconds, against an hour of
+ * encoding — it rounds to nothing wherever it is counted.
+ */
+export type StageSeconds = {
+  /** ffprobe, deciding what the file is and whether it is a video at all. */
+  probe: number;
+  /** Every rendition, which is essentially the whole of it. */
+  encode: number;
+  /** The poster frame. */
+  poster: number;
+};
+
 export type TranscodeResult = {
   variants: string[];
   durationSec: number;
@@ -114,6 +218,7 @@ export type TranscodeResult = {
   posterName: string;
   /** The random AES key, for the caller to seal. Never written to the database raw. */
   key: Buffer;
+  stages: StageSeconds;
 };
 
 export type TranscodeOptions = {
@@ -149,7 +254,20 @@ export class TranscodeFailed extends Error {
 export async function transcode(options: TranscodeOptions): Promise<TranscodeResult> {
   const { sourcePath, demuxer, workDir, onProgress, signal } = options;
 
+  /*
+   * Nothing is spawned for an encode that has already been called off.
+   *
+   * `runTool` adds its abort listener after the spawn, and a listener added
+   * to a signal that has already fired is never called — so a signal aborted
+   * before this point would have run ffprobe and then every rendition to the
+   * end. The caller checks too; this is the line that makes it true however
+   * the signal got here.
+   */
+  if (signal.aborted) throw new TranscodeFailed("cancelled", "The video was cancelled.");
+
+  const probeStarted = Date.now();
   const facts = await probeVideo(sourcePath, demuxer);
+  const probeSeconds = (Date.now() - probeStarted) / 1000;
 
   /*
    * One random key for this video, and a key file ffmpeg can read.
@@ -189,8 +307,16 @@ export async function transcode(options: TranscodeOptions): Promise<TranscodeRes
     const keyInfo = join(workDir, "key_info");
     await writeFile(keyInfo, `${KEY_URI}\n${keyPath}\n${iv}\n`, { mode: 0o600 });
 
+    // See COST_EXPONENT: the bar advances by what each rendition actually costs,
+    // so a minute of bar is a minute of work wherever in the ladder it falls.
+    const cost = weightsFor(chosen);
+    const total = cost.reduce((sum, each) => sum + each, 0);
+
+    const encodeStarted = Date.now();
     const done: string[] = [];
     for (const [index, rendition] of chosen.entries()) {
+      const share = cost[index] ?? 1;
+      const before = cost.slice(0, index).reduce((sum, each) => sum + each, 0);
       await encodeOne({
         rendition,
         facts,
@@ -200,17 +326,19 @@ export async function transcode(options: TranscodeOptions): Promise<TranscodeRes
         keyInfo,
         signal,
         onProgress: (fraction) => {
-          // Each rendition is an equal share of the whole, so the bar moves
-          // at a steady pace rather than racing through 480p and crawling
-          // through 1080p.
-          onProgress((index + fraction) / chosen.length);
+          onProgress((before + fraction * share) / total);
         },
       });
       done.push(rendition.name);
     }
 
+    const encodeSeconds = (Date.now() - encodeStarted) / 1000;
+
     await writeMasterPlaylist(workDir, chosen, facts);
+
+    const posterStarted = Date.now();
     const posterName = await writePoster({ sourcePath, demuxer, workDir, facts, signal });
+    const posterSeconds = (Date.now() - posterStarted) / 1000;
 
     onProgress(1);
 
@@ -221,6 +349,7 @@ export async function transcode(options: TranscodeOptions): Promise<TranscodeRes
       height: Math.min(chosen[0]!.height, evenHeight(facts.height)),
       posterName,
       key,
+      stages: { probe: probeSeconds, encode: encodeSeconds, poster: posterSeconds },
     };
   } finally {
     await videoStorage.removeKeyFile(keyName);
@@ -299,8 +428,18 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
     "-hide_banner",
     "-loglevel",
     "error",
+    /*
+     * Progress on stdout, which nothing else here is using.
+     *
+     * It shared the pipe with the errors, and the cost was the errors: a
+     * twelve-line block every second is about 700 bytes per second of film,
+     * so an hour-long encode pushes two and a half megabytes through the
+     * pipe whose last 64 KiB is the only thing kept. The tail that ends up
+     * in the failure message was then the last few seconds of `frame=` and
+     * `fps=` rather than the sentence ffmpeg actually stopped on.
+     */
     "-progress",
-    "pipe:2",
+    "pipe:1",
     ...safeInputArgs(demuxer),
 
     "-i",
@@ -340,15 +479,9 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
     "high",
     "-pix_fmt",
     "yuv420p",
-    /*
-     * `slow`, and that is the point of the whole file.
-     *
-     * A faster preset is a smaller bill and a blurrier slide. This runs at
-     * low priority on a machine that is otherwise waiting, once per video,
-     * for a thing students will watch for years.
-     */
+    // See PRESET: measured, not assumed.
     "-preset",
-    "slow",
+    PRESET,
     "-crf",
     "20",
     // See ENCODE_THREADS: nice alone does not keep the site responsive.
@@ -400,7 +533,7 @@ async function encodeOne(options: EncodeOneOptions): Promise<void> {
     timeoutMs: ENCODE_TIMEOUT_MS,
     lowPriority: true,
     signal,
-    onStderr: (chunk) => {
+    onStdout: (chunk) => {
       const seconds = progressSeconds(chunk);
       if (seconds !== null && facts.durationSec > 0) {
         onProgress(Math.min(1, seconds / facts.durationSec));

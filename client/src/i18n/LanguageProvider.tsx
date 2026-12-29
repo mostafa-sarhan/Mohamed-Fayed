@@ -33,7 +33,17 @@ export function LanguageProvider({ lang, children }: { lang: Lang; children: Rea
   }, [lang]);
 
   const value = useMemo<LanguageValue>(
-    () => ({ lang, dir: dirOf(lang), locale: localeOf(lang), t: DICTIONARIES[lang] }),
+    () => ({
+      lang,
+      dir: dirOf(lang),
+      locale: localeOf(lang),
+      t: DICTIONARIES[lang],
+      // The site's language is its address, so its switch is a link and
+      // there is nothing here to call. See LanguageValue.setLang.
+      setLang: () => {
+        /* The address decides, in LanguageRoute. */
+      },
+    }),
     [lang],
   );
 
