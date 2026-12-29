@@ -12,6 +12,7 @@ import { sweepKeyRequests } from "./lib/video/key-requests.js";
 import { sweepVideoKeys, sweepVideoWork } from "./lib/video/video-storage.js";
 import { checkVideoTools, reportVideoTools } from "./lib/video/video-tools.js";
 import { sweepExpiredUploads } from "./modules/admin/services/video/index.js";
+import { sweepUnusedHomeMedia } from "./modules/site/services/site-media-cleanup.js";
 import { sweepPendingPayments } from "./lib/payments/sweep.js";
 import { startVideoWorker, stopVideoWorker } from "./modules/video/worker.js";
 
@@ -103,6 +104,34 @@ const keyRequestSweep = setInterval(
 );
 keyRequestSweep.unref();
 
+/*
+ * The home page's leftovers: once at start, then daily.
+ *
+ * A save deletes the files it has just orphaned, so this exists for the two
+ * cases a save cannot see — what was already orphaned before saves did that,
+ * and bytes a worker wrote in the moment between a save and its row going.
+ * Neither is urgent and both are held back forty-eight hours, which is what
+ * keeps the sweep away from a film uploaded into an editor that is still
+ * open.
+ *
+ * At start as well as daily because a server that is restarted every day
+ * would otherwise never reach the interval, and because the first run is the
+ * one that clears everything the old behaviour left behind.
+ */
+void sweepUnusedHomeMedia().catch((failure: unknown) => {
+  console.error("Could not sweep the home page's unused files:", failure);
+});
+
+const homeMediaSweep = setInterval(
+  () => {
+    void sweepUnusedHomeMedia().catch((failure: unknown) => {
+      console.error("Could not sweep the home page's unused files:", failure);
+    });
+  },
+  24 * 60 * 60 * 1000,
+);
+homeMediaSweep.unref();
+
 const paymentSweep = setInterval(
   () => {
     void sweepPendingPayments().catch((failure: unknown) => {
@@ -179,6 +208,7 @@ async function finishShutdown(): Promise<void> {
   // about to be let go of.
   clearInterval(paymentSweep);
   clearInterval(keyRequestSweep);
+  clearInterval(homeMediaSweep);
 
   await Promise.all([
     stopVideoWorker(),

@@ -23,6 +23,8 @@ import {
   STARTING_LOGOS,
   STARTING_QUESTIONS,
 } from "./built-in.js";
+import { assetsOnTheHomePage } from "./public-media.js";
+import { forgetHomeFiles, homeFilesNoLongerUsed, type UnusedFile } from "./site-media-cleanup.js";
 import { refuseForeignAssets } from "./site-media.js";
 import type { Pair, SiteHome, SiteSettingsView, SiteView } from "./site.types.js";
 
@@ -363,7 +365,18 @@ export async function saveSite(input: SaveInput): Promise<SiteView> {
 
   const home = input.home;
 
-  await prisma.$transaction(async (tx) => {
+  const unused = await prisma.$transaction(async (tx): Promise<UnusedFile[]> => {
+    /*
+     * What the page points at now, read before a word of it is changed.
+     *
+     * Inside the transaction, so this and the matching read at the end are
+     * two views of one database rather than two requests that raced. The
+     * difference between the two is the page's old files, and the save is
+     * the only moment anything knows that a file has been replaced: by the
+     * next request the row that named it is gone and nothing remembers.
+     */
+    const before = await assetsOnTheHomePage(tx);
+
     await tx.homeContent.upsert({
       where: { id: "home" },
       create: {
@@ -458,7 +471,50 @@ export async function saveSite(input: SaveInput): Promise<SiteView> {
         await tx.faqItem.update({ where: { id: question.id }, data });
       }
     }
+
+    /*
+     * The files the page has stopped using, and their rows.
+     *
+     * Asked of the database rather than worked out from `input`, and that is
+     * the whole reason it is correct: an existing film's row keeps the asset
+     * it was created with — `update` above never touches `assetId` — so the
+     * id the editor sent for it is a claim, not a fact. Reading the page back
+     * after the writes asks what it actually points at.
+     *
+     * The rows go here, inside the transaction, with the save that orphaned
+     * them. The bytes go after it commits. A save that fails on its last
+     * statement therefore deletes nothing at all, which is the only
+     * behaviour worth having: the page would still be showing those films.
+     */
+    const after = await assetsOnTheHomePage(tx);
+    const freed = [...before].filter((id) => !after.has(id));
+
+    const going = await homeFilesNoLongerUsed(tx, freed);
+    if (going.length > 0) {
+      /*
+       * The asset row, and with it the job. `VideoJob.asset` cascades, so
+       * deleting the asset of a film still being encoded removes the job —
+       * which is what stops the worker: its next heartbeat finds no job and
+       * it aborts ffmpeg, exactly as cancelling a lesson's video does.
+       */
+      await tx.asset.deleteMany({ where: { id: { in: going.map((file) => file.assetId) } } });
+    }
+    return going;
   });
+
+  /*
+   * Committed. Now the bytes.
+   *
+   * Never before, and never inside: an unlink is slow enough to hold a
+   * database lock open for no reason, and a file deleted by a transaction
+   * that then rolled back cannot be brought back.
+   *
+   * A worker that was part way through publishing one of these films — the
+   * loop written, the asset row not yet updated — will write two files that
+   * no row names. The daily sweep collects them; there is nothing to be done
+   * about it here, because at this moment those bytes have no name to delete.
+   */
+  await forgetHomeFiles(unused);
 
   return readSite();
 }

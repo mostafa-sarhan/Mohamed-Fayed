@@ -16,7 +16,7 @@
 
 import type { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { AssetStatus, VideoJobKind } from "@prisma/client";
+import { AssetStatus, type Prisma, VideoJobKind } from "@prisma/client";
 import type { Response } from "express";
 import { prisma } from "../../../config/prisma.js";
 import { storage } from "../../../lib/storage/storage.js";
@@ -58,15 +58,25 @@ const PUBLIC_TYPES = new Set([
  * off the page, not to make it secret, and the editor's own preview has to
  * be able to show a hidden row while deciding whether to bring it back.
  */
-export async function assetsOnTheHomePage(): Promise<Set<string>> {
-  const [home, films, logos] = await Promise.all([
-    prisma.homeContent.findUnique({
-      where: { id: "home" },
-      select: { heroMediaAssetId: true, mentorPhotoAssetId: true, trailerPosterAssetId: true },
-    }),
-    prisma.showcaseItem.findMany({ select: { assetId: true } }),
-    prisma.clientLogo.findMany({ select: { assetId: true } }),
-  ]);
+export async function assetsOnTheHomePage(
+  tx: Prisma.TransactionClient = prisma,
+): Promise<Set<string>> {
+  /*
+   * A transaction client is accepted so a save can ask this twice — once
+   * before it writes and once after — and get two pictures of the same
+   * database rather than two requests that raced each other. On its own it
+   * is the ordinary client and this is the request-time check it always was.
+   *
+   * Sequential rather than `Promise.all` when a transaction is given:
+   * Prisma's interactive transactions are one connection, and three queries
+   * started at once on one connection are three queries queued anyway.
+   */
+  const home = await tx.homeContent.findUnique({
+    where: { id: "home" },
+    select: { heroMediaAssetId: true, mentorPhotoAssetId: true, trailerPosterAssetId: true },
+  });
+  const films = await tx.showcaseItem.findMany({ select: { assetId: true } });
+  const logos = await tx.clientLogo.findMany({ select: { assetId: true } });
 
   const ids = new Set<string>();
   for (const id of [
