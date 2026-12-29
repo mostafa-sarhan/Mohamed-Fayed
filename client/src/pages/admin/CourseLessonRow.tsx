@@ -102,12 +102,15 @@ export function CourseLessonRow(props: LessonRowProps) {
         {number}
       </span>
 
+      {/* The name in a `<bdi>` rather than `dir="auto"` on the link: the link
+          is the flex item that `text-start` aligns, and an English name on
+          it turned that item left-to-right and threw the name to the far end
+          of the row, away from the "1.3" beside it. See CourseModuleCard. */}
       <Link
         to={`/admin/course/lessons/${lesson.id}`}
-        dir="auto"
         className="-my-2.5 min-w-0 flex-1 basis-[calc(100%-2.75rem)] rounded-[6px] py-2.5 text-start font-medium leading-[1.35] text-ink nav:basis-auto nav:truncate focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
       >
-        {lesson.title}
+        <bdi dir="auto">{lesson.title}</bdi>
       </Link>
 
       {/* The facts. On a phone they sit on their own line under the title,

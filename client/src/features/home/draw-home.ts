@@ -28,7 +28,12 @@ export function drawHome(words: HomeWords, saved: SavedHome, lang: Lang): HomeCo
       join: say(saved.heroCtaLabel),
     },
 
-    trailer: { ...words.trailer, src: saved.trailerSrc, poster: saved.trailerPosterSrc },
+    trailer: {
+      ...words.trailer,
+      src: saved.trailerSrc,
+      poster: saved.trailerPosterSrc,
+      ratio: saved.trailerRatio ?? null,
+    },
 
     works: films.map((film, at) => ({
       id: film.id,

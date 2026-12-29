@@ -143,11 +143,10 @@ export function StudentActivityCard({ student }: { student: StudentDetail }) {
                   card, which clips rather than scrolls, cut the third one off.
                 */}
                 <td
-                  dir="auto"
                   className="max-w-0 truncate px-5 py-3 text-start text-[14px] text-ink"
                   title={row.label}
                 >
-                  {row.label}
+                  <bdi dir="auto">{row.label}</bdi>
                 </td>
                 <td className="whitespace-nowrap px-5 py-3 text-[14px] text-muted">
                   {formatMoment(row.at, locale, t.admin.time)}

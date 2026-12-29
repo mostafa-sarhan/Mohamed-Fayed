@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import type { Fact, HomeContent } from "./content.types";
 import { JoinButtons, RisingLines } from "./parts";
 import { useFilm } from "./use-film";
@@ -66,7 +66,21 @@ export function Trailer({ content }: { content: HomeContent }) {
   });
 
   return (
-    <div ref={box} className={`hm-trailer ${playing ? "is-playing" : moving ? "is-moving" : ""}`}>
+    <div
+      ref={box}
+      className={`hm-trailer ${playing ? "is-playing" : moving ? "is-moving" : ""}`}
+      /*
+       * The film's own shape, as the frame's shape.
+       *
+       * Set here rather than in the stylesheet because only the server knows
+       * it: it measured the film when it prepared it. A frame of any other
+       * shape is black bars down the sides or across the top — which is what
+       * the page had at 1165x600 and at 1440x900 respectively — or a cropped
+       * picture, which is worse. Null, before there is a prepared film, falls
+       * through to the 16:9 in the stylesheet.
+       */
+      style={trailer.ratio === null ? undefined : { "--film": trailer.ratio } as CSSProperties}
+    >
       {playing && trailer.src !== null ? (
         <video src={trailer.src} poster={trailer.poster ?? undefined} controls autoPlay playsInline />
       ) : (
@@ -76,8 +90,9 @@ export function Trailer({ content }: { content: HomeContent }) {
               <img
                 src={trailer.poster}
                 alt={trailer.alt}
-                width={1600}
-                height={900}
+                // No width and height: the frame above already holds exactly
+                // the room the still will fill, from the film's own shape, so
+                // an intrinsic size here could only disagree with it.
                 // The largest thing above the fold. Lowercase and spread because
                 // React 18 warns about the camelCase name.
                 {...{ fetchpriority: "high" }}

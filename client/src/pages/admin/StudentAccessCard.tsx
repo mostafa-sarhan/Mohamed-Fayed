@@ -1,6 +1,7 @@
 import { formatDay } from "../../features/admin/format-date";
 import { formatEgp } from "../../features/admin/money";
 import type { StudentDetail } from "../../features/admin/students.api";
+import { isolate } from "../../i18n/isolate";
 import { useI18n } from "../../i18n/useAdminI18n";
 import type { AdminDictionary } from "../../i18n/types";
 import { Card, CardTitle } from "./AccountCards";
@@ -71,18 +72,20 @@ export function StudentAccessCard({
           who never bought anything read exactly alike.
         */}
         {enrolment?.revokedAt != null && (
-          <p dir="auto" className="mt-3 rounded-[10px] bg-soft px-3 py-2.5 text-start text-[13px] text-muted">
+          /* Our sentence with his reason at the end of it, so the sentence
+             follows the page and the reason is isolated inside it. */
+          <p className="mt-3 rounded-[10px] bg-soft px-3 py-2.5 text-start text-[13px] text-muted">
             {words.removedOn(formatDay(enrolment.revokedAt, locale) ?? "")}
-            {enrolment.revokeReason === null ? "." : `: ${enrolment.revokeReason}`}
+            {enrolment.revokeReason === null ? "." : `: ${isolate(enrolment.revokeReason)}`}
           </p>
         )}
 
         {student.suspendReason !== null && (
-          <p dir="auto" className="mt-3 rounded-[10px] bg-danger-bg px-3 py-2.5 text-start text-[13px] text-danger">
+          <p className="mt-3 rounded-[10px] bg-danger-bg px-3 py-2.5 text-start text-[13px] text-danger">
             {student.suspendedAt === null
               ? words.suspendedNoDay
               : words.suspendedOn(formatDay(student.suspendedAt, locale) ?? "")}
-            : {student.suspendReason}
+            : {isolate(student.suspendReason)}
           </p>
         )}
 

@@ -165,6 +165,7 @@ function previewShape(home: HomeSave["home"]): SavedHome {
     ...home,
     trailerSrc: home.trailer.src,
     trailerPosterSrc: home.trailerPosterSrc ?? home.trailer.posterSrc,
+    trailerRatio: home.trailerRatio,
     films: home.films.map((row) => ({
       id: row.rowId,
       builtIn: row.startsAs,

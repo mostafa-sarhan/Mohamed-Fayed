@@ -96,11 +96,20 @@ export function CourseModuleCard({
         </span>
 
         <div className="min-w-0 flex-1">
-          <h2
-            dir="auto"
-            className="m-0 truncate text-start text-[15px] font-semibold tracking-[-0.02em] text-ink rtl:tracking-normal"
-          >
-            {module.title}
+          {/*
+            The name keeps its own direction; the line it sits on does not.
+
+            `dir="auto"` used to be on the heading itself, and a heading is a
+            block: an English name turned the whole block left-to-right, so
+            `text-start` resolved to the left and the name slid to the far
+            side of the card, away from the number beside it, while the
+            lesson count underneath stayed on the right. A `<bdi>` is inline
+            and isolating, so "01-AI TOOLS" still reads in its own order and
+            the heading is still the page's, which is what puts the name next
+            to its number.
+          */}
+          <h2 className="m-0 truncate text-start text-[15px] font-semibold tracking-[-0.02em] text-ink rtl:tracking-normal">
+            <bdi dir="auto">{module.title}</bdi>
           </h2>
           <p className="m-0 text-[13px] text-muted">{words.lessons(module.lessons.length)}</p>
         </div>

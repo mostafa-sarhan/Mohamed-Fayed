@@ -215,6 +215,7 @@ describe("what stops a page being saved", () => {
     trailer: READY,
     trailerPosterAssetId: null,
     trailerPosterSrc: null,
+    trailerRatio: null,
     mentorPhotoAssetId: null,
     mentorPhotoSrc: null,
     films: ["a", "b", "c"].map((id) => ({

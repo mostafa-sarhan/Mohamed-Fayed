@@ -458,7 +458,15 @@ export function CoursePage() {
           >
             {words.title}
           </h1>
-          <p dir="auto" className="m-0 mt-2 text-start text-[14px] text-muted">
+          {/* No `dir="auto"`: this is a sentence of ours with his name in it,
+              and a sentence belongs to the language it is written in. With
+              `auto` the English course name decided the direction of the
+              whole line and the Arabic read "وحدات · 15 درس · 0 مجاني 6 ·
+              AI Commercials" — every piece in the wrong place. The isolate
+              around the name is what keeps the name itself in order; the
+              paragraph takes its direction from the page, as `<html dir>`
+              sets it. */}
+          <p className="m-0 mt-2 text-start text-[14px] text-muted">
             {words.summary(
               // Isolated, because this is the owner's name inside our
               // sentence: see src/i18n/isolate.ts.

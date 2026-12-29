@@ -1025,7 +1025,14 @@ describe("the lesson page's states", () => {
     renderAdmin("/admin/course/lessons/les_a");
 
     await screen.findByRole("heading", { level: 1, name: "A" });
-    expect(screen.getByText("Module 1 · Foundations · lesson 1")).toBeInTheDocument();
+    // The module's name is wrapped in a directional isolate before it goes
+    // into this sentence, the same as the course's name in the summary line
+    // above, so the match ignores formatting characters. See `plain`.
+    expect(
+      screen.getByText((_, node) =>
+        plain(node?.textContent ?? "") === "Module 1 · Foundations · lesson 1",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Title")).toHaveValue("A");
     expect(screen.getByLabelText(/What the student will learn/)).toHaveValue("What a prompt is.");
   });

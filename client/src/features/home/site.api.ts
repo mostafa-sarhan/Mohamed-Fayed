@@ -62,6 +62,12 @@ export type SavedHome = {
   trailerPosterSrc: string | null;
   /** The still the owner chose himself, if he did. */
   trailerPosterAssetId?: string | null;
+  /**
+   * The film's width over its height, measured by the server when it prepared
+   * it. Null before there is a prepared film, when the page falls back to
+   * 16:9 — the shape every trailer so far has had.
+   */
+  trailerRatio?: number | null;
   mentorPhotoSrc: string | null;
   films: SavedFilm[];
   logos: SavedLogo[];

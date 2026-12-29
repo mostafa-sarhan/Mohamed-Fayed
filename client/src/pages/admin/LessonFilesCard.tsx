@@ -95,8 +95,8 @@ export function LessonFilesCard({
       {uploading === null ? null : (
         <div className="mt-4">
           <div className="flex items-center justify-between gap-3 text-[13px]">
-            <span dir="auto" className="min-w-0 flex-1 truncate text-start font-medium text-ink">
-              {uploading}
+            <span className="min-w-0 flex-1 truncate text-start font-medium text-ink">
+              <bdi dir="auto">{uploading}</bdi>
             </span>
             <span dir="ltr" className="flex-none tabular-nums text-muted">
               {numbers.format(Math.round(progress * 100))}%
@@ -188,10 +188,9 @@ export function LessonFilesCard({
                   // the name the browser suggests, not the thing that makes it
                   // a download.
                   download={file.originalName}
-                  dir="auto"
                   className="block truncate rounded-[4px] text-start text-[14px] font-medium text-ink underline decoration-transparent underline-offset-[3px] transition-[text-decoration-color] duration-200 hover:decoration-current focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                 >
-                  {file.title}
+                  <bdi dir="auto">{file.title}</bdi>
                 </a>
                 {/* KB, MB: the same units in both languages. */}
                 <span dir="ltr" className="block text-start text-[13px] text-muted">

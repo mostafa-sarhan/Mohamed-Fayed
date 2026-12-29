@@ -89,6 +89,17 @@ export type SiteHome = {
   trailerPosterSrc: string | null;
   /** The still the owner chose himself, as against one taken from the film. */
   trailerPosterAssetId: string | null;
+  /**
+   * The film's own shape: its width divided by its height.
+   *
+   * Sent because the page cannot measure a film before it has loaded one, and
+   * a frame of the wrong shape is either black bars or a cropped picture —
+   * both of which the page had, in different window sizes, until this was
+   * added. Null when there is no film yet, or one that has not been prepared:
+   * the worker is what measures it. The page then draws its frame 16:9, which
+   * is what every trailer the site has ever been given has been.
+   */
+  trailerRatio: number | null;
   mentorPhotoSrc: string | null;
   films: SiteFilm[];
   logos: SiteLogo[];

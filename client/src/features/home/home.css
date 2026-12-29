@@ -67,27 +67,53 @@
 .hm-hero > div { transition: opacity 0.9s 0.35s, transform 1.1s 0.35s var(--ease); }
 .hm-hero:not(.is-in) > div { opacity: 0; transform: translateY(26px); }
 
+/*
+ * The band is the film's shape, whatever shape the film is.
+ *
+ * It used to be a band of the window's shape — `height: min(88vh, 56vw)` with
+ * a 420px floor — and the film fitted inside it. Two ways of being wrong at
+ * once, because a window is never the shape of a film: at 1165x600 the band
+ * came out at 2.21:1 against a 16:9 film and left 113px of black down each
+ * side, and at sizes where the band was the taller of the two the black went
+ * across the top and bottom instead. Before this, `cover` had cropped it
+ * instead, which cut words off the picture.
+ *
+ * So the shape comes from the film and the window only decides how big it is:
+ *
+ * - `aspect-ratio` is `--film`, which `Hero.tsx` sets from the width and
+ *   height the server measured when it prepared the film. 16/9 until there
+ *   is one, which is what every trailer the site has had has been. The
+ *   *frame* is therefore right from the first paint, before a byte of the
+ *   film or the still has arrived, so nothing moves as they load.
+ * - The width is the full column, unless that would make the band taller than
+ *   the room there is — `--tall` — in which case the height is what is
+ *   capped and the band is narrower and centred. That is the only honest
+ *   answer on a wide, short window: a 16:9 film across 1920px needs 1080px of
+ *   height, and if the window has not got it, something has to give, and it
+ *   is better that it be the width than the picture.
+ *
+ * `min-height` is gone with the rest of it. It was what made the band nearly
+ * square under about 750px, and a floor in pixels cannot be squared with a
+ * frame that is a shape.
+ */
 .hm-trailer {
-  position: relative; height: min(88vh, 56vw); min-height: 420px; overflow: clip;
+  --tall: 88vh;
+  position: relative; overflow: clip;
+  width: min(100%, calc(var(--tall) * var(--film, 1.7778)));
+  aspect-ratio: var(--film, 1.7778);
+  margin-inline: auto;
   background: #000; color: #fff;
   clip-path: inset(0 calc((1 - var(--open, 0)) * var(--gutter)) round calc((1 - var(--open, 0)) * 18px));
 }
 /*
  * The whole film, never part of it.
  *
- * It used to be `cover`, scaled up a further 1.16 while the band opened —
- * which crops. The band's height is `min(88vh, 56vw)` with a 420px floor, so
- * below about 750px wide the floor wins and the band is nearly square while
- * the film is 16:9. Measured: at 430x740 only 50% of the film's width
- * survived, at 600 wide 55%, at 768 wide 63%. "Getting Clients" came out as
- * "ng Clients" and the line under it lost its first three words.
- *
- * `contain` is also what the film already switches to the moment somebody
- * presses play, so this is the design's own answer to the same question,
- * applied to the state before the press as well. The scale goes with it: on
- * top of `contain` anything above 1 crops again, which is the thing that must
- * not happen. The band still opens out to the edges of the screen — that is
- * the clip-path below, which is untouched.
+ * `contain` rather than `cover`, which crops, and which cost real words: at
+ * 430px wide only 50% of the picture survived and "Getting Clients" came out
+ * as "ng Clients". With the frame now cut to the film's own shape there is
+ * nothing for `contain` to letterbox — the two fit exactly — so this is
+ * belt and braces for the one file whose shape the server has not measured:
+ * a still the owner uploaded himself, which need not match his film.
  */
 .hm-trailer img,
 .hm-trailer video,
@@ -431,12 +457,14 @@
    * 430px wide only 50% of it survived, and "Getting Clients" came out as
    * "ng Clients" with the line under it missing its first three words.
    *
-   * The film's own shape instead. The two other ways out were both worse:
-   * cropping is what cut the words, and keeping the tall band while showing
-   * the whole film would have left about 200px of dead black above and below
-   * it. This is the only one that shows every word and fills the band.
+   * The film's own shape instead, which the rule at the top of this file now
+   * gives it at every width. All that is left to say here is how much height
+   * a phone may spend on it: three quarters of the screen, so the headline
+   * above and the first fact below are not pushed off it. On a phone held
+   * upright a 16:9 film is nowhere near that tall and the cap never binds;
+   * turned on its side it is what narrows the band and centres it.
    */
-  .hm-trailer { height: 56.25vw; min-height: 0; max-height: 76vh; }
+  .hm-trailer { --tall: 76vh; }
   .hm-play { font-size: 16px; }
   .hm-play i,
   .hm-play > span { top: auto; bottom: 62px; }

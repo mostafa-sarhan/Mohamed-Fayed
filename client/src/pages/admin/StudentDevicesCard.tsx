@@ -71,9 +71,10 @@ export function StudentDevicesCard({
             className="flex items-center gap-3 border-t border-line px-5 py-3.5"
           >
             <div className="min-w-0 flex-1">
-              {/* The browser's own name for itself, Latin on an Arabic page. */}
-              <p dir="auto" className="truncate text-start text-[14px] font-semibold text-ink">
-                {device.label}
+              {/* The browser's own name for itself, Latin on an Arabic page:
+                  its own order, on the row's own side. See CourseModuleCard. */}
+              <p className="truncate text-start text-[14px] font-semibold text-ink">
+                <bdi dir="auto">{device.label}</bdi>
               </p>
               <p className="mt-0.5 text-[13px] text-muted">
                 {clock.active(formatLastSeen(device.lastSeenAt, locale, clock))}

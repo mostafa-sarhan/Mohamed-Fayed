@@ -64,6 +64,38 @@ function filesOf(row: {
   };
 }
 
+/**
+ * A film's width over its height, or null when nobody has measured it.
+ *
+ * The worker writes `width` and `height` when it publishes the encode, so
+ * they are there for every prepared film and absent for one still being
+ * prepared. Rounded to four places because it crosses the wire as JSON and
+ * goes into a stylesheet: the difference between 1.7778 and the full
+ * expansion of 16/9 is a fraction of a pixel, and the shorter number keeps
+ * the ETag stable.
+ *
+ * A zero or a missing side comes back null rather than as a division: a frame
+ * with an aspect ratio of zero has no height, and the page's own 16:9 is a
+ * far better guess than that.
+ */
+/**
+ * The proportions of a film or a picture, as one number.
+ *
+ * The frame on the page is built from this, so the film fills it exactly and
+ * there is nothing left over to draw black. A single unitless number is what
+ * `aspect-ratio` takes, and rounding to four places keeps the answer short
+ * without moving an edge by so much as a pixel at any window size.
+ *
+ * Null when the size was never recorded — an older row, or a film still
+ * waiting to be probed — and the page keeps the 16:9 it has always had.
+ */
+function shapeOf(film: { width: number | null; height: number | null } | null): number | null {
+  if (film === null) return null;
+  const { width, height } = film;
+  if (width === null || height === null || width <= 0 || height <= 0) return null;
+  return Math.round((width / height) * 10_000) / 10_000;
+}
+
 /* -- reading --------------------------------------------------------------- */
 
 /**
@@ -77,7 +109,15 @@ export async function readSite(): Promise<SiteView> {
   const [home, films, logos, questions, settings, socials] = await Promise.all([
     prisma.homeContent.findUnique({
       where: { id: "home" },
-      include: { heroMedia: { select: { id: true, status: true, posterKey: true } } },
+      include: {
+        heroMedia: {
+          select: { id: true, status: true, posterKey: true, width: true, height: true },
+        },
+        // Its shape, for the frame to take while there is no film to take it
+        // from: the owner's own still, shown before a film is uploaded and
+        // while one is being prepared.
+        trailerPoster: { select: { width: true, height: true } },
+      },
     }),
     prisma.showcaseItem.findMany({
       orderBy: { position: "asc" },
@@ -159,6 +199,7 @@ export async function readSite(): Promise<SiteView> {
       publicAssetUrl(home?.trailerPosterAssetId) ??
       (trailer === null || trailer.posterKey === null ? null : publicPosterUrl(trailer.id)),
     trailerPosterAssetId: home?.trailerPosterAssetId ?? null,
+    trailerRatio: shapeOf(trailer) ?? shapeOf(home?.trailerPoster ?? null),
     mentorPhotoSrc: publicAssetUrl(home?.mentorPhotoAssetId),
 
     films: neverSaved

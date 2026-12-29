@@ -39,6 +39,12 @@ export type HomeSave = {
     trailer: FileState;
     trailerPosterAssetId: string | null;
     trailerPosterSrc: string | null;
+    /**
+     * The film's shape, so the preview's frame is the page's frame. Measured
+     * by the server when it prepares the film, so one sent a moment ago has
+     * none yet. Never sent back.
+     */
+    trailerRatio: number | null;
     mentorPhotoAssetId: string | null;
     mentorPhotoSrc: string | null;
     films: EditFilm[];
@@ -135,6 +141,7 @@ export function putHome(save: HomeSave): Promise<SavedSite> {
     { ...save.home };
   delete home.trailer;
   delete home.trailerPosterSrc;
+  delete home.trailerRatio;
   delete home.mentorPhotoSrc;
 
   return adminRequest<SavedSite>("/site/home", {
@@ -332,6 +339,7 @@ export function toSave(site: SavedSite, before?: HomeSave | null): HomeSave {
       trailerPosterAssetId: home.trailerPosterAssetId ?? null,
       // One taken from the film goes with the film; only his own stays on.
       trailerPosterSrc: home.trailerPosterAssetId == null ? null : home.trailerPosterSrc,
+      trailerRatio: home.trailerRatio ?? null,
       mentorPhotoAssetId: assetIdOf(home.mentorPhotoSrc),
       mentorPhotoSrc: home.mentorPhotoSrc,
       films: home.films.map((film) => ({

@@ -66,6 +66,15 @@ export type HomeContent = {
      * silently, and a press starts it over with its sound.
      */
     src: string | null;
+    /**
+     * The film's own shape, width over height, so the frame can be cut to it.
+     *
+     * Null until the server has measured a film, and then the frame is 16:9.
+     * It is here rather than measured from the film itself because a frame
+     * that changed shape when the first frame arrived would move the whole
+     * page under the reader.
+     */
+    ratio: number | null;
     play: string;
     /** On the film while it plays by itself, silently. */
     sound: string;

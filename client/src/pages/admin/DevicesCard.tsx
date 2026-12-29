@@ -149,10 +149,11 @@ export function DevicesCard({
         >
           <div className="min-w-0 flex-1">
             {/* A device name is whatever the browser reports, which is Latin
-                even on an Arabic page: `dir="auto"` lets it keep its own
-                direction inside an RTL line. */}
-            <p dir="auto" className="text-start text-[14px] font-semibold text-ink">
-              {device.device}
+                even on an Arabic page: the `<bdi>` lets it keep its own order
+                while the line stays the page's, so the name does not swap
+                sides with the tag beside it. See CourseModuleCard. */}
+            <p className="text-start text-[14px] font-semibold text-ink">
+              <bdi dir="auto">{device.device}</bdi>
               {device.isCurrent && (
                 <span className="ms-1.5 inline-flex h-6 items-center rounded-full bg-chip px-2.5 text-[12px] font-semibold text-muted">
                   {words.thisDevice}

@@ -419,15 +419,19 @@ export function LessonPage() {
           <h1
             ref={heading}
             tabIndex={-1}
-            dir="auto"
             className="m-0 text-start text-[30px] font-medium leading-[1.05] tracking-[-0.045em] text-ink focus:outline-none rtl:tracking-normal"
           >
-            {lesson.title}
+            {/* The name's own order, the page's own side — as the course
+                page's heading, which never had a `dir`, already did. */}
+            <bdi dir="auto">{lesson.title}</bdi>
           </h1>
-          <p dir="auto" className="m-0 mt-2 text-start text-[14px] text-muted">
+          {/* A sentence of ours, so it follows the page and not the module's
+              name inside it — see the same line on CoursePage. The name is
+              isolated instead, which is what keeps "01-AI TOOLS" in order. */}
+          <p className="m-0 mt-2 text-start text-[14px] text-muted">
             {words.where(
               numbers.format(lesson.moduleNumber),
-              lesson.moduleTitle,
+              isolate(lesson.moduleTitle),
               numbers.format(lesson.lessonNumber),
             )}
           </p>

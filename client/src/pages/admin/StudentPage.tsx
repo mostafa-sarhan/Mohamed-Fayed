@@ -189,10 +189,11 @@ export function StudentPage() {
             <h1
               ref={heading}
               tabIndex={-1}
-              dir="auto"
               className="m-0 break-words text-start text-[26px] font-medium leading-tight tracking-[-0.04em] text-ink focus:outline-none rtl:tracking-normal nav:text-[30px]"
             >
-              {student.name}
+              {/* Its own order, on the page's side, so the name does not
+                  swap ends with the tag beside it. See CourseModuleCard. */}
+              <bdi dir="auto">{student.name}</bdi>
             </h1>
             <AccessTag access={student.access} />
             {student.flagged && <FlaggedTag />}

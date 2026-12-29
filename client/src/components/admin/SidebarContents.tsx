@@ -91,10 +91,9 @@ export function SidebarContents({ onNavigate }: { onNavigate?: (() => void) | un
         <div className="min-w-0 flex-1">
           {/* The owner's own name, whichever script they wrote it in. */}
           <p
-            dir="auto"
             className="truncate text-start text-[13.5px] font-semibold tracking-[-0.02em] text-ink rtl:tracking-normal"
           >
-            {owner?.name ?? ""}
+            <bdi dir="auto">{owner?.name ?? ""}</bdi>
           </p>
           <p className="text-[12px] text-muted">{t.admin.nav.role}</p>
         </div>

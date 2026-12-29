@@ -587,6 +587,10 @@ describe("the first save, from a page nobody has edited", () => {
       trailerSrc: _a,
       trailerPosterSrc: _b,
       mentorPhotoSrc: _c,
+      // Read from the film, never written: the editor is told the shape so
+      // its preview matches the page, and sends it back no more than it
+      // sends back the film's URL.
+      trailerRatio: _d,
       logos,
       questions,
       ...rest
@@ -761,5 +765,95 @@ describe("the first save, from a page nobody has edited", () => {
     for (const part of ["progress", "poster"]) {
       await request(app).get(`/api/admin/site/media/${trailer.id}/${part}`).expect(401);
     }
+  });
+  /* -- the shape the page is told -------------------------------------------- */
+
+  describe("the proportions the trailer frame is built from", () => {
+    /*
+     * The frame on the page used to be 16:9 whatever the film was, so a film of
+     * any other shape was drawn with black down the sides or along the top and
+     * bottom. The page now builds the frame from the film's own proportions,
+     * which means the server has to send them — it is the only one that knows
+     * them, having probed the film when it encoded it.
+     */
+
+    /** A film as it is once it has been prepared, at a given size. */
+    const film = async (width: number | null, height: number | null) =>
+      prisma.asset.create({
+        data: {
+          kind: AssetKind.VIDEO,
+          storageKey: "site-media/0123456789abcdef0123456789abcdef",
+          originalName: "trailer.mp4",
+          mimeType: "video/mp4",
+          sizeBytes: BigInt(4),
+          status: AssetStatus.READY,
+          width,
+          height,
+          uploadedById: owner.user.id,
+          videoJob: { create: { kind: VideoJobKind.HOME_TRAILER, progress: 100 } },
+        },
+      });
+
+    /** A still the owner uploaded himself, at a given size. */
+    const still = async (width: number, height: number) =>
+      prisma.asset.create({
+        data: {
+          kind: AssetKind.IMAGE,
+          storageKey: "site-media/fedcba9876543210fedcba9876543210",
+          originalName: "still.jpg",
+          mimeType: "image/jpeg",
+          sizeBytes: BigInt(4),
+          status: AssetStatus.READY,
+          width,
+          height,
+          uploadedById: owner.user.id,
+        },
+      });
+
+    const ratioAfter = async (home: Record<string, unknown>) => {
+      const before = await read();
+      const body = untouched(before);
+      const res = await saveHome({ ...body, home: { ...body.home, ...home } });
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body as Site).home.trailerRatio;
+    };
+
+    it("sends the film's own proportions, to four places", async () => {
+      const cinema = await film(1920, 1038);
+      expect(await ratioAfter({ trailerAssetId: cinema.id })).toBe(1.8497);
+    });
+
+    it("sends them for a portrait film just the same", async () => {
+      const tall = await film(1080, 1350);
+      expect(await ratioAfter({ trailerAssetId: tall.id })).toBe(0.8);
+    });
+
+    it("sends nothing when the film's size was never recorded", async () => {
+      // An older row, or one whose probe has not finished: the page keeps the
+      // 16:9 its stylesheet falls back to rather than being given a guess.
+      const unknown = await film(null, null);
+      expect(await ratioAfter({ trailerAssetId: unknown.id })).toBeNull();
+    });
+
+    it("falls back to the still's shape while there is no film", async () => {
+      // What the owner looks at longest: the page with his own still on it and
+      // a film either not uploaded yet or still being prepared.
+      const photo = await still(1080, 1350);
+      expect(await ratioAfter({ trailerPosterAssetId: photo.id })).toBe(0.8);
+    });
+
+    it("prefers the film's shape to the still's, once there is a film", async () => {
+      // The still is what stands in; the film is what plays. A still of another
+      // shape is the owner's own choice and does not resize the frame.
+      const cinema = await film(1920, 1038);
+      const photo = await still(1080, 1350);
+      expect(
+        await ratioAfter({ trailerAssetId: cinema.id, trailerPosterAssetId: photo.id }),
+      ).toBe(1.8497);
+    });
+
+    it("says nothing when there is neither", async () => {
+      expect(await ratioAfter({})).toBeNull();
+    });
   });
 });

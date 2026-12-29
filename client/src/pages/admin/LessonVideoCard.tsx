@@ -491,11 +491,10 @@ function Progress({ name, sent, total, detail, action, unit = "bytes", label }: 
     <div>
       <div className="flex items-baseline justify-between gap-3">
         <p
-          dir="auto"
           className="m-0 min-w-0 truncate text-start text-[14px] font-semibold text-ink"
           title={name}
         >
-          {name}
+          <bdi dir="auto">{name}</bdi>
         </p>
         <p dir="ltr" className="m-0 flex-none text-[13px] tabular-nums text-muted">
           {numbers.format(percent)}%
@@ -546,11 +545,10 @@ function Unfinished({
   return (
     <div>
       <p
-        dir="auto"
         className="m-0 truncate text-start text-[14px] font-semibold text-ink"
         title={upload.originalName}
       >
-        {upload.originalName}
+        <bdi dir="auto">{upload.originalName}</bdi>
       </p>
       <p className="m-0 mt-1 text-[13px] leading-[1.5] text-muted">
         {words.alreadyOnServer(numbers.format(percent), videoSize(upload.totalBytes))}

@@ -244,15 +244,16 @@ function RowLink({
       // The view travels with the link, so coming back from this student
       // restores the filter, the search and the page they were found on.
       to={{ pathname: `/admin/students/${student.id}`, search: back }}
-      // `dir="auto"`, because a name is whatever the student wrote: Arabic,
-      // Latin, or one inside the other. And `block`, because `truncate` is
-      // overflow and text-overflow, neither of which an inline box obeys —
-      // a long name ran off the start edge of a narrow phone instead of
-      // ending in an ellipsis.
-      dir="auto"
+      // `block`, because `truncate` is overflow and text-overflow, neither
+      // of which an inline box obeys — a long name ran off the start edge of
+      // a narrow phone instead of ending in an ellipsis. The direction is on
+      // the `<bdi>` inside and not here: a name is whatever the student wrote
+      // and keeps its own order, but it must still sit on the row's own side,
+      // and `dir="auto"` on this block sent a Latin name to the other end of
+      // an Arabic row. See CourseModuleCard.
       className="block truncate text-start text-[14px] font-semibold text-ink after:absolute after:inset-0 after:content-[''] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
     >
-      {children}
+      <bdi dir="auto">{children}</bdi>
     </Link>
   );
 }

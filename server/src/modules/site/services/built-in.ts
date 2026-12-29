@@ -74,6 +74,7 @@ export const BUILT_IN_HOME: Omit<SiteHome, "films" | "logos" | "questions"> & {
   trailerAssetId: null,
   trailerPosterSrc: null,
   trailerPosterAssetId: null,
+  trailerRatio: null,
   mentorPhotoSrc: null,
   films: [],
   logos: [],
